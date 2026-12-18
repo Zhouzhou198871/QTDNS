@@ -1,4 +1,4 @@
-name: Build QTDNS website
+name: Build and deploy QTDNS website
 
 on:
   push:
@@ -7,9 +7,11 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 concurrency:
-  group: "qtdns-build"
+  group: "github-pages"
   cancel-in-progress: true
 
 jobs:
@@ -18,6 +20,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
       - name: Validate website files
         run: |
           test -s index.html
@@ -26,15 +30,17 @@ jobs:
           test -s public/assets/qtdns-icon.svg
           test -s public/assets/qtdns-bot-avatar.svg
           node --check app.js
-      - name: Package website
-        uses: actions/upload-artifact@v4
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: qtdns-website-build
-          path: |
-            index.html
-            styles.css
-            app.js
-            README.md
-            public/
-          if-no-files-found: error
-          retention-days: 14
+          path: .
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
