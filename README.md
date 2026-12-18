@@ -1,37 +1,39 @@
-# 晴天域礼
+# 晴天域礼 QTDNS
 
-晴天域礼域名服务小程序，供 SafeW 机器人聊天窗口内打开使用。
+SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个社群成员校验；数据写入 /var/lib/qtdns/state.json。
 
-## 当前页面
-- 首页：域名格式/可用性查询入口、本次会话的最近查询、购买意向清单、本地订单草稿与 API 健康检查
-- 域名：免费二级域名领取预览（可移除）、购买跳转、域名资产与解析入口
-- 订单：服务端订单列表占位和可删除的当前会话购买意向
-- 解析：记录类型/目标值校验、草稿编辑/复制/移除、关键词与类型筛选、CSV 导出；草稿只保存在当前页面，不会写入服务端，刷新页面后清空
-- 赠送：流程本地预览；不会通知接收方或转移所有权，需等待服务端接入
-- 我的：SafeW 身份状态、复制账号 ID、待接入的账户服务与官方客服入口
+## 环境配置
 
-购买清单和二级域名申请当前只提供本地交互预览。不会创建真实订单、扣款、领取域名或修改 DNS。
+服务从 /opt/qtdns/.env 读取配置（权限 0600，已加入 Git 忽略）：
+- QTDNS_BOT_TOKEN、SAFEW_API_BASE
+- QTDNS_ALLOWED_ORIGINS、QTDNS_FREE_DOMAIN_SUFFIXES、QTDNS_CLAIM_LIMIT_PER_USER
+- QTDNS_STATE_FILE
+- SPACESHIP_API_KEY、SPACESHIP_API_SECRET、SPACESHIP_API_BASE
+- ENABLE_REAL_PURCHASE=false、ENABLE_REAL_DNS_WRITE=false
 
-## API 服务骨架
-- `server/index.js` 使用 Node.js 内置 HTTP 模块，不需要第三方依赖；运行：`node server/index.js`
-- `GET /health` 报告服务进程状态；身份、可用性、域名、订单和领取接口均未接通，相关写操作返回 `503`
-- `POST /api/v1/domains/availability`、`GET /api/v1/domains`、`GET|POST /api/v1/orders`、`GET /api/v1/subdomains/options`、`POST /api/v1/subdomains/claims` 为本站后端契约占位，不是 Spaceship 官方 API 路径；领取选项可由环境变量配置，购买、订单和领取仍返回 `503`
-- `QTDNS_ALLOWED_ORIGINS` 可配置允许跨域访问的前端源，逗号分隔；默认不允许跨域来源
-- `QTDNS_FREE_DOMAIN_SUFFIXES` 可配置已获授权管理的免费后缀，逗号分隔（例如 `free.example,domains.example`）；领取申请仍不会提交或创建域名
-- 前端的公开 API 地址配置在 `config.js` 的 `window.QTDNS_API_BASE`；其中不得放 Spaceship API Key、SafeW 私钥或其他凭据
-- 当前无法读取 Spaceship API Manager 的账号文档，因此没有猜测官方 API 路径或执行真实 API 请求。接入前需核对官方 API 文档、账号权限、计价/注册周期和错误语义；API Key 只能保存在服务端密钥管理器/环境变量中
-- 真实下单或领取上线前，必须先完成 SafeW `initData` 服务端签名校验、用户/域名授权、幂等处理、订单状态回调与审计日志；前端状态不能作为交易依据
+未配置 Spaceship 凭据时自动使用 MOCK。填入完整 Key/Secret 后自动选择 REAL，并执行一次只读域名列表自检。REAL 模式默认不允许购买或 DNS 写入。
 
-## 身份识别
-页面加载 SafeW 小程序官方 SDK，通过聊天客户端提供的初始化数据读取用户上下文。客户端读取到的用户资料仅用于界面展示；正式登录必须由业务服务端验证原始签名数据后建立账户会话。
+真实支付接口尚未配置：当前 MOCK 支付只用于测试；REAL 支付适配器会失败关闭，不能仅打开 ENABLE_REAL_PURCHASE 就真实扣款。上线真实扣款前必须配置并验收正式支付服务端 API、退款 API、幂等键和异步回调。
 
-## 需要接通的业务服务
-- SafeW 身份签名验证与账号绑定
-- 账户余额、域名列表、订单数据
-- 域名注册商查询与购买
-- 域名解析记录读取、添加、修改和删除
-- 域名所有权转让及接收方身份验证
-- 充值与支付
+## 主要 API
 
-## 发布
-推送到 main 分支后，由 GitHub Actions 检查前端和 API 骨架，并仅打包静态站点文件发布到 GitHub Pages；服务端代码不会随 Pages 部署。
+- POST /api/safew/auth：SafeW initData 和两个社群资格验证。
+- POST /api/v1/domains/availability、GET /api/v1/domains：域名可用性及账户列表。
+- POST /api/v1/orders/quote：报价。
+- POST /api/v1/orders：幂等创建订单。
+- POST /api/v1/orders/{id}/confirm、POST /api/v1/orders/{id}/accept：支付/注册两阶段确认。
+- GET /api/v1/orders/{id}/status、GET /api/v1/async-operations?id=...：订单与异步操作状态。
+- GET/PUT /api/v1/domains/{domain}/dns-records、DELETE /api/v1/domains/{domain}/dns-records/{recordId}：DNS 记录管理。
+- GET/POST /api/v1/subdomains/claims：二级域名领取和个人领取记录。
+
+MOCK 覆盖报价、模拟支付、注册确认、异步轮询、失败回滚、DNS 和机器人通知。真实域名注册需要 domains:billing；域名读取需要 domains:read；DNS 读写需要 dnsrecords:read / dnsrecords:write。
+
+## 测试与部署
+
+node --check app.js
+node --check server/index.js
+node --check server/spaceship.js
+node --check server/payment.js
+node --test server/index.test.js
+
+API systemd：qtdns-api.service；Caddy：qtdns-web.service；站点：https://dns.lynli.me
