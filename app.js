@@ -40,7 +40,7 @@
         throw new Error("服务端返回了无法识别的响应。");
       }
     }
-    if (!response.ok) throw new Error(data.message || `服务暂不可用（${response.status}）。`);
+    if (!response.ok) throw new Error(data.message || "服务暂时不可用，请稍后重试。");
     return data;
   }
 
@@ -404,7 +404,7 @@
       if (order.localDraft) {
         const note = document.createElement("small");
         note.className = "commerce-card-note";
-        note.textContent = "仅保存在当前页面会话，未提交给 Spaceship，也未产生费用。";
+        note.textContent = "仅保存在当前页面会话，未提交订单，也未产生费用。";
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "text-button danger-text";
@@ -450,7 +450,7 @@
       if (integrationEntries.length === 0) throw new Error("健康检查中的集成状态为空。");
       const names = {
         safeWAuth: "SafeW 身份",
-        spaceship: "Spaceship",
+        domainProvider: "域名服务",
         domains: "域名管理",
         orders: "订单",
         subdomains: "二级域名",
@@ -790,7 +790,7 @@
       availability: currentSearch.available === true ? "服务端报告可用，尚未购买" : "未核验",
     });
     renderPurchaseCart();
-    $("#cartStatus").textContent = "已加入本地待购清单；未创建订单、未提交给 Spaceship、未扣款。";
+    $("#cartStatus").textContent = "已加入本地待购清单；未创建订单、未提交服务端、未扣款。";
   });
 
   $("#createOrderDraft").addEventListener("click", async () => {
