@@ -53,7 +53,8 @@
 <p class="dialog-note">当前只生成本地预览，不会提交给接收方，也不会改变域名所有权。</p>
 <label for="giftDomain">准备赠送的域名</label><input id="giftDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com" required>
 <label for="giftRecipient">接收方 SafeW ID</label><input id="giftRecipient" type="text" maxlength="100" autocomplete="off" placeholder="输入对方的 SafeW 用户 ID" required>
-<div class="transfer-notice">正式转让需要接入账户服务，并由服务端验证双方身份与域名归属。</div>
+<label for="giftDuration">赠送期限</label><select id="giftDuration"><optgroup label="限期赠送"><option value="90">90 天</option><option value="180">180 天</option></optgroup><optgroup label="永久"><option value="permanent">永久</option></optgroup></select>
+<div class="transfer-notice">期限仅用于预览。限期使用与永久转让的权利、到期处理规则仍需确认；目前不会设置回收或转让。</div>
 <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGift">取消</button><button type="submit">生成本地预览</button></div>
 </form>
 </dialog>

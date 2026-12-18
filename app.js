@@ -704,6 +704,7 @@
   $("#openGiftDialog").addEventListener("click", () => {
     giftDomainInput.value = normalizeDomain($("#recordDomain").value) || "";
     $("#giftRecipient").value = "";
+    $("#giftDuration").value = "90";
     giftDialog.showModal();
     giftDomainInput.focus();
   });
@@ -725,9 +726,11 @@
       return;
     }
     $("#giftRecipient").setCustomValidity("");
-    $("#giftStatus").textContent = `本地预览：准备将 ${domain} 赠送给 SafeW ID ${recipient}。转让服务未接入，预览未发送，对方未收到通知，域名所有权没有改变。`;
+    const selectedDuration = $("#giftDuration").value;
+    const duration = selectedDuration === "permanent" ? "永久" : `${selectedDuration} 天`;
+    $("#giftStatus").textContent = `本地预览：准备将 ${domain} 按 ${duration} 赠送给 SafeW ID ${recipient}。转让服务未接入，预览未发送，对方未收到通知，域名所有权没有改变。`;
     giftDialog.close();
-    toast("本地赠送预览已生成，未发送或转移");
+    toast(`已生成 ${duration} 赠送预览，未发送或转移`);
   });
   $("#giftDomain").addEventListener("input", () => giftDomainInput.setCustomValidity(""));
   $("#giftRecipient").addEventListener("input", () => $("#giftRecipient").setCustomValidity(""));
