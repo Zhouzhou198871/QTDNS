@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=9">
+<link rel="stylesheet" href="./styles.css?v=10">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
 <body>
@@ -13,31 +13,59 @@
 <header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
 <main>
 <section class="page active" id="page-home" aria-hidden="false">
-<div class="welcome"><div class="eyebrow">晴天域礼 · 一站式域名服务</div><h1>你好，<span id="welcomeName">欢迎回来</span></h1><p>域名查询、领取与解析管理，都在这里完成。</p></div>
-<div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">正在连接安全账户</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
-<div class="search-panel"><label>查询心仪域名</label><div class="search-row"><input id="domainInput" placeholder="输入你想查询的域名"><select id="domainSuffix"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button id="searchButton">查询</button></div><div id="searchMessage" class="hint">输入名称，查询域名状态</div></div>
+<div class="welcome"><div class="eyebrow">晴天域礼 · SafeW 域名服务</div><h1>你好，<span id="welcomeName">欢迎回来</span></h1><p>从域名查询到解析管理，把常用服务集中在这里。</p></div>
+<div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">等待安全账户验证</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
+<section class="home-status" aria-label="服务接入状态">
+<div class="home-status-heading"><h2>服务状态</h2><span>接入情况</span></div>
+<div class="home-status-grid">
+<div><small>身份认证</small><b id="homeIdentityState">等待机器人身份</b></div>
+<div><small>域名服务</small><b>接口接入中</b></div>
+<div><small>DNS 解析</small><b>接口接入中</b></div>
+</div>
+</section>
+<div class="search-panel"><label for="domainInput">查询心仪域名</label><form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button type="submit" id="searchButton">查询</button></form><div id="searchMessage" class="hint" role="status" aria-live="polite">选择后缀并输入名称，检查域名格式</div></div>
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
 <div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费域名</b><small>领取专属二级域名</small></button><button data-go="domains"><i>购</i><b>域名购买</b><small>挑选心仪域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="me"><i>单</i><b>我的订单</b><small>查看订单进度</small></button></div>
-<div class="notice"><b>晴天域礼服务提醒</b><p>通过 SafeW 机器人进入小程序后，将自动识别已绑定账号。</p></div>
+<div class="notice"><b>使用提示</b><p>请从 SafeW 机器人聊天入口打开小程序。域名查询、账户交易和线上 DNS 写入需等待业务服务接入。</p></div>
 </section>
 <section class="page" id="page-domains" aria-hidden="true">
 <div class="page-title"><span>域名服务</span><h1>管理你的域名</h1><p>查询、领取与购买域名</p></div>
 <div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>领取专属域名，快速开启你的网络服务。</p></div><button type="button" disabled>即将开放</button></div>
 <div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>查询常见后缀，选择合适的域名。</p></div><button type="button" disabled>即将开放</button></div>
 <div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button type="button" disabled>即将开放</button></div>
-<div class="section-title"><h2>我的域名</h2><span id="domainCount">0 个域名</span></div><div class="empty-card" id="domainList"><div class="empty-icon">⌁</div><b>暂时没有域名</b><p>登录状态确认后，这里会显示你的域名。</p></div>
+<div class="section-title"><h2>我的域名</h2><span id="domainCount">等待同步</span></div><div class="empty-card" id="domainList"><div class="empty-icon">⌁</div><b>域名列表尚未同步</b><p>账户域名服务接入后，这里会显示你的域名资产。</p></div>
 </section>
 <section class="page" id="page-records" aria-hidden="true">
-<div class="page-title"><span>解析管理</span><h1>域名解析</h1><p>统一管理域名指向与解析记录</p></div>
-<div class="select-card"><label>选择要管理的域名</label><select id="recordDomain"><option value="">请先选择域名</option></select></div>
-<div class="record-actions"><button id="refreshRecords">刷新记录</button><button id="addRecord">添加记录</button></div>
-<div class="record-list" id="recordList"><div class="empty-card"><div class="empty-icon">⌘</div><b>暂无解析记录</b><p>选择域名后查看解析记录。</p></div></div>
+<div class="page-title"><span>解析管理</span><h1>DNS 解析记录</h1><p>整理记录草稿；线上查询和提交需等待解析服务接入。</p></div>
+<div class="select-card"><label for="recordDomain">域名</label><input id="recordDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com"><div class="hint" id="recordDomainHint" role="status" aria-live="polite">输入域名后，可在此页面整理未同步的解析草稿。</div></div>
+<div class="record-actions"><button type="button" id="refreshRecords">刷新线上记录</button><button type="button" id="addRecord">新增本地草稿</button></div>
+<div class="record-status" id="recordStatus" role="status" aria-live="polite">草稿只保存在当前页面，不会写入 DNS。</div>
+<div class="record-list" id="recordList"></div>
+<dialog class="record-dialog" id="recordDialog" aria-labelledby="recordDialogTitle">
+<form id="recordDraftForm">
+<div class="dialog-heading"><div><span class="eyebrow">本地预览</span><h2 id="recordDialogTitle">新增解析草稿</h2></div><button type="button" class="dialog-close" id="closeRecordDialog" aria-label="关闭">×</button></div>
+<p class="dialog-note">这条记录仅保存在当前页面，不会提交到 DNS 服务。</p>
+<label for="draftDomain">域名</label><input id="draftDomain" type="text" readonly>
+<div class="form-grid"><div><label for="draftType">记录类型</label><select id="draftType"><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option><option>MX</option></select></div><div><label for="draftHost">主机记录</label><input id="draftHost" type="text" value="@" maxlength="253" required></div></div>
+<label for="draftValue">记录值</label><input id="draftValue" type="text" maxlength="255" placeholder="填写 IP、目标主机或文本" required>
+<div class="form-grid"><div><label for="draftTtl">TTL</label><select id="draftTtl"><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="3600">1 小时</option></select></div><div id="draftPriorityField" hidden><label for="draftPriority">MX 优先级</label><input id="draftPriority" type="number" min="0" max="65535" value="10"></div></div>
+<div class="dialog-actions"><button type="button" class="secondary-button" id="cancelRecordDraft">取消</button><button type="submit">保存本地草稿</button></div>
+</form>
+</dialog>
 </section>
 <section class="page" id="page-me" aria-hidden="true">
-<div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div><b id="profileName">正在识别 SafeW 账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
-<div class="section-title"><h2>账户服务</h2><span>个人资料与交易记录</span></div>
-<div class="menu-list"><button data-action="orders"><i>单</i><span><b>我的订单</b><small>查看域名购买与服务记录</small></span><em>›</em></button><button data-action="balance"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>›</em></button><button data-action="recharge"><i>充</i><span><b>账户充值</b><small>查看可用充值方式</small></span><em>›</em></button><button data-action="support"><i>问</i><span><b>联系机器人</b><small>返回 SafeW 聊天获取帮助</small></span><em>›</em></button></div>
-<div class="security-note">账号由 SafeW 安全身份凭证识别，业务操作需由服务端完成身份验证。</div>
+<div class="page-title"><span>个人中心</span><h1>我的账户</h1><p>查看身份状态与账户服务入口</p></div>
+<div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="晴天域礼头像"><div><small class="profile-kicker">SAFEW ACCOUNT</small><b id="profileName">正在识别 SafeW 账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
+<div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">身份信息仅用于界面展示，登录状态需由服务端确认。</p></div><button type="button" id="copyUserId" disabled>复制账号 ID</button></div>
+<div class="section-title"><h2>账户服务</h2><span>交易和资产管理</span></div>
+<div class="menu-list">
+<div class="menu-item unavailable"><i>单</i><span><b>我的订单</b><small>域名购买与服务记录</small></span><em>服务接入中</em></div>
+<div class="menu-item unavailable"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>服务接入中</em></div>
+<div class="menu-item unavailable"><i>充</i><span><b>账户充值</b><small>充值方式与交易状态</small></span><em>服务接入中</em></div>
+</div>
+<div class="section-title"><h2>帮助与支持</h2><span>官方机器人</span></div>
+<div class="menu-list"><a class="menu-item support-link" href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer"><i>问</i><span><b>联系机器人客服</b><small>通过 SafeW 获取人工协助</small></span><em>›</em></a></div>
+<div class="security-note">账号由 SafeW 安全身份凭证识别；涉及余额、订单和 DNS 变更的操作，只有服务端确认后才会生效。</div>
 </section>
 </main>
 <nav class="tabbar" aria-label="底部导航">
@@ -48,5 +76,5 @@
 </nav>
 <footer class="official-footer">晴天域礼官方服务 · 官方客服：<a href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer">qingtian_boss</a></footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="./app.js?v=4"></script>
+<script src="./app.js?v=5"></script>
 </body></html>
