@@ -452,8 +452,9 @@
         orders: "订单",
         subdomains: "二级域名",
       };
+      const healthyStates = new Set(["ready", "connected", "active", "available", "transactional", "worker_enabled", "enabled"]);
       const pending = integrationEntries
-        .filter(([, state]) => state !== "ready" && state !== "connected")
+        .filter(([, state]) => !healthyStates.has(String(state)))
         .map(([name]) => names[name] || name);
       $("#healthCheckStatus").textContent = pending.length
         ? `API 服务可达；待接入：${pending.join("、")}。`
