@@ -35,3 +35,7 @@ test("domain, order, DNS and account queue actions expose live filters and serve
   assert.match(app, /apiRequest\('\/api\/v1\/managed'/);
   assert.match(app, /managedQueueList/);
 });
+
+test("health indicator recognizes active and available service states", () => {
+  assert.match(app, /healthyStates = new Set\(\["ready", "connected", "active", "available", "transactional", "worker_enabled", "enabled"\]\)/);
+});
