@@ -26,3 +26,34 @@ body{background:#f7f3e9!important}
 .launch h1{color:#403b32!important}.launch p{color:#887f70!important}
 .launch i{background:linear-gradient(90deg,#c7a879,#a77b42)!important}
 .official-footer{color:#887f70!important}.official-footer a{color:#9b713e!important}
+
+
+/* 完整奶白主题：统一覆盖旧版深色与棕金配色 */
+:root{color-scheme:light;--bg:#f8f6ef;--panel:#fffefa;--panel2:#f3f1e9;--line:#e9e6dc;--text:#45463f;--muted:#92938a;--cyan:#91a58d;--blue:#a9b9a1}
+html,body{background:#f8f6ef!important;color:#45463f!important;color-scheme:light!important}
+body{background:#f8f6ef!important}
+.app-head{background:#fffefaed!important;border-bottom:1px solid #e9e6dc!important}
+.head-brand small,.head-user,.welcome p,.page-title p,.hint,.section-title span,.shortcut-grid small,.notice p,.domain-feature p,.empty-card p,.menu-list small,.profile-card small{color:#92938a!important}
+.welcome h1,.page-title h1,.section-title h2,.head-brand b,.head-user span,.shortcut-grid b,.domain-feature b,.empty-card b,.menu-list b,.profile-card b{color:#45463f!important}
+.eyebrow,.page-title>span{color:#849982!important}
+.search-panel,.select-card,.shortcut-grid button,.domain-feature,.empty-card,.menu-list{background:#fffefa!important;border-color:#e9e6dc!important;color:#45463f!important}
+.search-row input,.search-row select,.select-card select{background:#f8f6ef!important;border:1px solid #e7e4da!important;color:#45463f!important}
+.search-row input::placeholder{color:#a6a69d!important}
+.search-row button,.domain-feature button,.record-actions button{background:#a9b9a1!important;color:#fff!important}
+.notice,.security-note{background:#f1f2e9!important;border-color:#e4e8dc!important;color:#777f72!important}
+.notice b{color:#71866e!important}
+.balance-card{background:linear-gradient(115deg,#e9eee3,#dce5d5 68%,#d3dfce)!important;color:#45463f!important;box-shadow:0 8px 24px #87977b18!important}
+.balance-card small,.balance-card span{color:#737f6e!important}
+.balance-card strong{color:#45463f!important}
+.profile-card{background:#f0f2e9!important;border-color:#e3e7dc!important}
+.bound-state{color:#71866e!important}
+.feature-icon,.shortcut-grid i,.menu-list i{background:#edf0e7!important;color:#71866e!important}
+.tabbar{background:#fffefaF5!important;border-top:1px solid #e9e6dc!important}
+.tab{color:#92938a!important}.tab.active{color:#71866e!important}
+.tab.active i{filter:none!important}
+.record-actions button+button{background:#edf0e7!important;color:#71866e!important;border-color:#e1e6da!important}
+.toast{background:#fffefa!important;color:#45463f!important;border-color:#e1e6da!important}
+.launch{background:#f8f6ef!important;color:#45463f!important}
+.launch h1{color:#45463f!important}.launch p{color:#92938a!important}
+.launch i{background:linear-gradient(90deg,#cbd8c4,#91a58d)!important}
+.official-footer{color:#92938a!important}.official-footer a{color:#71866e!important}
