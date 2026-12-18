@@ -57,3 +57,28 @@ body{background:#f8f6ef!important}
 .launch h1{color:#45463f!important}.launch p{color:#92938a!important}
 .launch i{background:linear-gradient(90deg,#cbd8c4,#91a58d)!important}
 .official-footer{color:#92938a!important}.official-footer a{color:#71866e!important}
+
+
+/* 全站纯白主题：覆盖所有历史配色 */
+:root{color-scheme:light;--bg:#ffffff;--panel:#ffffff;--panel2:#ffffff;--line:#eeeeee;--text:#222222;--muted:#888888;--cyan:#666666;--blue:#777777}
+html,body,body{background:#ffffff!important;color:#222222!important;color-scheme:light!important}
+.app-head,.tabbar{background:#ffffff!important;border-color:#eeeeee!important}
+.launch{background:#ffffff!important;color:#222222!important}
+.launch h1{color:#222222!important}.launch p{color:#888888!important}.launch i{background:#dddddd!important}
+.welcome h1,.page-title h1,.section-title h2,.head-brand b,.head-user span,.shortcut-grid b,.domain-feature b,.empty-card b,.menu-list b,.profile-card b{color:#222222!important}
+.welcome p,.page-title p,.head-brand small,.head-user,.hint,.section-title span,.shortcut-grid small,.notice p,.domain-feature p,.empty-card p,.menu-list small,.profile-card small{color:#888888!important}
+.eyebrow,.page-title>span{color:#777777!important}
+.search-panel,.select-card,.shortcut-grid button,.domain-feature,.empty-card,.menu-list,.profile-card{background:#ffffff!important;border:1px solid #eeeeee!important;color:#222222!important;box-shadow:none!important}
+.search-row input,.search-row select,.select-card select{background:#ffffff!important;border:1px solid #e8e8e8!important;color:#222222!important}
+.search-row input::placeholder{color:#aaaaaa!important}
+.search-row button,.domain-feature button,.record-actions button{background:#f2f2f2!important;color:#333333!important;border:1px solid #e8e8e8!important;box-shadow:none!important}
+.balance-card{background:#ffffff!important;color:#222222!important;border:1px solid #eeeeee!important;box-shadow:none!important}
+.balance-card small,.balance-card span{color:#888888!important}.balance-card strong{color:#222222!important}
+.notice,.security-note{background:#ffffff!important;border:1px solid #eeeeee!important;color:#777777!important}
+.notice b{color:#333333!important}
+.feature-icon,.shortcut-grid i,.menu-list i{background:#f5f5f5!important;color:#555555!important}
+.tab{color:#888888!important}.tab.active{color:#222222!important}
+.bound-state{color:#666666!important}
+.record-actions button+button{background:#ffffff!important;color:#333333!important;border:1px solid #e8e8e8!important}
+.toast{background:#ffffff!important;color:#222222!important;border:1px solid #eeeeee!important;box-shadow:0 4px 18px #0000000d!important}
+.official-footer{color:#999999!important}.official-footer a{color:#555555!important}
