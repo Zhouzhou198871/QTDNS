@@ -48,7 +48,9 @@
 <div class="cart-footer"><span id="cartPriceNotice">价格及注册资格待服务端核验</span><button type="button" id="createOrderDraft" disabled>报价并提交订单</button></div>
 <div class="commerce-status" id="cartStatus" role="status" aria-live="polite">当前为模拟交易环境；真实购买功能默认关闭。</div>
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
-<div class="shortcut-grid"><button data-go="domains"><i>领</i><b>领取二级域名</b><small>查看已配置的免费后缀</small></button><button data-go="domains"><i>管</i><b>域名资产</b><small>查看和管理已购域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="orders"><i>单</i><b>我的订单</b><small>查看订单与购买意向</small></button></div>
+<div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费二级域名</b><small>校验前缀并提交领取</small></button><button data-go="home"><i>购</i><b>域名购买</b><small>查询报价并加入草稿</small></button><button type="button" id="homeTransferShortcut"><i>转</i><b>域名转入</b><small>提交转入审核申请</small></button><button type="button" id="homeGiftShortcut"><i>赠</i><b>域名赠送</b><small>提交域名赠送申请</small></button><button data-go="me"><i>服</i><b>VPS / 托管</b><small>查看服务与申请状态</small></button><button data-go="records"><i>解</i><b>DNS 解析</b><small>管理解析记录</small></button><button data-go="orders"><i>单</i><b>订单中心</b><small>查看订单与处理状态</small></button></div>
+<section class="home-status" aria-label="资产概览"><div class="home-status-heading"><h2>资产概览</h2><span>当前账号</span></div><div class="home-status-grid"><button type="button" data-go="domains"><small>我的二级域名 / 正式域名</small><b>查看域名资产 ›</b></button><button type="button" data-go="me"><small>服务器 / 托管实例</small><b>查看实例状态 ›</b></button><button type="button" data-go="orders"><small>最近订单 / 领取记录</small><b>查看服务记录 ›</b></button></div></section>
+<section class="home-status" aria-label="通知与提醒"><div class="home-status-heading"><h2>通知与提醒</h2><button class="text-button" type="button" id="refreshHomeNotices">刷新</button></div><div id="homeNoticeList" class="commerce-list"><div class="empty-card"><b>暂无新提醒</b><p>到期、SSL、实例、订单和公告以服务端返回为准。</p></div></div></section>
 <div class="notice"><b>购买安全提示</b><p>购买前会先查询服务报价并要求用户确认；模拟环境完成支付与注册流程验证，真实购买和 DNS 写入默认关闭。</p></div>
 <section class="home-follow-menu" aria-label="关注与小程序入口">
 <div class="home-follow-heading"><b>使用前请先关注</b><p>完成以下两个关注后，即可启动晴天域礼小程序。</p></div>
@@ -143,5 +145,7 @@
 <footer class="official-footer">晴天域礼官方服务 · 官方客服：<a href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer">qingtian_boss</a></footer>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=3"></script>
-<script src="./app.js?v=15"></script>
+<script src="./app.js?v=16"></script>
 </body></html>
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
