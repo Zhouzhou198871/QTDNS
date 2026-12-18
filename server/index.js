@@ -151,8 +151,8 @@ function createApiServer(options = {}) {
     for(const order of pending) {
       const age=Date.now()-Date.parse(order.updatedAt||order.createdAt);
       if(age>15*60*1000) {
-        let refund={status:"refund_pending"};
-        if(order.paymentStatus==="paid"||order.paymentStatus==="mock_charged") { try { refund=await paymentProvider.refund(order,"ORDER_TIMEOUT"); } catch {} }
+        let refund={status:provider.mode==="REAL"?"upstream_timeout":"refund_pending"};
+        if(provider.mode!=="REAL"&&(order.paymentStatus==="paid"||order.paymentStatus==="mock_charged")) { try { refund=await paymentProvider.refund(order,"ORDER_TIMEOUT"); } catch {} }
         await mutate(s=>{const o=s.orders[order.id];if(!o||!["charging","payment_confirmed","awaiting_confirmation","processing"].includes(o.status))return;o.status="failed";o.failureReason="ORDER_TIMEOUT";o.paymentStatus=refund.status||o.paymentStatus;delete s.domainLocks[o.domain];});
         await queueNotice(order.userId,"订单超时，已停止处理："+order.domain);
         continue;
@@ -161,10 +161,10 @@ function createApiServer(options = {}) {
         try {
           const op=await provider.getAsyncOperation(order.operationId), status=String(op.data.status||"pending").toLowerCase();
           if(status==="success") {
-            await mutate(s=>{const o=s.orders[order.id];if(o&&o.status==="processing"){o.status="succeeded";o.registrationStatus="registered";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];}});
+            await mutate(s=>{const o=s.orders[order.id];if(o&&o.status==="processing"){o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="paid_by_spaceship_account";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];}});
             await queueNotice(order.userId,"域名购买成功："+order.domain);
           } else if(status==="failed") {
-            let refund={status:"refund_pending"};try{refund=await paymentProvider.refund(order,"UPSTREAM_OPERATION_FAILED");}catch{}
+            let refund={status:provider.mode==="REAL"?"upstream_failed":"refund_pending"};if(provider.mode!=="REAL"){try{refund=await paymentProvider.refund(order,"UPSTREAM_OPERATION_FAILED");}catch{}}
             await mutate(s=>{const o=s.orders[order.id];if(o&&o.status==="processing"){o.status="failed";o.registrationStatus="failed";o.failureReason="UPSTREAM_OPERATION_FAILED";o.paymentStatus=refund.status;delete s.domainLocks[o.domain];}});
             await queueNotice(order.userId,"域名购买失败，款项回滚流程已启动："+order.domain);
           }
@@ -277,8 +277,23 @@ function createApiServer(options = {}) {
           await mutate(s=>{s.orders[id].status="expired";delete s.domainLocks[order.domain];});
           return send(res,410,{code:"QUOTE_EXPIRED"});
         }
-        if (provider.mode==="REAL" && String(env.ENABLE_REAL_PURCHASE||"false")!=="true") return send(res,423,{code:"REAL_PURCHASE_DISABLED"});
-        if (provider.mode==="REAL" && paymentProvider.configured!==true) return send(res,503,{code:"REAL_PAYMENT_ADAPTER_NOT_CONFIGURED"});
+        if (provider.mode==="REAL") {
+          if (String(env.ENABLE_REAL_PURCHASE||"false")!=="true") return send(res,423,{code:"REAL_PURCHASE_DISABLED"});
+          const orderCap=Number(env.SPACESHIP_MAX_ORDER_USD||0), dailyCap=Number(env.SPACESHIP_DAILY_LIMIT_USD||0);
+          if (!(orderCap>0&&dailyCap>0) || order.currency!=="USD" || order.amount>orderCap) return send(res,423,{code:"REAL_PURCHASE_LIMITS_NOT_CONFIGURED_OR_EXCEEDED"});
+          const reserved=await mutate(s=>{const current=s.orders[id];if(!current||current.status!=="quoted")return false;const spent=Object.values(s.orders).filter(o=>o.id!==id&&o.currency==="USD"&&["processing","awaiting_confirmation","succeeded"].includes(o.status)&&String(o.createdAt||"").slice(0,10)===new Date().toISOString().slice(0,10)).reduce((n,o)=>n+Number(o.amount||0),0);if(spent+Number(order.amount)>dailyCap)return "daily_limit";current.status="processing";current.paymentStatus="upstream_pending";current.updatedAt=new Date().toISOString();return true;});
+          if(reserved==="daily_limit")return send(res,423,{code:"REAL_DAILY_LIMIT_EXCEEDED"});
+          if(!reserved)return send(res,409,{code:"ORDER_ALREADY_PROCESSING"});
+          try {
+            const payload={autoRenew:false,years:order.years,privacyProtection:{level:"high",userConsent:true},contacts:{registrant:env.SPACESHIP_CONTACT_REGISTRANT||"",admin:env.SPACESHIP_CONTACT_ADMIN||"",tech:env.SPACESHIP_CONTACT_TECH||"",billing:env.SPACESHIP_CONTACT_BILLING||""}};
+            const accepted=await provider.registerDomain(order.domain,payload);
+            await mutate(s=>{const o=s.orders[id];o.status="processing";o.operationId=accepted.operationId||accepted.operationIdHeader||null;o.registrationStatus="submitted";o.updatedAt=new Date().toISOString();});
+            return send(res,202,{order:await read(s=>s.orders[id]),confirmationRequired:false,billing:"spaceship_account"});
+          } catch(error) {
+            await mutate(s=>{const o=s.orders[id];o.status="failed";o.registrationStatus="failed";o.paymentStatus="upstream_submission_failed";o.failureReason=error.message;delete s.domainLocks[o.domain];});
+            return send(res,Number(error.status)||502,{code:error.message||"REGISTRATION_SUBMISSION_FAILED",order:await read(s=>s.orders[id])});
+          }
+        }
         const reserved=await mutate(s=>{const current=s.orders[id];if(!current||current.status!=="quoted")return false;current.status="charging";current.updatedAt=new Date().toISOString();return true;});
         if(!reserved)return send(res,409,{code:"ORDER_ALREADY_PROCESSING"});
         try {
@@ -325,11 +340,12 @@ function createApiServer(options = {}) {
             const op=await provider.getAsyncOperation(order.operationId);
             const status=String(op.data.status||op.data.state||"pending").toLowerCase();
             if (["completed","success","succeeded"].includes(status)) {
-              await mutate(s=>{const o=s.orders[id];o.status="succeeded";o.registrationStatus="registered";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];});
+              await mutate(s=>{const o=s.orders[id];o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="paid_by_spaceship_account";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];});
               await queueNotice(user.id,"域名购买成功："+order.domain);
             } else if (["failed","rejected","cancelled"].includes(status)) {
-              let refund={status:"refund_pending"};try{refund=await paymentProvider.refund(order,"UPSTREAM_OPERATION_FAILED");}catch{}
-              await mutate(s=>{const o=s.orders[id];o.status="failed";o.registrationStatus="failed";o.failureReason="UPSTREAM_OPERATION_FAILED";o.paymentStatus=refund.status;delete s.domainLocks[o.domain];});
+              let refund={status:"upstream_failed"};
+              if(provider.mode!=="REAL"){refund={status:"refund_pending"};try{refund=await paymentProvider.refund(order,"UPSTREAM_OPERATION_FAILED");}catch{}}
+              await mutate(s=>{const o=s.orders[id];o.status="failed";o.registrationStatus="failed";o.failureReason="UPSTREAM_OPERATION_FAILED";o.paymentStatus=provider.mode==="REAL"?"upstream_failed":refund.status;delete s.domainLocks[o.domain];});
               await queueNotice(user.id,"域名购买失败："+order.domain+"，订单已回滚。");
             }
           } catch {}
