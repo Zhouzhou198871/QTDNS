@@ -1,6 +1,6 @@
 (() => {
   const $ = (selector) => document.querySelector(selector);
-  const pages = ["home", "domains", "records", "me"];
+  const pages = ["home", "domains", "orders", "records", "me"];
   const toast = (message) => {
     const element = $("#toast");
     element.textContent = message;
@@ -19,7 +19,31 @@
 
   const safeW = window.SafeW && window.SafeW.WebApp;
   const backButton = safeW && safeW.BackButton;
+  const apiBase = String(window.QTDNS_API_BASE || "").replace(/\/+$/, "");
   let safeUser = null;
+
+  async function apiRequest(path, options = {}) {
+    if (!apiBase) throw new Error("业务 API 地址尚未配置。");
+    const headers = { Accept: "application/json" };
+    if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    if (safeW && safeW.initData) headers["X-SafeW-Init-Data"] = safeW.initData;
+    const response = await fetch(`${apiBase}${path}`, {
+      ...options,
+      headers: { ...headers, ...options.headers },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+    const responseText = await response.text();
+    let data = {};
+    if (responseText) {
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        throw new Error("服务端返回了无法识别的响应。");
+      }
+    }
+    if (!response.ok) throw new Error(data.message || `服务暂不可用（${response.status}）。`);
+    return data;
+  }
 
   if (safeW) {
     safely("initialization", () => {
@@ -104,6 +128,8 @@
     navigationStack.push(page);
     window.history.pushState({ qtdnsPage: page }, "", `#${page}`);
     renderPage(page);
+    if (page === "domains") loadDomains();
+    if (page === "orders") loadOrders();
   }
 
   function goBack() {
@@ -152,10 +178,324 @@
     return domain;
   };
 
-  $("#domainSearchForm").addEventListener("submit", (event) => {
+  const purchaseCart = [];
+  const localOrderDrafts = [];
+  let serverOrders = [];
+  let serverDomains = [];
+  let searchSequence = 0;
+  let currentSearch = null;
+
+  function renderPurchaseCart() {
+    const list = $("#purchaseCart");
+    list.replaceChildren();
+    $("#cartCount").textContent = `${purchaseCart.length} 个域名`;
+    $("#createOrderDraft").disabled = purchaseCart.length === 0;
+    if (purchaseCart.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-card";
+      const icon = document.createElement("div");
+      icon.className = "empty-icon";
+      icon.textContent = "⌕";
+      const title = document.createElement("b");
+      title.textContent = "清单还是空的";
+      const description = document.createElement("p");
+      description.textContent = "先搜索域名并加入待购清单；加入不代表已查到可用或已购买。";
+      empty.append(icon, title, description);
+      list.append(empty);
+      return;
+    }
+
+    purchaseCart.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "commerce-card cart-item";
+      const details = document.createElement("div");
+      details.className = "commerce-card-details";
+      const domain = document.createElement("b");
+      domain.textContent = item.domain;
+      const meta = document.createElement("small");
+      meta.textContent = `${item.years} 年 · ${item.availability}`;
+      details.append(domain, meta);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "text-button danger-text";
+      remove.textContent = "移除";
+      remove.setAttribute("aria-label", `从待购清单移除 ${item.domain}`);
+      remove.addEventListener("click", () => {
+        const index = purchaseCart.findIndex((entry) => entry.domain === item.domain);
+        if (index >= 0) purchaseCart.splice(index, 1);
+        renderPurchaseCart();
+      });
+      card.append(details, remove);
+      list.append(card);
+    });
+  }
+
+  function renderOrderList() {
+    const list = $("#orderList");
+    list.replaceChildren();
+    const orders = [
+      ...serverOrders.map((order) => ({ ...order, localDraft: false })),
+      ...localOrderDrafts.map((order) => ({ ...order, localDraft: true })),
+    ];
+    if (orders.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-card";
+      const icon = document.createElement("div");
+      icon.className = "empty-icon";
+      icon.textContent = "单";
+      const title = document.createElement("b");
+      title.textContent = "暂无订单数据";
+      const description = document.createElement("p");
+      description.textContent = "接入服务端后，订单状态会在这里同步。";
+      empty.append(icon, title, description);
+      list.append(empty);
+      return;
+    }
+
+    orders.forEach((order) => {
+      const card = document.createElement("article");
+      card.className = "commerce-card";
+      const heading = document.createElement("div");
+      heading.className = "commerce-card-heading";
+      const title = document.createElement("b");
+      title.textContent = order.localDraft ? "本地购买意向" : `订单 ${String(order.id || "")}`;
+      const status = document.createElement("span");
+      status.className = order.localDraft ? "draft-badge" : "service-badge";
+      status.textContent = order.localDraft ? "草稿 · 非订单" : String(order.status || "状态未知");
+      heading.append(title, status);
+      const items = document.createElement("p");
+      items.className = "commerce-card-summary";
+      const domains = Array.isArray(order.items)
+        ? order.items.map((item) => `${item.domain || "域名"}（${Number(item.years) || 1} 年）`)
+        : [];
+      items.textContent = domains.length ? domains.join("、") : "未返回域名明细";
+      card.append(heading, items);
+      if (order.localDraft) {
+        const note = document.createElement("small");
+        note.className = "commerce-card-note";
+        note.textContent = "仅保存在当前页面会话，未提交给 Spaceship，也未产生费用。";
+        card.append(note);
+      }
+      list.append(card);
+    });
+  }
+
+  function invalidateCurrentSearch() {
+    searchSequence += 1;
+    currentSearch = null;
+    $("#domainSearchResult").hidden = true;
+    $("#addDomainToCart").disabled = true;
+  }
+
+  ["#domainInput", "#domainSuffix", "#domainYears"].forEach((selector) => {
+    $(selector).addEventListener("input", invalidateCurrentSearch);
+    $(selector).addEventListener("change", invalidateCurrentSearch);
+  });
+
+  function renderEmptyCommerceList(selector, title, description) {
+    const list = $(selector);
+    list.replaceChildren();
+    const empty = document.createElement("div");
+    empty.className = "empty-card";
+    const icon = document.createElement("div");
+    icon.className = "empty-icon";
+    icon.textContent = "⌁";
+    const heading = document.createElement("b");
+    heading.textContent = title;
+    const note = document.createElement("p");
+    note.textContent = description;
+    empty.append(icon, heading, note);
+    list.append(empty);
+  }
+
+  function renderDomainAssets() {
+    const list = $("#domainList");
+    list.replaceChildren();
+    $("#domainCount").textContent = `${serverDomains.length} 个域名`;
+    if (serverDomains.length === 0) {
+      renderEmptyCommerceList("#domainList", "暂无已同步域名", "域名资产服务接入后，这里会显示服务端确认的域名。");
+      return;
+    }
+
+    serverDomains.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "commerce-card";
+      const heading = document.createElement("div");
+      heading.className = "commerce-card-heading";
+      const domain = document.createElement("b");
+      domain.textContent = item.domain;
+      const state = document.createElement("span");
+      state.className = "service-badge";
+      state.textContent = String(item.status || "状态未知");
+      heading.append(domain, state);
+      const meta = document.createElement("p");
+      meta.className = "commerce-card-summary";
+      meta.textContent = item.expiresAt ? `到期时间：${String(item.expiresAt)}` : "到期信息暂不可用";
+      const actions = document.createElement("div");
+      actions.className = "commerce-card-actions";
+      const recordsButton = document.createElement("button");
+      recordsButton.type = "button";
+      recordsButton.className = "text-button";
+      recordsButton.textContent = "管理解析";
+      recordsButton.addEventListener("click", () => {
+        $("#recordDomain").value = item.domain;
+        updateRecordDomainHint();
+        showTab("records");
+      });
+      actions.append(recordsButton);
+      card.append(heading, meta, actions);
+      list.append(card);
+    });
+  }
+
+  async function loadDomains() {
+    if (!apiBase) {
+      serverDomains = [];
+      renderDomainAssets();
+      $("#domainCount").textContent = "服务端 API 未配置";
+      return;
+    }
+    $("#domainCount").textContent = "正在同步…";
+    try {
+      const data = await apiRequest("/api/v1/domains");
+      if (!Array.isArray(data.domains)) throw new Error("域名列表响应格式无效。");
+      serverDomains = data.domains.map((item) => {
+        const domain = normalizeDomain(String(item.domain || ""));
+        if (!domain) throw new Error("域名列表包含无效域名。");
+        return { ...item, domain };
+      });
+      renderDomainAssets();
+      $("#homeDomainServiceState").textContent = "服务端已响应";
+    } catch (error) {
+      $("#domainCount").textContent = `同步失败：${error.message}`;
+      renderEmptyCommerceList("#domainList", "域名列表暂不可用", "同步失败不会影响已有域名；稍后可重试。");
+      $("#homeDomainServiceState").textContent = "暂不可用";
+    }
+  }
+
+  async function loadOrders() {
+    renderOrderList();
+    if (!apiBase) {
+      $("#orderStatus").textContent = "服务端 API 未配置；仅显示本会话内的本地购买意向草稿。";
+      return;
+    }
+    $("#orderStatus").textContent = "正在同步服务端订单……";
+    try {
+      const data = await apiRequest("/api/v1/orders");
+      if (!Array.isArray(data.orders)) throw new Error("订单列表响应格式无效。");
+      serverOrders = data.orders;
+      renderOrderList();
+      $("#orderStatus").textContent = "服务端订单同步完成；本地购买意向仍不是订单。";
+    } catch (error) {
+      $("#orderStatus").textContent = `订单同步失败：${error.message}；本地草稿仍保留在当前页面。`;
+      renderOrderList();
+    }
+  }
+
+  const subdomainIntents = [];
+
+  function renderSubdomainIntents() {
+    const list = $("#subdomainIntentList");
+    list.replaceChildren();
+    if (subdomainIntents.length === 0) {
+      renderEmptyCommerceList("#subdomainIntentList", "暂无领取预览", "服务端配置可领取后缀后，可在此整理申请信息。");
+      return;
+    }
+    subdomainIntents.forEach((intent) => {
+      const card = document.createElement("article");
+      card.className = "commerce-card";
+      const heading = document.createElement("div");
+      heading.className = "commerce-card-heading";
+      const domain = document.createElement("b");
+      domain.textContent = intent.domain;
+      const status = document.createElement("span");
+      status.className = "draft-badge";
+      status.textContent = "本地预览 · 未提交";
+      heading.append(domain, status);
+      const note = document.createElement("p");
+      note.className = "commerce-card-summary";
+      note.textContent = "未向服务端提交领取请求；域名尚未创建。";
+      card.append(heading, note);
+      list.append(card);
+    });
+  }
+
+  async function loadSubdomainOptions() {
+    const suffixSelect = $("#subdomainSuffix");
+    const submitButton = $("#previewSubdomainClaim");
+    suffixSelect.replaceChildren(new Option("正在加载可领取后缀…", ""));
+    suffixSelect.disabled = true;
+    submitButton.disabled = true;
+    if (!apiBase) {
+      suffixSelect.replaceChildren(new Option("服务端未配置领取后缀", ""));
+      $("#subdomainOptionsStatus").textContent = "API 地址未配置；没有可验证的领取后缀。";
+      return;
+    }
+    $("#subdomainOptionsStatus").textContent = "正在读取服务端允许领取的后缀……";
+    try {
+      const data = await apiRequest("/api/v1/subdomains/options");
+      if (!Array.isArray(data.suffixes)) throw new Error("领取后缀响应格式无效。");
+      const suffixes = data.suffixes.map((value) => {
+        const normalized = normalizeDomain(String(value).replace(/^\./, ""));
+        if (!normalized) throw new Error("领取后缀列表包含无效域名。");
+        return `.${normalized}`;
+      });
+      suffixSelect.replaceChildren(new Option("选择可领取后缀", ""));
+      suffixes.forEach((suffix) => suffixSelect.add(new Option(suffix, suffix)));
+      suffixSelect.disabled = suffixes.length === 0;
+      submitButton.disabled = suffixes.length === 0;
+      $("#subdomainOptionsStatus").textContent = suffixes.length
+        ? "后缀由服务端提供；申请预览不会提交或创建域名。"
+        : "服务端暂未配置可领取后缀。";
+    } catch (error) {
+      suffixSelect.replaceChildren(new Option("暂无可用后缀", ""));
+      $("#subdomainOptionsStatus").textContent = `无法读取领取选项：${error.message}`;
+    }
+  }
+
+  $("#refreshDomains").addEventListener("click", loadDomains);
+  $("#refreshOrders").addEventListener("click", loadOrders);
+  $("#openSubdomainDialog").addEventListener("click", async () => {
+    $("#subdomainPrefix").value = "";
+    $("#subdomainClaimStatus").textContent = "";
+    $("#subdomainDialog").showModal();
+    $("#subdomainPrefix").focus();
+    await loadSubdomainOptions();
+  });
+  $("#closeSubdomainDialog").addEventListener("click", () => $("#subdomainDialog").close());
+  $("#cancelSubdomain").addEventListener("click", () => $("#subdomainDialog").close());
+  $("#subdomainPrefix").addEventListener("input", () => $("#subdomainPrefix").setCustomValidity(""));
+  $("#subdomainForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const prefix = $("#subdomainPrefix").value.trim().toLowerCase();
+    const suffix = $("#subdomainSuffix").value;
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)) {
+      $("#subdomainPrefix").setCustomValidity("前缀需为 1–63 位字母、数字或连字符，且不能以连字符开头或结尾。");
+      $("#subdomainPrefix").reportValidity();
+      return;
+    }
+    $("#subdomainPrefix").setCustomValidity("");
+    if (!suffix || $("#subdomainSuffix").disabled) {
+      $("#subdomainOptionsStatus").textContent = "没有已验证的可领取后缀，未生成申请预览。";
+      return;
+    }
+    const domain = `${prefix}${suffix}`;
+    if (subdomainIntents.some((intent) => intent.domain === domain)) {
+      $("#subdomainClaimStatus").textContent = `${domain} 已在本地预览列表中。`;
+      return;
+    }
+    subdomainIntents.unshift({ domain });
+    renderSubdomainIntents();
+    $("#subdomainClaimStatus").textContent = `已生成 ${domain} 的本地申请预览；未提交给服务端，域名尚未创建。`;
+    $("#subdomainDialog").close();
+    toast("领取申请预览已生成，未提交或创建");
+  });
+
+  $("#domainSearchForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const name = $("#domainInput").value.trim().toLowerCase().replace(/\s/g, "");
     if (!name) {
+      invalidateCurrentSearch();
       $("#searchMessage").textContent = "请输入想查询的域名名称。";
       $("#domainInput").focus();
       return;
@@ -163,12 +503,92 @@
     const candidate = name.includes(".") ? name : name + $("#domainSuffix").value;
     const domain = normalizeDomain(candidate);
     if (!domain) {
+      invalidateCurrentSearch();
       $("#searchMessage").textContent = "域名格式不正确，请检查名称和后缀。";
       $("#domainInput").focus();
       return;
     }
-    $("#searchMessage").textContent = `格式正确：${domain}。查询服务尚未接通，未发起线上查询。`;
+    const sequence = ++searchSequence;
+    const years = Number($("#domainYears").value);
+    currentSearch = { domain, years, available: null };
+    $("#domainSearchResult").hidden = false;
+    $("#searchResultDomain").textContent = domain;
+    $("#addDomainToCart").disabled = true;
+    $("#searchResultStatus").textContent = apiBase
+      ? "正在通过业务服务查询可用性和价格……"
+      : "格式正确；服务端未配置，尚未查询可用性或价格。";
+    $("#searchMessage").textContent = apiBase
+      ? "正在查询线上域名服务。"
+      : `已检查格式：${domain}。未查询线上可用性，也未获取价格。`;
+
+    if (!apiBase) {
+      $("#addDomainToCart").disabled = false;
+      return;
+    }
+
+    try {
+      const result = await apiRequest("/api/v1/domains/availability", {
+        method: "POST",
+        body: { domain, years },
+      });
+      if (sequence !== searchSequence) return;
+      if (typeof result.available !== "boolean") {
+        throw new Error("可用性查询响应缺少有效的 available 状态。");
+      }
+      currentSearch.available = result.available;
+      if (result.available) {
+        const price = result.price === undefined
+          ? ""
+          : ` 报价：${String(result.currency || "")}${String(result.price)}。`;
+        $("#searchResultStatus").textContent = `服务端报告该域名可注册；这不是购买确认。${price}`;
+        $("#searchMessage").textContent = "可用性查询完成，加入清单仍不会购买域名。";
+        $("#addDomainToCart").disabled = false;
+      } else {
+        $("#searchResultStatus").textContent = "服务端报告该域名当前不可注册。";
+        $("#searchMessage").textContent = "域名不可注册，请尝试其他名称或后缀。";
+        $("#addDomainToCart").disabled = true;
+      }
+    } catch (error) {
+      if (sequence !== searchSequence) return;
+      currentSearch.available = null;
+      $("#searchResultStatus").textContent = `线上查询未完成：${error.message} 未确认可用性或价格。`;
+      $("#searchMessage").textContent = "查询服务不可用；可以保存本地购买意向，但不可据此下单。";
+      $("#addDomainToCart").disabled = false;
+    }
   });
+
+  $("#addDomainToCart").addEventListener("click", () => {
+    if (!currentSearch || currentSearch.available === false) return;
+    if (purchaseCart.some((item) => item.domain === currentSearch.domain)) {
+      $("#cartStatus").textContent = `${currentSearch.domain} 已在待购清单中。`;
+      return;
+    }
+    purchaseCart.push({
+      domain: currentSearch.domain,
+      years: currentSearch.years,
+      availability: currentSearch.available === true ? "服务端报告可用，尚未购买" : "未核验",
+    });
+    renderPurchaseCart();
+    $("#cartStatus").textContent = "已加入本地待购清单；未创建订单、未提交给 Spaceship、未扣款。";
+  });
+
+  $("#createOrderDraft").addEventListener("click", () => {
+    if (purchaseCart.length === 0) return;
+    localOrderDrafts.unshift({
+      id: `draft-${Date.now()}`,
+      items: purchaseCart.map((item) => ({ ...item })),
+      status: "本地草稿",
+    });
+    purchaseCart.splice(0, purchaseCart.length);
+    renderPurchaseCart();
+    renderOrderList();
+    $("#cartStatus").textContent = "本地订单草稿已生成；没有创建服务端订单或发起购买。";
+    $("#orderStatus").textContent = "本地草稿只在当前页面会话有效，不是订单。";
+    toast("本地订单草稿已生成，未提交或扣款");
+  });
+
+  renderPurchaseCart();
+  renderOrderList();
 
   const giftDialog = $("#giftDialog");
   const giftDomainInput = $("#giftDomain");
@@ -515,20 +935,19 @@
 
   renderRecordDrafts();
 
-  const api = window.QTDNS_API_BASE || "";
+  $("#homeDomainServiceState").textContent = apiBase ? "等待服务端验证" : "API 未配置";
+  renderSubdomainIntents();
+  if (initialPage === "domains") loadDomains();
+  if (initialPage === "orders") loadOrders();
+
   if (safeW && safeW.initData) {
-    if (api) {
-      const base = api.endsWith("/") ? api.slice(0, -1) : api;
-      fetch(`${base}/api/safew/auth`, {
+    if (apiBase) {
+      apiRequest("/api/safew/auth", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: safeW.initData }),
+        body: { initData: safeW.initData },
       })
-        .then(async (response) => {
-          const data = await response.json();
-          if (!response.ok || !data.authenticated) {
-            throw new Error(data.message || "验证失败");
-          }
+        .then((data) => {
+          if (!data.authenticated) throw new Error(data.message || "服务端未确认身份。");
           $("#accountState").textContent = "账号已验证";
           $("#homeIdentityState").textContent = "服务端已验证";
           $("#accountSecurityText").textContent = "服务端已验证本次身份凭证。";
@@ -540,10 +959,10 @@
             $("#balance").textContent = `¥${Number(data.balance).toFixed(2)}`;
           }
         })
-        .catch(() => {
-          $("#accountState").textContent = "身份验证未完成";
+        .catch((error) => {
+          $("#accountState").textContent = `身份验证未完成：${error.message}`;
           $("#homeIdentityState").textContent = "验证未完成";
-          $("#accountSecurityText").textContent = "聊天身份已读取，但服务端验证未完成。";
+          $("#accountSecurityText").textContent = `聊天身份已读取，但服务端验证未完成：${error.message}`;
           $("#boundState").textContent = "待验证";
         });
     } else {
