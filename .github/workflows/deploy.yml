@@ -2,16 +2,14 @@ name: Build and deploy QTDNS website
 
 on:
   push:
-    branches: ["main"]
-  pull_request:
-    branches: ["main"]
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages-${{ github.event.pull_request.number || github.ref }}
+  group: github-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,7 +27,7 @@ jobs:
           test -s public/assets/qtdns-bot-avatar.svg
           node --check app.js
   package:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     needs: build
     permissions:
       contents: read
@@ -46,7 +44,7 @@ jobs:
         with:
           path: .
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
