@@ -13,7 +13,7 @@ SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个�
 
 未配置 Spaceship 凭据时自动使用 MOCK。填入完整 Key/Secret 后自动选择 REAL，并执行一次只读域名列表自检。REAL 模式默认不允许购买或 DNS 写入。
 
-真实支付宝自动扣款接口契约和服务端凭据尚未提供：当前 MOCK 支付只用于测试；REAL 支付适配器失败关闭，不能仅打开 ENABLE_REAL_PURCHASE 就真实扣款。上线真实扣款前必须接入并验收正式支付 API、退款 API、幂等键和异步回调。
+REAL 购买由 Spaceship 域名注册 API 发起，费用按 Spaceship 账户自身的付款设置结算；QTDNS 不调用独立支付宝商户接口。注册请求返回异步操作 ID 后持续轮询，成功后记为 paid_by_spaceship_account，失败时标记 upstream_failed，不伪造本地退款。真实购买必须同时配置 Spaceship Key/Secret、四类联系人 ID、SPACESHIP_MAX_ORDER_USD、SPACESHIP_DAILY_LIMIT_USD，并显式开启 ENABLE_REAL_PURCHASE；真实 DNS 写入由 ENABLE_REAL_DNS_WRITE 单独控制。缺少任一限制或凭据时保持关闭。
 
 ## 主要 API
 
