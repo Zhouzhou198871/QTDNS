@@ -32,3 +32,5 @@ main,.topbar,footer{transition:opacity .7s ease,transform .7s ease}
 .intro-caption{font-size:13px;letter-spacing:2px;color:#a4c5df}
 .bot-avatar{width:43px;height:43px;border-radius:12px;object-fit:cover;box-shadow:0 0 18px #45dce855}
 .brand small{font-size:10px;letter-spacing:1px}
+
+.planet-core img{width:104px;height:104px;border-radius:30px;filter:drop-shadow(0 0 22px #68f4ee88)}
