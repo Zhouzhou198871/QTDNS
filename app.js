@@ -845,25 +845,19 @@
   });
   $("#closeGiftDialog").addEventListener("click", () => giftDialog.close());
   $("#cancelGift").addEventListener("click", () => giftDialog.close());
-  $("#giftForm").addEventListener("submit", (event) => {
+  $("#giftForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const domain = normalizeDomain(giftDomainInput.value);
     const recipient = $("#giftRecipient").value.trim();
-    if (!domain) {
-      giftDomainInput.setCustomValidity("请输入有效域名，例如 example.com。");
-      giftDomainInput.reportValidity();
-      return;
-    }
+    if (!domain) { giftDomainInput.setCustomValidity("请输入有效域名，例如 example.com。"); giftDomainInput.reportValidity(); return; }
     giftDomainInput.setCustomValidity("");
-    if (!recipient) {
-      $("#giftRecipient").setCustomValidity("请输入接收方 用户编号。");
-      $("#giftRecipient").reportValidity();
-      return;
-    }
+    if (!recipient) { $("#giftRecipient").setCustomValidity("请输入接收方用户编号。"); $("#giftRecipient").reportValidity(); return; }
     $("#giftRecipient").setCustomValidity("");
-    $("#giftStatus").textContent = `本地预览：准备将 ${domain} 赠送给 用户编号 ${recipient}。转让服务未接入，预览未发送，对方未收到通知，域名所有权没有改变。`;
-    giftDialog.close();
-    toast("本地赠送预览已生成，未发送或转移");
+    try {
+      const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/actions',{method:"POST",body:{action:"gift",payload:{recipient}}});
+      $("#giftStatus").textContent=result.notice||"赠送申请已提交，等待审核。";
+      giftDialog.close();toast("赠送申请已提交");
+    } catch(error) { $("#giftStatus").textContent=error.message||"赠送申请提交失败。"; }
   });
   $("#giftDomain").addEventListener("input", () => giftDomainInput.setCustomValidity(""));
   $("#giftRecipient").addEventListener("input", () => $("#giftRecipient").setCustomValidity(""));
@@ -998,3 +992,9 @@
       return;
     }
     $("#draftDomain").value = domain;
+    $("#draftType").value = record ? record.type : "A";
+    $("#draftHost").value = record ? record.host : "@";
+    $("#draftValue").value = record ? record.value : "";
+    $("#draftTtl").value = String(record ? record.ttl : 300);
+    $("#draftPriority").value = String(record && record.priority !== null ? record.priority : 10);
+    $("#draftPriorityField").hidden = !record || record.type !== "MX";

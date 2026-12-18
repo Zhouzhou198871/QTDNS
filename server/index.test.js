@@ -392,3 +392,19 @@ test("managed updates cannot mutate another user's resource",async t=>{
   const denied=await request("/api/v1/managed/"+id,json("PUT",{kind:"tickets",payload:{status:"closed"}},{"x-test-user":"other-user"}));
   assert.equal(denied.status,404);
 });
+
+
+test("real-mode subdomain claims remain queued when DNS writes are disabled",async t=>{
+  const provider={mode:"REAL",configured:false};
+  const {request}=await setup(t,{provider,env:{ENABLE_REAL_DNS_WRITE:"false"}});
+  const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
+  const r=await request("/api/v1/subdomains/claims",json("POST",{domain:"queued.lynli.me",claimToken:token},{"Idempotency-Key":"queued-subdomain-claim-0001"}));
+  assert.equal(r.status,201);
+  const body=await r.json();assert.equal(body.dnsPending,true);assert.equal(body.dnsAutoCreated,false);assert.equal(body.claim.status,"pending_dns");
+});
+
+test("gift action creates a server-side approval task",async t=>{
+  const {request}=await setup(t);
+  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"gift",payload:{recipient:"12345"}}));
+  assert.equal(r.status,202);const item=(await r.json()).item;assert.equal(item.action,"gift");assert.equal(item.status,"mock_queued");
+});

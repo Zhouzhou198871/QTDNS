@@ -62,27 +62,27 @@
 <div class="page-title"><span>域名服务</span><h1>管理你的域名</h1><p>查询、领取与购买域名</p></div>
 <div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>后缀和领取资格由服务端配置与校验。</p></div><button type="button" id="openSubdomainDialog">查看领取</button></div>
 <div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>回到首页搜索域名并整理购买意向。</p></div><button type="button" data-go="home">去选购</button></div>
-<div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button type="button" disabled>即将开放</button></div>
-<div class="domain-feature gift-feature"><div class="feature-icon">赠</div><div><b>赠送域名</b><p>填写接收方 用户编号，先预览转让信息。</p></div><button type="button" id="openGiftDialog">预览流程</button></div>
-<div class="gift-status" id="giftStatus" role="status" aria-live="polite">域名转让服务尚未接入；预览不会发送通知或转移域名。</div>
+<div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button type="button" id="openTransferForm">提交转入申请</button></div>
+<div class="domain-feature gift-feature"><div class="feature-icon">赠</div><div><b>赠送域名</b><p>填写接收方 用户编号，提交后进入内部转让审核队列。</p></div><button type="button" id="openGiftDialog">提交赠送申请</button></div>
+<div class="gift-status" id="giftStatus" role="status" aria-live="polite">赠送申请提交后由服务端保存，实际转移须完成身份与归属审核。</div>
 <dialog class="record-dialog" id="giftDialog" aria-labelledby="giftDialogTitle">
 <form id="giftForm">
-<div class="dialog-heading"><div><span class="eyebrow">转让流程预览</span><h2 id="giftDialogTitle">赠送域名</h2></div><button type="button" class="dialog-close" id="closeGiftDialog" aria-label="关闭">×</button></div>
-<p class="dialog-note">当前只生成服务端解析管理，不会提交给接收方，也不会改变域名所有权。</p>
+<div class="dialog-heading"><div><span class="eyebrow">赠送申请</span><h2 id="giftDialogTitle">赠送域名</h2></div><button type="button" class="dialog-close" id="closeGiftDialog" aria-label="关闭">×</button></div>
+<p class="dialog-note">提交后生成内部审核任务；审核完成前不会改变域名所有权。</p>
 <label for="giftDomain">准备赠送的域名</label><input id="giftDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com" required>
 <label for="giftRecipient">接收方 用户编号</label><input id="giftRecipient" type="text" maxlength="100" autocomplete="off" placeholder="输入对方的 用户编号" required>
-<div class="transfer-notice">正式转让需要接入账户服务，并由服务端验证双方身份与域名归属。</div>
-<div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGift">取消</button><button type="submit">生成服务端解析管理</button></div>
+<div class="transfer-notice">服务端将验证双方身份与域名归属；未审核通过不会执行转移。</div>
+<div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGift">取消</button><button type="submit">提交赠送申请</button></div>
 </form>
 </dialog>
 <dialog class="record-dialog" id="subdomainDialog" aria-labelledby="subdomainDialogTitle">
 <form id="subdomainForm">
-<div class="dialog-heading"><div><span class="eyebrow">领取流程预览</span><h2 id="subdomainDialogTitle">领取免费二级域名</h2></div><button type="button" class="dialog-close" id="closeSubdomainDialog" aria-label="关闭">×</button></div>
-<p class="dialog-note">可领取后缀和资格必须由服务端返回；当前页面不会自行认定可领取。</p>
+<div class="dialog-heading"><div><span class="eyebrow">领取申请</span><h2 id="subdomainDialogTitle">领取免费二级域名</h2></div><button type="button" class="dialog-close" id="closeSubdomainDialog" aria-label="关闭">×</button></div>
+<p class="dialog-note">可领取后缀和资格由服务端返回并校验。</p>
 <label for="subdomainPrefix">域名前缀</label><input id="subdomainPrefix" type="text" maxlength="63" autocomplete="off" placeholder="例如 my-project" required>
 <label for="subdomainSuffix">可领取后缀</label><select id="subdomainSuffix" required disabled><option value="">等待服务端提供后缀</option></select>
 <div class="hint" id="subdomainOptionsStatus" role="status" aria-live="polite">领取选项服务尚未连接。</div>
-<div class="transfer-notice">提交后由服务端执行一次性领取校验；Mock 模式会自动生成测试解析。</div>
+<div class="transfer-notice">提交后由服务端执行一次性领取校验；真实 DNS 写入关闭时，解析进入待处理队列。</div>
 <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelSubdomain">取消</button><button type="submit" id="previewSubdomainClaim" disabled>提交领取申请</button></div>
 <div class="commerce-status" id="subdomainClaimStatus" role="status" aria-live="polite"></div>
 </form>
@@ -143,5 +143,5 @@
 <footer class="official-footer">晴天域礼官方服务 · 官方客服：<a href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer">qingtian_boss</a></footer>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=3"></script>
-<script src="./app.js?v=14"></script>
+<script src="./app.js?v=15"></script>
 </body></html>

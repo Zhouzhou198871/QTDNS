@@ -450,14 +450,18 @@ function createApiServer(options = {}) {
           if(!tokenState || tokenState.userId!==user.id || tokenState.used || tokenState.expiresAt<Date.now()) return {invalidToken:true};
           const count=Object.values(s.claims).filter(x=>x.userId===user.id).length;
           if(count>=Math.max(1,Number(env.QTDNS_CLAIM_LIMIT_PER_USER||1))) return {limit:true};
+          let dnsStatus="mock_created";
           if(provider.mode==="REAL") {
-            if(String(env.ENABLE_REAL_DNS_WRITE||"false")!=="true") throw Object.assign(new Error("REAL_DNS_WRITE_DISABLED"),{status:423});
-            const target=String(env.QTDNS_CLAIM_TARGET||"").trim();
-            if(!target || net.isIP(target)!==4) throw Object.assign(new Error("CLAIM_DNS_TARGET_NOT_CONFIGURED"),{status:503});
-            await provider.writeDnsRecords(suffix.slice(1),[{type:"A",name:prefix,address:target,ttl:300}]);
+            dnsStatus="queued";
+            if(String(env.ENABLE_REAL_DNS_WRITE||"false")==="true") {
+              const target=String(env.QTDNS_CLAIM_TARGET||"").trim();
+              if(!target || net.isIP(target)!==4) throw Object.assign(new Error("CLAIM_DNS_TARGET_NOT_CONFIGURED"),{status:503});
+              await provider.writeDnsRecords(suffix.slice(1),[{type:"A",name:prefix,address:target,ttl:300}]);
+              dnsStatus="applied";
+            }
           }
           tokenState.used=true;tokenState.usedAt=new Date().toISOString();
-          const item={id:crypto.randomUUID(),domain,userId:user.id,status:"active",createdAt:new Date().toISOString()};
+          const item={id:crypto.randomUUID(),domain,userId:user.id,status:dnsStatus==="queued"?"pending_dns":"active",dnsStatus,createdAt:new Date().toISOString()};
           s.claims[domain]=item;s.claimKeys[key]={userId:user.id,domain};
           if(provider.mode==="MOCK") s.dns[domain]=[{id:crypto.randomUUID(),type:"A",name:"@",address:"192.0.2.10",ttl:300}];
           s.notifications.push({id:crypto.randomUUID(),userId:user.id,text:"二级域名领取成功："+domain,status:"queued",attempts:0,createdAt:new Date().toISOString()});
@@ -467,7 +471,7 @@ function createApiServer(options = {}) {
         if(claim.exists) return send(res,409,{code:"ALREADY_CLAIMED"});
         if(claim.limit) return send(res,429,{code:"CLAIM_LIMIT_REACHED"});
         if(claim.invalidToken) return send(res,401,{code:"CLAIM_TOKEN_INVALID_OR_USED"});
-        return send(res,claim.replayed?200:201,{claim,dnsAutoCreated:true});
+        return send(res,claim.replayed?200:201,{claim,dnsAutoCreated:provider.mode==="MOCK"||claim.dnsStatus==="applied",dnsPending:claim.dnsStatus==="queued"});
       }
       if (req.method==="GET" && p==="/api/v1/subdomains/claims") {
         const user=await auth(req,{}), claims=await read(s=>Object.values(s.claims).filter(x=>x.userId===user.id));
@@ -509,7 +513,7 @@ function createApiServer(options = {}) {
         const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]);
         if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
         const action=String(b.action||"");
-        const allowed=new Set(["renew","transfer_in","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain"]);
+        const allowed=new Set(["renew","transfer_in","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain","gift"]);
         if(!allowed.has(action))return send(res,400,{code:"INVALID_DOMAIN_ACTION"});
         if(action==="dns_propagation") {
           const records=provider.mode==="MOCK"?await read(s=>s.dns[domain]||[]):(await provider.listDnsRecords(domain,500,0)).data.items||[];
