@@ -119,3 +119,18 @@ button,label,input,select{font-size:15px!important;font-weight:650!important}
 .balance-card strong{font-size:30px!important;font-weight:800!important}
 .tab i{font-size:22px!important}
 .tab span{font-size:12px!important;font-weight:700!important}
+
+/* 2026-12-19 可读性修正：纯白背景，正文深色高对比 */
+html,body{background:#fff!important;color:#111!important;-webkit-font-smoothing:auto!important;text-rendering:optimizeLegibility}
+body{font-size:16px!important;line-height:1.7!important;letter-spacing:0!important}
+p,.welcome p,.page-title p,.notice p,.domain-feature p,.empty-card p{color:#333!important;font-size:15px!important;line-height:1.75!important;font-weight:450!important}
+small,.hint,.section-title span,.head-brand small,.menu-list small,.profile-card small,.official-footer{color:#444!important;font-size:14px!important;line-height:1.65!important;font-weight:500!important}
+h1,h2,h3,.welcome h1,.page-title h1,.section-title h2,.head-brand b,.shortcut-grid b,.domain-feature b,.empty-card b,.menu-list b,.profile-card b,label,strong,b{color:#111!important;font-weight:750!important}
+.eyebrow,.page-title>span{color:#333!important;font-size:13px!important;font-weight:700!important}
+input,select,textarea{color:#111!important;background:#fff!important;font-size:16px!important;font-weight:500!important;border-color:#cfcfcf!important}
+input::placeholder,textarea::placeholder{color:#666!important;opacity:1!important}
+button{font-size:15px!important;font-weight:650!important}
+.tab{color:#444!important}.tab.active{color:#111!important}
+.notice,.security-note{color:#333!important}
+.bound-state{color:#222!important}
+.official-footer{color:#444!important}.official-footer a{color:#111!important}
