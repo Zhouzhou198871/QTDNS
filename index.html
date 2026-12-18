@@ -2,25 +2,17 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff"><meta name="description" content="晴天域礼域名服务小程序">
+<meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=6"><style>
-
-/* 首屏与导航纯白主题 */
-html,body{margin:0;min-height:100%;background:#ffffff!important;color:#222222!important;color-scheme:light!important;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
-body{background:#ffffff!important}
-.launch{position:fixed;inset:0;z-index:9999;background:#ffffff!important;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#222222}
-.launch img{width:154px;height:154px;object-fit:cover;border-radius:34px;box-shadow:none}.launch h1{font-size:25px;letter-spacing:5px;color:#222222}.launch p{color:#888888;font-size:13px}.launch i{width:100px;height:2px;background:#dddddd;margin-top:18px}
-.page{display:none}.page.active{display:block}.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:999;background:#ffffff;border-top:1px solid #eeeeee;display:grid;grid-template-columns:repeat(4,1fr)}.tab{background:none;border:0;color:#888888;padding:12px 0}.tab span{display:block;font-size:11px}.tab.active{color:#222222}.official-footer{max-width:620px;margin:8px auto calc(82px + env(safe-area-inset-bottom));padding:12px 16px;text-align:center;color:#999999;font-size:11px;line-height:1.7}.official-footer a{color:#555555;text-decoration:none;font-weight:700}
-</style>
+<link rel="stylesheet" href="./styles.css?v=7">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
 <body>
-<div class="launch" id="launch"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼图标"><h1>晴天域礼</h1><p>域名服务 · 简单 · 安心 · 高效</p><small class="launch-caption">QINGTIAN DOMAIN SERVICES</small><i aria-hidden="true"></i></div>
+<div class="launch" id="launch" aria-label="晴天域礼正在启动"><div class="launch-mark"><img src="./assets/qingtian-user-avatar.webp" alt=""></div><h1>晴天域礼</h1><p>域名服务 · 简单 · 安心 · 高效</p><small class="launch-caption">QINGTIAN DOMAIN SERVICES</small><div class="launch-progress" aria-hidden="true"></div></div>
 <header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div><div class="head-user"><img id="userAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><span id="userName">正在识别账号</span></div></header>
 <main>
-<section class="page active" id="page-home">
+<section class="page active" id="page-home" aria-hidden="false">
 <div class="welcome"><div class="eyebrow">晴天域礼 · 一站式域名服务</div><h1>你好，<span id="welcomeName">欢迎回来</span></h1><p>域名查询、领取与解析管理，都在这里完成。</p></div>
 <div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">正在连接安全账户</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
 <div class="search-panel"><label>查询心仪域名</label><div class="search-row"><input id="domainInput" placeholder="输入你想查询的域名"><select id="domainSuffix"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button id="searchButton">查询</button></div><div id="searchMessage" class="hint">输入名称，查询域名状态</div></div>
@@ -28,20 +20,20 @@ body{background:#ffffff!important}
 <div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费域名</b><small>领取专属二级域名</small></button><button data-go="domains"><i>购</i><b>域名购买</b><small>挑选心仪域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="me"><i>单</i><b>我的订单</b><small>查看订单进度</small></button></div>
 <div class="notice"><b>晴天域礼服务提醒</b><p>通过 SafeW 机器人进入小程序后，将自动识别已绑定账号。</p></div>
 </section>
-<section class="page" id="page-domains">
+<section class="page" id="page-domains" aria-hidden="true">
 <div class="page-title"><span>域名服务</span><h1>管理你的域名</h1><p>查询、领取与购买域名</p></div>
-<div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>领取专属域名，快速开启你的网络服务。</p></div><button data-action="free-domain">进入</button></div>
-<div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>查询常见后缀，选择合适的域名。</p></div><button data-action="buy-domain">进入</button></div>
-<div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button data-action="transfer-domain">进入</button></div>
+<div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>领取专属域名，快速开启你的网络服务。</p></div><button type="button" disabled>即将开放</button></div>
+<div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>查询常见后缀，选择合适的域名。</p></div><button type="button" disabled>即将开放</button></div>
+<div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button type="button" disabled>即将开放</button></div>
 <div class="section-title"><h2>我的域名</h2><span id="domainCount">0 个域名</span></div><div class="empty-card" id="domainList"><div class="empty-icon">⌁</div><b>暂时没有域名</b><p>登录状态确认后，这里会显示你的域名。</p></div>
 </section>
-<section class="page" id="page-records">
+<section class="page" id="page-records" aria-hidden="true">
 <div class="page-title"><span>解析管理</span><h1>域名解析</h1><p>统一管理域名指向与解析记录</p></div>
 <div class="select-card"><label>选择要管理的域名</label><select id="recordDomain"><option value="">请先选择域名</option></select></div>
 <div class="record-actions"><button id="refreshRecords">刷新记录</button><button id="addRecord">添加记录</button></div>
 <div class="record-list" id="recordList"><div class="empty-card"><div class="empty-icon">⌘</div><b>暂无解析记录</b><p>选择域名后查看解析记录。</p></div></div>
 </section>
-<section class="page" id="page-me">
+<section class="page" id="page-me" aria-hidden="true">
 <div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div><b id="profileName">正在识别 SafeW 账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
 <div class="section-title"><h2>账户服务</h2><span>个人资料与交易记录</span></div>
 <div class="menu-list"><button data-action="orders"><i>单</i><span><b>我的订单</b><small>查看域名购买与服务记录</small></span><em>›</em></button><button data-action="balance"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>›</em></button><button data-action="recharge"><i>充</i><span><b>账户充值</b><small>查看可用充值方式</small></span><em>›</em></button><button data-action="support"><i>问</i><span><b>联系机器人</b><small>返回 SafeW 聊天获取帮助</small></span><em>›</em></button></div>
@@ -56,5 +48,5 @@ body{background:#ffffff!important}
 </nav>
 <footer class="official-footer">晴天域礼官方服务 · 官方客服：<a href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer">qingtian_boss</a></footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="./app.js"></script>
+<script src="./app.js?v=2"></script>
 </body></html>
