@@ -1,0 +1,8 @@
+{
+  "ignoreCommand": "echo 'GitHub Actions handles builds and deployments.' && exit 0",
+  "git": {
+    "deploymentEnabled": {
+      "*": false
+    }
+  }
+}
