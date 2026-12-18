@@ -189,3 +189,62 @@ main{padding-bottom:calc(112px + env(safe-area-inset-bottom))!important}
   }
   main{padding-bottom:130px!important}
 }
+
+
+/* 晴天域礼 · 精品悬浮式底部导航 */
+.tabbar{
+  position:fixed!important;
+  left:12px!important;right:12px!important;
+  bottom:calc(10px + env(safe-area-inset-bottom))!important;
+  z-index:1000!important;
+  display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  align-items:center!important;gap:5px!important;
+  box-sizing:border-box!important;
+  min-height:68px!important;
+  padding:7px 8px!important;
+  background:rgba(255,255,255,.94)!important;
+  border:1px solid rgba(20,30,50,.08)!important;
+  border-radius:21px!important;
+  box-shadow:0 8px 30px rgba(25,35,55,.12),0 1px 3px rgba(25,35,55,.05)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(180%)!important;
+  backdrop-filter:blur(22px) saturate(180%)!important;
+}
+.tabbar .tab{
+  appearance:none!important;-webkit-appearance:none!important;
+  position:relative!important;min-width:0!important;height:54px!important;
+  display:flex!important;flex-direction:column!important;
+  align-items:center!important;justify-content:center!important;
+  gap:4px!important;padding:5px 2px!important;margin:0!important;
+  border:0!important;border-radius:15px!important;
+  background:transparent!important;color:#7b8492!important;
+  outline:none!important;box-shadow:none!important;
+  -webkit-tap-highlight-color:transparent!important;
+  transition:background-color .16s ease,color .16s ease,transform .16s ease!important;
+}
+.tabbar .tab svg{
+  width:22px!important;height:22px!important;display:block!important;flex:none!important;
+  fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;
+  stroke-linecap:round!important;stroke-linejoin:round!important;
+}
+.tabbar .tab span{
+  display:block!important;color:inherit!important;
+  font-size:11px!important;line-height:15px!important;
+  font-weight:550!important;letter-spacing:.15px!important;
+}
+.tabbar .tab.active{
+  color:#2563eb!important;background:#edf4ff!important;
+}
+.tabbar .tab.active svg{stroke-width:2.15!important}
+.tabbar .tab.active span{color:#2563eb!important;font-weight:750!important}
+.tabbar .tab.active::after{display:none!important;content:none!important}
+.tabbar .tab:active{transform:scale(.96)!important;background:#e7efff!important}
+main{padding-bottom:calc(126px + env(safe-area-inset-bottom))!important}
+.official-footer{margin-bottom:calc(122px + env(safe-area-inset-bottom))!important}
+@media(min-width:700px){
+  .tabbar{
+    left:50%!important;right:auto!important;bottom:18px!important;
+    width:560px!important;transform:translateX(-50%)!important;
+    border-radius:21px!important;padding:7px 8px!important;
+  }
+  main{padding-bottom:140px!important}
+}
