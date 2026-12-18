@@ -58,14 +58,25 @@ class SpaceshipProvider {
   async getPrice(domain,years){
     const r=await this.request("POST","/domains/pricing/query",{domains:[domain]});
     const item=(r.data.domains||[]).find(x=>x.domain===domain);
-    const price=(item&&item.prices||[]).find(x=>x.operation==="register");
-    if(!price)throw Object.assign(new Error("DOMAIN_PRICE_UNAVAILABLE"),{status:422});
-    return {amount:Number(price.finalPrice??price.price),currency:price.currency||"USD"};
+    const entries=item && item.prices && item.prices.register;
+    if(!Array.isArray(entries))throw Object.assign(new Error((item&&item.errorCode)||"DOMAIN_PRICE_UNAVAILABLE"),{status:422});
+    const price=entries.find(x=>x.period&&Number(x.period.value)===Number(years)&&x.period.unit==="y");
+    const final=price&&price.priceInDefaultCurrency&&price.priceInDefaultCurrency.finalPrice;
+    if(!final||!Number.isFinite(Number(final.amount)))throw Object.assign(new Error("DOMAIN_TERM_PRICE_UNAVAILABLE"),{status:422});
+    return {amount:Number(final.amount),currency:final.currency||"USD",priceClass:item.priceClass||"standard"};
+  }
+  async getDefaultContacts(){
+    const r=await this.listDomains(1,0);
+    const contacts=(r.data.items||[])[0]?.contacts;
+    if(!contacts||!contacts.registrant||!contacts.admin||!contacts.tech||!contacts.billing)throw Object.assign(new Error("SPACESHIP_CONTACT_IDS_MISSING"),{status:503});
+    return {registrant:contacts.registrant,admin:contacts.admin,tech:contacts.tech,billing:contacts.billing};
   }
   listDomains(take=20,skip=0){return this.request("GET","/domains?take="+take+"&skip="+skip);}
-  getAsyncOperation(id){if(!/^[A-Za-z0-9:_-]{1,64}$/.test(id))throw Object.assign(new Error("INVALID_OPERATION_ID"),{status:400});return this.request("GET","/async-operations/"+encodeURIComponent(id));}
+  getAsyncOperation(id){if(!/^[A-Za-z0-9]{1,36}$/.test(id))throw Object.assign(new Error("INVALID_OPERATION_ID"),{status:400});return this.request("GET","/async-operations/"+encodeURIComponent(id));}
   async registerDomain(domain,payload){
     if(!this.registrationEnabled)throw Object.assign(new Error("REAL_PURCHASE_DISABLED"),{status:423});
+    const contacts=payload.contacts||{};
+    if(!contacts.registrant||!contacts.admin||!contacts.tech||!contacts.billing)payload={...payload,contacts:await this.getDefaultContacts()};
     return this.request("POST","/domains/"+encodeURIComponent(domain),payload);
   }
   acceptConfirmation(){throw Object.assign(new Error("SPACESHIP_CONFIRMATION_NOT_DOCUMENTED"),{status:501});}
@@ -77,7 +88,7 @@ class SpaceshipProvider {
   }
   async deleteDnsRecords(domain,items){
     if(!this.dnsWriteEnabled)throw Object.assign(new Error("REAL_DNS_WRITE_DISABLED"),{status:423});
-    await this.request("DELETE","/dns/records/"+encodeURIComponent(domain),{items});
+    await this.request("DELETE","/dns/records/"+encodeURIComponent(domain),items);
     return {dryRun:false,applied:true};
   }
 }
