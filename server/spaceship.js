@@ -1,0 +1,90 @@
+"use strict";
+const API_BASE="https://spaceship.dev/api/v1";
+class MockSpaceshipProvider {
+  constructor() {
+    this.mode="MOCK"; this.configured=true; this.registrationEnabled=true; this.dnsWriteEnabled=true;
+    this.domains=new Map(); this.operations=new Map(); this.dns=new Map(); this.counter=0;
+  }
+  async checkAvailability(domains) {
+    return {data:{domains:domains.map(domain=>({domain,result:this.domains.has(domain)?"unavailable":"available",premiumPricing:[{operation:"register",price:10.99,currency:"USD"}]}))}};
+  }
+  async getPrice(domain,years) { return {amount:Number((10.99*years).toFixed(2)),currency:"USD"}; }
+  async listDomains(take=20,skip=0) { const items=[...this.domains.values()].slice(skip,skip+take); return {data:{items,total:this.domains.size}}; }
+  async registerDomain(domain,payload={}) {
+    const operationId="mockop"+(++this.counter);
+    const confirmationToken="mockconfirm"+this.counter;
+    const op={operationId,status:"pending",domain,createdAt:new Date().toISOString(),polls:0,scenario:payload.simulateFailure||"success"};
+    this.operations.set(operationId,op);
+    return {operationId,confirmationToken};
+  }
+  async acceptConfirmation(domain,token) {
+    if (!String(token).startsWith("mockconfirm")) throw Object.assign(new Error("INVALID_CONFIRMATION_TOKEN"),{status:400});
+    const op=[...this.operations.values()].find(x=>x.domain===domain && x.status==="pending");
+    if (!op) throw Object.assign(new Error("OPERATION_NOT_FOUND"),{status:404});
+    op.accepted=true; return {operationId:op.operationId};
+  }
+  async getAsyncOperation(id) {
+    const op=this.operations.get(id);
+    if (!op) throw Object.assign(new Error("OPERATION_NOT_FOUND"),{status:404});
+    op.polls++;
+    if (op.accepted && op.polls>=1) {
+      if (op.scenario==="failed" || op.scenario==="timeout") op.status="failed";
+      else { op.status="success"; this.domains.set(op.domain,{domain:op.domain,years:1,status:"active",registeredAt:new Date().toISOString()}); }
+    }
+    return {data:{operationId:id,status:op.status,type:"domain-registration",details:{domain:op.domain}}};
+  }
+  async listDnsRecords(domain) { return {data:{items:this.dns.get(domain)||[]}}; }
+  async writeDnsRecords(domain,items) { this.dns.set(domain,items.map(x=>({...x}))); return {dryRun:false,applied:true,count:items.length}; }
+  async deleteDnsRecords(domain,items) { const current=this.dns.get(domain)||[]; const next=current.filter(x=>!items.some(y=>y.type===x.type&&y.name===x.name&&y.address===x.address));this.dns.set(domain,next);return {dryRun:false,applied:true}; }
+}
+class SpaceshipProvider {
+  constructor(env=process.env,fetchImpl=fetch) {
+    this.base=String(env.SPACESHIP_API_BASE||API_BASE).replace(/\/+$/,"");
+    this.key=String(env.SPACESHIP_API_KEY||"").trim().replace(/^["']|["']$/g,"");
+    this.secret=String(env.SPACESHIP_API_SECRET||"").trim().replace(/^["']|["']$/g,"");
+    this.fetch=fetchImpl; this.mode="REAL";
+    this.registrationEnabled=String(env.ENABLE_REAL_PURCHASE||"false")==="true";
+    this.dnsWriteEnabled=String(env.ENABLE_REAL_DNS_WRITE||"false")==="true";
+  }
+  get configured(){return Boolean(this.key&&this.secret);}
+  async request(method,route,body){
+    if(!this.configured)throw Object.assign(new Error("SPACESHIP_CREDENTIALS_MISSING"),{status:503});
+    const r=await this.fetch(this.base+route,{method,headers:{"X-API-Key":this.key,"X-API-Secret":this.secret,"accept":"application/json","content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+    const raw=await r.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{data={detail:"NON_JSON_RESPONSE"}}
+    if(!r.ok)throw Object.assign(new Error("SPACESHIP_HTTP_"+r.status),{status:r.status,detail:String(data.detail||data.message||"").slice(0,200)});
+    return {data,operationId:r.headers.get("spaceship-async-operationid")||null};
+  }
+  checkAvailability(domains){return this.request("POST","/domains/available",{domains});}
+  async getPrice(domain,years){
+    const r=await this.request("POST","/domains/pricing/query",{domains:[domain]});
+    const item=(r.data.domains||[]).find(x=>x.domain===domain);
+    const price=(item&&item.prices||[]).find(x=>x.operation==="register");
+    if(!price)throw Object.assign(new Error("DOMAIN_PRICE_UNAVAILABLE"),{status:422});
+    return {amount:Number(price.finalPrice??price.price),currency:price.currency||"USD"};
+  }
+  listDomains(take=20,skip=0){return this.request("GET","/domains?take="+take+"&skip="+skip);}
+  getAsyncOperation(id){if(!/^[A-Za-z0-9:_-]{1,64}$/.test(id))throw Object.assign(new Error("INVALID_OPERATION_ID"),{status:400});return this.request("GET","/async-operations/"+encodeURIComponent(id));}
+  async registerDomain(domain,payload){
+    if(!this.registrationEnabled)throw Object.assign(new Error("REAL_PURCHASE_DISABLED"),{status:423});
+    return this.request("POST","/domains/"+encodeURIComponent(domain),payload);
+  }
+  acceptConfirmation(){throw Object.assign(new Error("SPACESHIP_CONFIRMATION_NOT_DOCUMENTED"),{status:501});}
+  listDnsRecords(domain,take=100,skip=0){return this.request("GET","/dns/records/"+encodeURIComponent(domain)+"?take="+take+"&skip="+skip);}
+  async writeDnsRecords(domain,items){
+    if(!this.dnsWriteEnabled)throw Object.assign(new Error("REAL_DNS_WRITE_DISABLED"),{status:423});
+    await this.request("PUT","/dns/records/"+encodeURIComponent(domain),{force:false,items});
+    return {dryRun:false,applied:true,count:items.length};
+  }
+  async deleteDnsRecords(domain,items){
+    if(!this.dnsWriteEnabled)throw Object.assign(new Error("REAL_DNS_WRITE_DISABLED"),{status:423});
+    await this.request("DELETE","/dns/records/"+encodeURIComponent(domain),{items});
+    return {dryRun:false,applied:true};
+  }
+}
+function createProvider(env=process.env,fetchImpl=fetch){
+  const requested=String(env.QTDNS_PROVIDER_MODE||"").toUpperCase();
+  const hasCredentials=Boolean(String(env.SPACESHIP_API_KEY||"").trim()&&String(env.SPACESHIP_API_SECRET||"").trim());
+  if(requested==="MOCK"||(!hasCredentials&&requested!=="REAL"))return new MockSpaceshipProvider();
+  return new SpaceshipProvider(env,fetchImpl);
+}
+module.exports={SpaceshipProvider,MockSpaceshipProvider,createProvider,API_BASE};
