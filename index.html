@@ -15,7 +15,7 @@
     <h2 id="membershipTitle">加入官方社群后继续使用</h2>
     <p>系统正在自动核验你的 聊天账号。两个群组都加入后会自动放行，无需手动勾选。</p>
     <div class="membership-row"><span>爱搜万能搜索神器</span><b id="overlayMemberLoveSoState">等待核验</b><a href="https://sfw.bar/loveso" target="_blank" rel="noopener noreferrer">前往加入</a></div>
-    <div class="membership-row"><span>晴天域礼官方交流群</span><b id="overlayMemberQingtianState">等待核验</b><a href="https://sfw.bar/qingtian_BOS" target="_blank" rel="noopener noreferrer">前往加入</a></div>
+    <div class="membership-row"><span>DNS免费领取交流群</span><b id="overlayMemberQingtianState">等待核验</b><a href="https://sfw.bar/DNSJLQ" target="_blank" rel="noopener noreferrer">前往加入</a></div>
     <button type="button" id="retryMembershipCheck">我已加入，重新核验</button>
     <small id="membershipCheckMessage" role="status" aria-live="polite">正在连接服务器…</small>
   </div>
@@ -31,7 +31,7 @@
 <div class="home-status-grid">
 <div><small>身份认证</small><b id="homeIdentityState">等待机器人身份</b></div>
 <div><small>域名服务</small><b id="homeDomainServiceState">等待服务端</b></div>
-<div><small>域名解析</small><b>接口接入中</b></div>
+<div><small>域名解析</small><b>服务端已接入</b></div>
 </div>
 <div class="health-check-row"><span id="healthCheckStatus" role="status" aria-live="polite">服务端连接尚未检查。</span><button class="text-button" type="button" id="checkServiceHealth">检查连接</button></div>
 </section>
@@ -46,15 +46,15 @@
 <div class="section-title"><h2>待购清单</h2><span id="cartCount">0 个域名</span></div>
 <div class="commerce-list" id="purchaseCart"><div class="empty-card"><div class="empty-icon">⌕</div><b>清单还是空的</b><p>先搜索域名并加入待购清单；加入不代表已查到可用或已购买。</p></div></div>
 <div class="cart-footer"><span id="cartPriceNotice">价格及注册资格待服务端核验</span><button type="button" id="createOrderDraft" disabled>报价并提交订单</button></div>
-<div class="commerce-status" id="cartStatus" role="status" aria-live="polite">本地草稿不会提交给 上游平台，也不会产生扣款。</div>
+<div class="commerce-status" id="cartStatus" role="status" aria-live="polite">Mock 模式只模拟扣款；REAL 模式真实扣款默认关闭。</div>
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
 <div class="shortcut-grid"><button data-go="domains"><i>领</i><b>领取二级域名</b><small>查看已配置的免费后缀</small></button><button data-go="domains"><i>管</i><b>域名资产</b><small>查看和管理已购域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="orders"><i>单</i><b>我的订单</b><small>查看订单与购买意向</small></button></div>
 <div class="notice"><b>购买安全提示</b><p>购买前会先查询上游报价并要求用户确认；Mock 模式完成模拟支付与注册，真实扣款和 DNS 写入默认关闭。</p></div>
 <section class="home-follow-menu" aria-label="关注与小程序入口">
 <div class="home-follow-heading"><b>使用前请先关注</b><p>完成以下两个关注后，即可启动晴天域礼小程序。</p></div>
-<div class="follow-row"><a class="follow-link" href="https://sfw.bar/loveso" target="_blank" rel="noopener noreferrer">关注爱搜万能搜索神器 ↗</a><a class="follow-link" href="https://sfw.bar/qingtian_BOS" target="_blank" rel="noopener noreferrer">关注晴天域礼官方交流群 ↗</a></div>
+<div class="follow-row"><a class="follow-link" href="https://sfw.bar/loveso" target="_blank" rel="noopener noreferrer">关注爱搜万能搜索神器 ↗</a><a class="follow-link" href="https://sfw.bar/DNSJLQ" target="_blank" rel="noopener noreferrer">关注DNS免费领取交流群 ↗</a></div>
 <div class="membership-row"><span>爱搜万能搜索神器</span><b id="memberLoveSoState">等待核验</b><a href="https://sfw.bar/loveso" target="_blank" rel="noopener noreferrer">加入</a></div>
-<div class="membership-row"><span>晴天域礼官方交流群</span><b id="memberQingtianState">等待核验</b><a href="https://sfw.bar/qingtian_BOS" target="_blank" rel="noopener noreferrer">加入</a></div>
+<div class="membership-row"><span>DNS免费领取交流群</span><b id="memberQingtianState">等待核验</b><a href="https://sfw.bar/DNSJLQ" target="_blank" rel="noopener noreferrer">加入</a></div>
 <div class="follow-gate-status" id="followGateStatus" role="status" aria-live="polite">由服务器自动核验群成员状态，不接受手动勾选。</div>
 </section>
 </section>
@@ -82,24 +82,24 @@
 <label for="subdomainPrefix">域名前缀</label><input id="subdomainPrefix" type="text" maxlength="63" autocomplete="off" placeholder="例如 my-project" required>
 <label for="subdomainSuffix">可领取后缀</label><select id="subdomainSuffix" required disabled><option value="">等待服务端提供后缀</option></select>
 <div class="hint" id="subdomainOptionsStatus" role="status" aria-live="polite">领取选项服务尚未连接。</div>
-<div class="transfer-notice">当前只预览申请信息，不会创建域名或修改 解析服务。</div>
+<div class="transfer-notice">提交后由服务端执行一次性领取校验；Mock 模式会自动生成测试解析。</div>
 <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelSubdomain">取消</button><button type="submit" id="previewSubdomainClaim" disabled>预览领取申请</button></div>
 <div class="commerce-status" id="subdomainClaimStatus" role="status" aria-live="polite"></div>
 </form>
 </dialog>
-<div class="section-title"><h2>领取申请预览</h2><span>本地草稿</span></div>
+<div class="section-title"><h2>我的领取记录</h2><span>服务端记录</span></div>
 <div class="commerce-list" id="subdomainIntentList"><div class="empty-card"><div class="empty-icon">领</div><b>暂无领取预览</b><p>服务端配置可领取后缀后，可在此整理申请信息。</p></div></div>
 <div class="section-title"><h2>我的域名</h2><button class="text-button" type="button" id="refreshDomains">刷新列表</button></div><div id="domainCount" class="sync-status" role="status" aria-live="polite">尚未连接域名服务</div><div class="commerce-list" id="domainList"><div class="empty-card"><div class="empty-icon">⌁</div><b>域名列表尚未同步</b><p>安全接入服务端后，这里会显示你的域名资产。</p></div></div>
 </section>
 <section class="page" id="page-orders" aria-hidden="true">
 <div class="page-title"><span>订单管理</span><h1>我的订单</h1><p>查看当前账号的服务端订单及处理状态。</p></div>
 <div class="record-actions"><button type="button" id="refreshOrders">刷新服务端订单</button><button type="button" data-go="home">继续选购</button></div>
-<div class="commerce-status" id="orderStatus" role="status" aria-live="polite">订单服务未接入；本地草稿不是有效订单。</div>
+<div class="commerce-status" id="orderStatus" role="status" aria-live="polite">订单状态由服务端同步；Mock 模式会模拟完整购买流程。</div>
 <div class="commerce-list" id="orderList"><div class="empty-card"><div class="empty-icon">单</div><b>暂无订单数据</b><p>接入服务端后，订单状态会在这里同步。</p></div></div>
 </section>
 <section class="page" id="page-records" aria-hidden="true">
 <div class="page-title"><span>解析管理</span><h1>域名解析控制台</h1><p>查看、筛选、新增、修改和删除服务端 DNS 记录。</p></div>
-<div class="select-card"><label for="recordDomain">域名</label><input id="recordDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com"><div class="hint" id="recordDomainHint" role="status" aria-live="polite">输入域名后，可在此页面整理未同步的解析草稿。</div></div>
+<div class="select-card"><label for="recordDomain">域名</label><input id="recordDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com"><div class="hint" id="recordDomainHint" role="status" aria-live="polite">输入域名后，可查询并管理服务端 DNS 记录。</div></div>
 <div class="record-overview" aria-live="polite"><div><small>当前管理域名</small><b id="recordDomainLabel">尚未选择</b></div><div class="record-overview-count"><strong id="recordCount">0</strong><small>条本地记录</small></div></div>
 <div class="record-actions"><button type="button" id="refreshRecords">刷新线上记录</button><button type="button" id="addRecord">新增解析记录</button></div>
 <div class="record-toolbar"><label class="sr-only" for="recordSearch">搜索主机记录或记录值</label><input id="recordSearch" type="search" placeholder="搜索主机记录或记录值"><label class="sr-only" for="recordTypeFilter">按记录类型筛选</label><select id="recordTypeFilter"><option value="all">全部类型</option><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option></select></div>
