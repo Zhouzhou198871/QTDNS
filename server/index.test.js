@@ -4,6 +4,7 @@ const {test}=require("node:test");
 const fs=require("node:fs/promises");
 const os=require("node:os");
 const path=require("node:path");
+const crypto=require("node:crypto");
 const {createApiServer}=require("./index");
 const {MockSpaceshipProvider}=require("./spaceship");
 
@@ -209,4 +210,30 @@ test("Spaceship registration, pricing and DNS provider methods use documented en
   await provider.deleteDnsRecords("priced.example",[{type:"A",name:"@",address:"192.0.2.1"}]);
   assert.ok(calls.some(x=>x.method==="PUT"&&x.url.endsWith("/dns/records/priced.example")));
   assert.ok(calls.some(x=>x.method==="DELETE"&&x.url.endsWith("/dns/records/priced.example")));
+});
+
+test("SafeW initData HMAC verifies the signed user and rejects stale data",()=>{
+  const {verifyInitData}=require("./index");
+  const token="test-bot-token";
+  const params=new URLSearchParams();
+  params.set("auth_date",String(Math.floor(Date.now()/1000)));
+  params.set("user",JSON.stringify({id:12345,first_name:"Test"}));
+  const check=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+"="+v).join("\n");
+  const secret=crypto.createHmac("sha256","WebAppData").update(token).digest();
+  params.set("hash",crypto.createHmac("sha256",secret).update(check).digest("hex"));
+  const user=verifyInitData(params.toString(),token);
+  assert.equal(user.id,"12345");
+  params.set("auth_date",String(Math.floor(Date.now()/1000)-7200));
+  assert.equal(verifyInitData(params.toString(),token),null);
+});
+test("parallel confirmations submit one registration only",async t=>{
+  const {request,provider}=await setup(t);
+  const order=await createQuoted(request,"parallel-order-test.com","parallel-order-idempotency-01");
+  const results=await Promise.all([
+    request("/api/v1/orders/"+order.id+"/confirm",json("POST",{})),
+    request("/api/v1/orders/"+order.id+"/confirm",json("POST",{}))
+  ]);
+  const statuses=results.map(x=>x.status).sort();
+  assert.deepEqual(statuses,[202,409]);
+  assert.equal(provider.operations.size,1);
 });
