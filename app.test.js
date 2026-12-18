@@ -35,5 +35,3 @@ test("domain, order, DNS and account queue actions expose live filters and serve
   assert.match(app, /apiRequest\('\/api\/v1\/managed'/);
   assert.match(app, /managedQueueList/);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
