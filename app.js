@@ -36,12 +36,17 @@
     : "";
 
   if (safeUser) {
-    $("#userName").textContent = displayName || "已识别账号";
+    const accountLabel = displayName || "已识别账号";
+    $("#userName").textContent = accountLabel;
+    $("#userName").title = accountLabel;
+    $("#userName").setAttribute("aria-label", accountLabel);
     $("#welcomeName").textContent = displayName || "欢迎回来";
     $("#profileName").textContent = displayName || "聊天账号用户";
     $("#profileId").textContent = `账号编号：${safeUser.id}`;
   } else {
-    $("#userName").textContent = "请从机器人聊天入口打开";
+    $("#userName").textContent = "机器人入口";
+    $("#userName").title = "请从机器人聊天入口打开小程序";
+    $("#userName").setAttribute("aria-label", "请从机器人聊天入口打开小程序");
     $("#welcomeName").textContent = "欢迎使用晴天域礼";
     $("#profileName").textContent = "尚未获取聊天身份";
     $("#profileId").textContent = "请从机器人聊天入口进入小程序";
@@ -163,6 +168,8 @@
           $("#boundState").textContent = "已绑定并登录";
           if (data.user && data.user.name) {
             $("#userName").textContent = data.user.name;
+            $("#userName").title = data.user.name;
+            $("#userName").setAttribute("aria-label", data.user.name);
             $("#profileName").textContent = data.user.name;
           }
           if (data.balance !== undefined) {
