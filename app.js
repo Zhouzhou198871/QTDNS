@@ -58,21 +58,67 @@
   const displayName = safeUser
     ? [safeUser.first_name, safeUser.last_name].filter(Boolean).join(" ")
     : "";
+  const safeUsername = safeUser && safeUser.username ? `@${safeUser.username}` : "未设置用户名";
+  const safeNumericId = safeUser && safeUser.id !== undefined && safeUser.id !== null
+    ? String(safeUser.id)
+    : "未获取";
 
   if (safeUser) {
-    $("#welcomeName").textContent = displayName || "欢迎回来";
-    $("#profileName").textContent = displayName || "聊天账号用户";
-    $("#profileId").textContent = `账号编号：${safeUser.id}`;
+    $("#welcomeName").textContent = displayName || safeUser.username || "欢迎回来";
+    $("#homeUserNickname").textContent = displayName || "未设置昵称";
+    $("#homeUserUsername").textContent = safeUsername;
+    $("#homeUserId").textContent = safeNumericId;
+    $("#profileName").textContent = displayName || safeUser.username || "聊天账号用户";
+    $("#profileId").textContent = `账号编号：${safeNumericId}`;
     $("#homeIdentityState").textContent = "身份已读取";
-    $("#accountSecurityText").textContent = "聊天身份已读取；正式登录状态仍以服务端验证结果为准。";
+    $("#homeMiniappState").textContent = safeW && safeW.initData ? "已连接 · 待验证" : "已读取身份";
+    if (safeUser.photo_url || safeUser.photoUrl) {
+      $("#homeUserAvatar").src = safeUser.photo_url || safeUser.photoUrl;
+      $("#profileAvatar").src = safeUser.photo_url || safeUser.photoUrl;
+    }
+    $("#accountSecurityText").textContent = "聊天身份已读取；正式绑定状态仍以服务端验证结果为准。";
     $("#copyUserId").disabled = safeUser.id === undefined || safeUser.id === null;
   } else {
-    $("#welcomeName").textContent = "欢迎使用晴天域礼";
+    $("#welcomeName").textContent = "朋友";
+    $("#homeUserNickname").textContent = "尚未获取";
+    $("#homeUserUsername").textContent = "未获取";
+    $("#homeUserId").textContent = "未获取";
     $("#profileName").textContent = "尚未获取聊天身份";
     $("#profileId").textContent = "请从机器人聊天入口进入小程序";
     $("#boundState").textContent = "等待绑定";
+    $("#homeMiniappState").textContent = "未绑定";
     $("#homeIdentityState").textContent = "等待机器人身份";
   }
+
+  const followChecks = [$("#confirmLoveSo"), $("#confirmQingtianGroup")];
+  const followKeys = ["qtdns-follow-loveso", "qtdns-follow-qingtian-group"];
+  followChecks.forEach((checkbox, index) => {
+    try { checkbox.checked = window.localStorage.getItem(followKeys[index]) === "1"; } catch {}
+    checkbox.addEventListener("change", () => {
+      try { window.localStorage.setItem(followKeys[index], checkbox.checked ? "1" : "0"); } catch {}
+      updateFollowGate();
+    });
+  });
+  function updateFollowGate() {
+    const ready = followChecks.every((checkbox) => checkbox.checked);
+    $("#launchQTDNSMiniapp").disabled = !ready;
+    $("#followGateStatus").textContent = ready
+      ? "已完成两项关注确认，可以启动晴天域礼小程序。"
+      : `还需完成 ${followChecks.filter((checkbox) => !checkbox.checked).length} 项关注确认。`;
+  }
+  updateFollowGate();
+  $("#launchQTDNSMiniapp").addEventListener("click", () => {
+    if (followChecks.some((checkbox) => !checkbox.checked)) {
+      updateFollowGate();
+      return;
+    }
+    const miniappUrl = "https://sfw.bar/QTDNSbot/qingtian";
+    if (safeW && typeof safeW.openLink === "function") {
+      safeW.openLink(miniappUrl);
+    } else {
+      window.location.assign(miniappUrl);
+    }
+  });
 
   $("#copyUserId").addEventListener("click", async () => {
     if (!safeUser || safeUser.id === undefined || safeUser.id === null) return;
@@ -1061,6 +1107,8 @@
           $("#homeIdentityState").textContent = "服务端已验证";
           $("#accountSecurityText").textContent = "服务端已验证本次身份凭证。";
           $("#boundState").textContent = "已绑定并登录";
+          $("#homeMiniappState").textContent = "已绑定";
+          $("#homeMiniappState").classList.add("is-bound");
           if (data.user && data.user.name) {
             $("#profileName").textContent = data.user.name;
           }
