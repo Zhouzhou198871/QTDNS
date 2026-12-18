@@ -82,3 +82,20 @@ html,body,body{background:#ffffff!important;color:#222222!important;color-scheme
 .record-actions button+button{background:#ffffff!important;color:#333333!important;border:1px solid #e8e8e8!important}
 .toast{background:#ffffff!important;color:#222222!important;border:1px solid #eeeeee!important;box-shadow:0 4px 18px #0000000d!important}
 .official-footer{color:#999999!important}.official-footer a{color:#555555!important}
+
+
+/* 字体可读性增强：提高全站文字对比度与字重 */
+html,body{color:#171717!important}
+body{font-size:15px!important;-webkit-font-smoothing:antialiased}
+p,small,.hint,.section-title span,.welcome p,.page-title p,.shortcut-grid small,.domain-feature p,.empty-card p,.menu-list small,.profile-card small,.head-brand small,.head-user,.official-footer{color:#555555!important}
+h1,h2,h3,b,strong,label,.head-brand b,.head-user span,.welcome h1,.page-title h1,.section-title h2,.shortcut-grid b,.domain-feature b,.empty-card b,.menu-list b,.profile-card b{color:#171717!important;font-weight:700!important}
+input,select,button{color:#222222!important;font-size:15px!important;font-weight:600}
+.search-row input::placeholder{color:#777777!important;opacity:1}
+.tab{color:#555555!important;font-weight:600!important}
+.tab.active{color:#111111!important;font-weight:800!important}
+.eyebrow,.page-title>span{color:#444444!important;font-weight:700!important}
+.balance-card,.balance-card small,.balance-card strong,.balance-card span{color:#171717!important}
+.notice,.security-note{color:#444444!important}
+.notice b{color:#171717!important;font-weight:700!important}
+.bound-state{color:#333333!important;font-weight:700!important}
+.official-footer a{color:#222222!important;font-weight:700!important;text-decoration:underline!important}
