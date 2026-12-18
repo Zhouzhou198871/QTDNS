@@ -51,6 +51,18 @@ function normalizeSuffix(s) {
   if (labels.length < 2 || labels.some(x => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))) return "";
   return "." + value;
 }
+function publicProviderError(error) {
+  const status=Number(error&&error.status)||0;
+  if(status===401)return {code:"SERVICE_AUTH_UNAVAILABLE",message:"域名服务暂时无法验证，请稍后重试。"};
+  if(status===403)return {code:"SERVICE_PERMISSION_UNAVAILABLE",message:"当前服务权限暂不可用，请稍后重试。"};
+  if(status===404)return {code:"RESOURCE_NOT_FOUND",message:"未找到对应资源，请刷新后重试。"};
+  if(status===409)return {code:"RESOURCE_CONFLICT",message:"当前资源状态已变化，请刷新后重试。"};
+  if(status===422)return {code:"REQUEST_NOT_ACCEPTED",message:"当前请求暂未被接受，请检查填写内容。"};
+  if(status===429)return {code:"SERVICE_BUSY",message:"请求较多，请稍后重试。"};
+  if(status===423)return {code:"OPERATION_DISABLED",message:"该操作当前未开放。"};
+  if(status===400)return {code:"INVALID_REQUEST",message:"提交内容有误，请检查后重试。"};
+  return {code:"SERVICE_TEMPORARILY_UNAVAILABLE",message:"服务暂时不可用，请稍后重试。"};
+}
 function validRecord(r) {
   if (!r || !DNS_TYPES.has(String(r.type || "").toUpperCase())) return false;
   const name = String(r.name || "").trim();
@@ -161,7 +173,7 @@ function createApiServer(options = {}) {
         try {
           const op=await provider.getAsyncOperation(order.operationId), status=String(op.data.status||"pending").toLowerCase();
           if(status==="success") {
-            await mutate(s=>{const o=s.orders[order.id];if(o&&o.status==="processing"){o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="paid_by_spaceship_account";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];}});
+            await mutate(s=>{const o=s.orders[order.id];if(o&&o.status==="processing"){o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="settled";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];}});
             await queueNotice(order.userId,"域名购买成功："+order.domain);
           } else if(status==="failed") {
             let refund={status:provider.mode==="REAL"?"upstream_failed":"refund_pending"};if(provider.mode!=="REAL"){try{refund=await paymentProvider.refund(order,"UPSTREAM_OPERATION_FAILED");}catch{}}
@@ -195,7 +207,7 @@ function createApiServer(options = {}) {
     try {
       if (req.method==="GET" && p==="/health") {
         const mode=provider.mode || (provider instanceof MockSpaceshipProvider ? "MOCK" : "REAL");
-        return send(res,200,{status:"ok",mode,integrations:{safeWAuth:"active",membershipCheck:botToken||options.authUser?"active":"not_configured",spaceship:provider.configured===false?"credentials_missing":"ready",domains:"available",orders:"transactional",dns:"available",notifications:botToken?"worker_enabled":"worker_not_configured"},realPurchaseEnabled:String(env.ENABLE_REAL_PURCHASE||"false")==="true",realDnsWriteEnabled:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true",payment:paymentProvider.mode,spaceshipSelfTest:provider.selfTest||null});
+        return send(res,200,{status:"ok",mode,integrations:{safeWAuth:"active",membershipCheck:botToken||options.authUser?"active":"not_configured",domainProvider:provider.configured===false?"credentials_missing":"ready",domains:"available",orders:"transactional",dns:"available",notifications:botToken?"worker_enabled":"worker_not_configured"},realPurchaseEnabled:String(env.ENABLE_REAL_PURCHASE||"false")==="true",realDnsWriteEnabled:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true",payment:paymentProvider.mode,domainServiceCheck:provider.selfTest||null});
       }
       if (req.method==="GET" && p==="/api/v1/subdomains/options") return send(res,200,{suffixes});
       if (req.method==="POST" && p==="/api/safew/auth") {
@@ -222,7 +234,7 @@ function createApiServer(options = {}) {
           const result=await provider.registerDomain(domain,payload);
           await mutate(s=>{const o=s.orders[order.id];o.status=result.confirmationToken?"awaiting_confirmation":"processing";o.confirmationToken=result.confirmationToken||null;o.operationId=result.operationId||null;o.registrationStatus="submitted";o.updatedAt=new Date().toISOString();});
           return send(res,202,{order:await read(s=>s.orders[order.id]),confirmationRequired:Boolean(result.confirmationToken)});
-        }catch(error){return send(res,Number(error.status)||502,{code:error.message||"REGISTRATION_SUBMISSION_FAILED"});}
+        }catch(error){const safe=publicProviderError(error);return send(res,Number(error.status)||502,safe);}
       }
       if (req.method==="POST" && p==="/api/v1/domains/availability") {
         const b=await bodyJson(req); await auth(req,b);
@@ -279,19 +291,21 @@ function createApiServer(options = {}) {
         }
         if (provider.mode==="REAL") {
           if (String(env.ENABLE_REAL_PURCHASE||"false")!=="true") return send(res,423,{code:"REAL_PURCHASE_DISABLED"});
-          const orderCap=Number(env.SPACESHIP_MAX_ORDER_USD||0), dailyCap=Number(env.SPACESHIP_DAILY_LIMIT_USD||0);
-          if (!(orderCap>0&&dailyCap>0) || order.currency!=="USD" || order.amount>orderCap) return send(res,423,{code:"REAL_PURCHASE_LIMITS_NOT_CONFIGURED_OR_EXCEEDED"});
-          const reserved=await mutate(s=>{const current=s.orders[id];if(!current||current.status!=="quoted")return false;const spent=Object.values(s.orders).filter(o=>o.id!==id&&o.currency==="USD"&&["processing","awaiting_confirmation","succeeded"].includes(o.status)&&String(o.createdAt||"").slice(0,10)===new Date().toISOString().slice(0,10)).reduce((n,o)=>n+Number(o.amount||0),0);if(spent+Number(order.amount)>dailyCap)return "daily_limit";current.status="processing";current.paymentStatus="upstream_pending";current.updatedAt=new Date().toISOString();return true;});
+          const orderCap=Number(env.SPACESHIP_MAX_ORDER_USD||10), dailyCap=Number(env.SPACESHIP_DAILY_LIMIT_USD||25), userDailyCap=Number(env.SPACESHIP_USER_DAILY_LIMIT_USD||10);
+          if (!(orderCap>0&&dailyCap>0&&userDailyCap>0) || order.currency!=="USD" || order.amount>orderCap) return send(res,423,{code:"REAL_PURCHASE_LIMITS_NOT_CONFIGURED_OR_EXCEEDED"});
+          const reserved=await mutate(s=>{const current=s.orders[id];if(!current||current.status!=="quoted")return false;const today=new Date().toISOString().slice(0,10),active=o=>o.currency==="USD"&&["processing","awaiting_confirmation","succeeded"].includes(o.status)&&String(o.createdAt||"").slice(0,10)===today;const spent=Object.values(s.orders).filter(o=>o.id!==id&&active(o)).reduce((n,o)=>n+Number(o.amount||0),0);const userSpent=Object.values(s.orders).filter(o=>o.id!==id&&o.userId===user.id&&active(o)).reduce((n,o)=>n+Number(o.amount||0),0);if(spent+Number(order.amount)>dailyCap)return "daily_limit";if(userSpent+Number(order.amount)>userDailyCap)return "user_limit";current.status="processing";current.paymentStatus="upstream_pending";current.updatedAt=new Date().toISOString();return true;});
           if(reserved==="daily_limit")return send(res,423,{code:"REAL_DAILY_LIMIT_EXCEEDED"});
+          if(reserved==="user_limit")return send(res,423,{code:"REAL_USER_DAILY_LIMIT_EXCEEDED"});
           if(!reserved)return send(res,409,{code:"ORDER_ALREADY_PROCESSING"});
           try {
             const payload={autoRenew:false,years:order.years,privacyProtection:{level:"high",userConsent:true},contacts:{registrant:env.SPACESHIP_CONTACT_REGISTRANT||"",admin:env.SPACESHIP_CONTACT_ADMIN||"",tech:env.SPACESHIP_CONTACT_TECH||"",billing:env.SPACESHIP_CONTACT_BILLING||""}};
             const accepted=await provider.registerDomain(order.domain,payload);
             await mutate(s=>{const o=s.orders[id];o.status="processing";o.operationId=accepted.operationId||accepted.operationIdHeader||null;o.registrationStatus="submitted";o.updatedAt=new Date().toISOString();});
-            return send(res,202,{order:await read(s=>s.orders[id]),confirmationRequired:false,billing:"spaceship_account"});
+            return send(res,202,{order:await read(s=>s.orders[id]),confirmationRequired:false,billing:"account"});
           } catch(error) {
-            await mutate(s=>{const o=s.orders[id];o.status="failed";o.registrationStatus="failed";o.paymentStatus="upstream_submission_failed";o.failureReason=error.message;delete s.domainLocks[o.domain];});
-            return send(res,Number(error.status)||502,{code:error.message||"REGISTRATION_SUBMISSION_FAILED",order:await read(s=>s.orders[id])});
+            const safe=publicProviderError(error);
+            await mutate(s=>{const o=s.orders[id];o.status="failed";o.registrationStatus="failed";o.paymentStatus="upstream_submission_failed";o.failureReason=safe.code;delete s.domainLocks[o.domain];});
+            return send(res,Number(error.status)||502,{...safe,order:await read(s=>s.orders[id])});
           }
         }
         const reserved=await mutate(s=>{const current=s.orders[id];if(!current||current.status!=="quoted")return false;current.status="charging";current.updatedAt=new Date().toISOString();return true;});
@@ -340,7 +354,7 @@ function createApiServer(options = {}) {
             const op=await provider.getAsyncOperation(order.operationId);
             const status=String(op.data.status||op.data.state||"pending").toLowerCase();
             if (["completed","success","succeeded"].includes(status)) {
-              await mutate(s=>{const o=s.orders[id];o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="paid_by_spaceship_account";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];});
+              await mutate(s=>{const o=s.orders[id];o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="settled";o.completedAt=new Date().toISOString();delete s.domainLocks[o.domain];});
               await queueNotice(user.id,"域名购买成功："+order.domain);
             } else if (["failed","rejected","cancelled"].includes(status)) {
               let refund={status:"upstream_failed"};
@@ -445,7 +459,8 @@ function createApiServer(options = {}) {
       }
       return send(res,404,{code:"NOT_FOUND"});
     } catch(e) {
-      return send(res,Number(e.status)||500,{code:e.message||"INTERNAL_ERROR",message:"请求未完成。"});
+      const safe=String(e&&e.message||"").startsWith("SPACESHIP_")||String(e&&e.message||"").startsWith("DOMAIN_")||String(e&&e.message||"").startsWith("CONTACT_")?publicProviderError(e):{code:e.message||"INTERNAL_ERROR",message:"请求未完成。"};
+      return send(res,Number(e.status)||500,safe);
     }
   }
   const server=http.createServer((req,res)=>{route(req,res).catch(()=>send(res,500,{code:"INTERNAL_ERROR"}));});
