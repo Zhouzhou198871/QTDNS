@@ -4,7 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
-<link rel="icon" href="./public/assets/qtdns-icon.svg?v=3" type="image/svg+xml"><link rel="apple-touch-icon" href="./public/assets/qtdns-icon.svg">
+<link rel="icon" href="./assets/qingtian-user-avatar.webp?v=3" type="image/svg+xml"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
 <link rel="stylesheet" href="./styles.css?v=6"><style>
 
 /* 首屏与导航纯白主题 */
@@ -17,12 +17,12 @@ body{background:#ffffff!important}
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
 <body>
-<div class="launch" id="launch"><img src="./public/assets/qtdns-icon.svg" alt="晴天域礼图标"><h1>晴天域礼</h1><p>正在为你打开服务</p><i></i></div>
-<header class="app-head"><div class="head-brand"><img src="./public/assets/qtdns-icon.svg" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div><div class="head-user"><img id="userAvatar" src="./public/assets/qtdns-bot-avatar.svg" alt="用户头像"><span id="userName">正在识别账号</span></div></header>
+<div class="launch" id="launch"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼图标"><h1>晴天域礼</h1><p>正在为你打开服务</p><i></i></div>
+<header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div><div class="head-user"><img id="userAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><span id="userName">正在识别账号</span></div></header>
 <main>
 <section class="page active" id="page-home">
 <div class="welcome"><div class="eyebrow">晴天域礼 · 一站式域名服务</div><h1>你好，<span id="welcomeName">欢迎回来</span></h1><p>域名查询、领取与解析管理，都在这里完成。</p></div>
-<div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">正在连接安全账户</span></div><img src="./public/assets/qtdns-icon.svg" alt=""></div>
+<div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">正在连接安全账户</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
 <div class="search-panel"><label>查询心仪域名</label><div class="search-row"><input id="domainInput" placeholder="输入你想查询的域名"><select id="domainSuffix"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button id="searchButton">查询</button></div><div id="searchMessage" class="hint">输入名称，查询域名状态</div></div>
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
 <div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费域名</b><small>领取专属二级域名</small></button><button data-go="domains"><i>购</i><b>域名购买</b><small>挑选心仪域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="me"><i>单</i><b>我的订单</b><small>查看订单进度</small></button></div>
@@ -42,7 +42,7 @@ body{background:#ffffff!important}
 <div class="record-list" id="recordList"><div class="empty-card"><div class="empty-icon">⌘</div><b>暂无解析记录</b><p>选择域名后查看解析记录。</p></div></div>
 </section>
 <section class="page" id="page-me">
-<div class="profile-card"><img id="profileAvatar" src="./public/assets/qtdns-bot-avatar.svg" alt="用户头像"><div><b id="profileName">正在识别 SafeW 账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
+<div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div><b id="profileName">正在识别 SafeW 账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
 <div class="section-title"><h2>账户服务</h2><span>个人资料与交易记录</span></div>
 <div class="menu-list"><button data-action="orders"><i>单</i><span><b>我的订单</b><small>查看域名购买与服务记录</small></span><em>›</em></button><button data-action="balance"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>›</em></button><button data-action="recharge"><i>充</i><span><b>账户充值</b><small>查看可用充值方式</small></span><em>›</em></button><button data-action="support"><i>问</i><span><b>联系机器人</b><small>返回 SafeW 聊天获取帮助</small></span><em>›</em></button></div>
 <div class="security-note">账号由 SafeW 安全身份凭证识别，业务操作需由服务端完成身份验证。</div>
