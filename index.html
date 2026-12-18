@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=10">
+<link rel="stylesheet" href="./styles.css?v=11">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
 <body>
@@ -13,25 +13,37 @@
 <header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
 <main>
 <section class="page active" id="page-home" aria-hidden="false">
-<div class="welcome"><div class="eyebrow">晴天域礼 · SafeW 域名服务</div><h1>你好，<span id="welcomeName">欢迎回来</span></h1><p>从域名查询到解析管理，把常用服务集中在这里。</p></div>
+<div class="welcome"><div class="eyebrow">晴天域礼 · SafeW 域名服务</div><h1>你好，<span id="welcomeName">欢迎回来</span></h1><p>查询心仪域名，整理购买意向，管理你的域名资产。</p></div>
 <div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">等待安全账户验证</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
 <section class="home-status" aria-label="服务接入状态">
 <div class="home-status-heading"><h2>服务状态</h2><span>接入情况</span></div>
 <div class="home-status-grid">
 <div><small>身份认证</small><b id="homeIdentityState">等待机器人身份</b></div>
-<div><small>域名服务</small><b>接口接入中</b></div>
+<div><small>域名服务</small><b id="homeDomainServiceState">等待服务端</b></div>
 <div><small>DNS 解析</small><b>接口接入中</b></div>
 </div>
+<div class="health-check-row"><span id="healthCheckStatus" role="status" aria-live="polite">服务端连接尚未检查。</span><button class="text-button" type="button" id="checkServiceHealth">检查连接</button></div>
 </section>
-<div class="search-panel"><label for="domainInput">查询心仪域名</label><form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button type="submit" id="searchButton">查询</button></form><div id="searchMessage" class="hint" role="status" aria-live="polite">选择后缀并输入名称，检查域名格式</div></div>
+<div class="search-panel">
+<label for="domainInput">查询并准备购买域名</label>
+<form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button type="submit" id="searchButton">查询</button></form>
+<div class="search-options"><label for="domainYears">注册年限</label><select id="domainYears"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
+<div id="searchMessage" class="hint" role="status" aria-live="polite">目前可检查格式；可用性和价格需要服务端实时确认。</div>
+<div class="search-result" id="domainSearchResult" hidden><div><span class="result-label">查询结果</span><b id="searchResultDomain"></b></div><p id="searchResultStatus" role="status" aria-live="polite"></p><button type="button" id="addDomainToCart" disabled>加入待购清单</button></div>
+<div class="recent-searches"><div class="recent-search-heading"><b>最近查询</b><button class="text-button" type="button" id="clearRecentSearches" disabled>清空</button></div><div class="recent-search-list" id="recentSearchList"><span class="recent-search-empty">暂无查询记录</span></div></div>
+</div>
+<div class="section-title"><h2>待购清单</h2><span id="cartCount">0 个域名</span></div>
+<div class="commerce-list" id="purchaseCart"><div class="empty-card"><div class="empty-icon">⌕</div><b>清单还是空的</b><p>先搜索域名并加入待购清单；加入不代表已查到可用或已购买。</p></div></div>
+<div class="cart-footer"><span id="cartPriceNotice">价格及注册资格待服务端核验</span><button type="button" id="createOrderDraft" disabled>生成本地订单草稿</button></div>
+<div class="commerce-status" id="cartStatus" role="status" aria-live="polite">本地草稿不会提交给 Spaceship，也不会产生扣款。</div>
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
-<div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费域名</b><small>领取专属二级域名</small></button><button data-go="domains"><i>购</i><b>域名购买</b><small>挑选心仪域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="me"><i>单</i><b>我的订单</b><small>查看订单进度</small></button></div>
-<div class="notice"><b>使用提示</b><p>请从 SafeW 机器人聊天入口打开小程序。域名查询、账户交易和线上 DNS 写入需等待业务服务接入。</p></div>
+<div class="shortcut-grid"><button data-go="domains"><i>领</i><b>领取二级域名</b><small>查看已配置的免费后缀</small></button><button data-go="domains"><i>管</i><b>域名资产</b><small>查看和管理已购域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="orders"><i>单</i><b>我的订单</b><small>查看订单与购买意向</small></button></div>
+<div class="notice"><b>购买安全提示</b><p>当前版本只提供本地购买意向和订单草稿；不会调用购买、付款或领取接口。真实查询、价格、下单与领取需完成服务端接入后开放。</p></div>
 </section>
 <section class="page" id="page-domains" aria-hidden="true">
 <div class="page-title"><span>域名服务</span><h1>管理你的域名</h1><p>查询、领取与购买域名</p></div>
-<div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>领取专属域名，快速开启你的网络服务。</p></div><button type="button" disabled>即将开放</button></div>
-<div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>查询常见后缀，选择合适的域名。</p></div><button type="button" disabled>即将开放</button></div>
+<div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>后缀和领取资格由服务端配置与校验。</p></div><button type="button" id="openSubdomainDialog">查看领取</button></div>
+<div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>回到首页搜索域名并整理购买意向。</p></div><button type="button" data-go="home">去选购</button></div>
 <div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button type="button" disabled>即将开放</button></div>
 <div class="domain-feature gift-feature"><div class="feature-icon">赠</div><div><b>赠送域名</b><p>填写接收方 SafeW ID，先预览转让信息。</p></div><button type="button" id="openGiftDialog">预览流程</button></div>
 <div class="gift-status" id="giftStatus" role="status" aria-live="polite">域名转让服务尚未接入；预览不会发送通知或转移域名。</div>
@@ -45,7 +57,27 @@
 <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGift">取消</button><button type="submit">生成本地预览</button></div>
 </form>
 </dialog>
-<div class="section-title"><h2>我的域名</h2><span id="domainCount">等待同步</span></div><div class="empty-card" id="domainList"><div class="empty-icon">⌁</div><b>域名列表尚未同步</b><p>账户域名服务接入后，这里会显示你的域名资产。</p></div>
+<dialog class="record-dialog" id="subdomainDialog" aria-labelledby="subdomainDialogTitle">
+<form id="subdomainForm">
+<div class="dialog-heading"><div><span class="eyebrow">领取流程预览</span><h2 id="subdomainDialogTitle">领取免费二级域名</h2></div><button type="button" class="dialog-close" id="closeSubdomainDialog" aria-label="关闭">×</button></div>
+<p class="dialog-note">可领取后缀和资格必须由服务端返回；当前页面不会自行认定可领取。</p>
+<label for="subdomainPrefix">域名前缀</label><input id="subdomainPrefix" type="text" maxlength="63" autocomplete="off" placeholder="例如 my-project" required>
+<label for="subdomainSuffix">可领取后缀</label><select id="subdomainSuffix" required disabled><option value="">等待服务端提供后缀</option></select>
+<div class="hint" id="subdomainOptionsStatus" role="status" aria-live="polite">领取选项服务尚未连接。</div>
+<div class="transfer-notice">当前只预览申请信息，不会创建域名或修改 DNS。</div>
+<div class="dialog-actions"><button type="button" class="secondary-button" id="cancelSubdomain">取消</button><button type="submit" id="previewSubdomainClaim" disabled>预览领取申请</button></div>
+<div class="commerce-status" id="subdomainClaimStatus" role="status" aria-live="polite"></div>
+</form>
+</dialog>
+<div class="section-title"><h2>领取申请预览</h2><span>本地草稿</span></div>
+<div class="commerce-list" id="subdomainIntentList"><div class="empty-card"><div class="empty-icon">领</div><b>暂无领取预览</b><p>服务端配置可领取后缀后，可在此整理申请信息。</p></div></div>
+<div class="section-title"><h2>我的域名</h2><button class="text-button" type="button" id="refreshDomains">刷新列表</button></div><div id="domainCount" class="sync-status" role="status" aria-live="polite">尚未连接域名服务</div><div class="commerce-list" id="domainList"><div class="empty-card"><div class="empty-icon">⌁</div><b>域名列表尚未同步</b><p>安全接入服务端后，这里会显示你的域名资产。</p></div></div>
+</section>
+<section class="page" id="page-orders" aria-hidden="true">
+<div class="page-title"><span>订单管理</span><h1>我的订单</h1><p>查看服务端订单及本次会话内的购买意向草稿。</p></div>
+<div class="record-actions"><button type="button" id="refreshOrders">刷新服务端订单</button><button type="button" data-go="home">继续选购</button></div>
+<div class="commerce-status" id="orderStatus" role="status" aria-live="polite">订单服务未接入；本地草稿不是有效订单。</div>
+<div class="commerce-list" id="orderList"><div class="empty-card"><div class="empty-icon">单</div><b>暂无订单数据</b><p>接入服务端后，订单状态会在这里同步。</p></div></div>
 </section>
 <section class="page" id="page-records" aria-hidden="true">
 <div class="page-title"><span>解析管理</span><h1>DNS 解析控制台</h1><p>查看、筛选和整理记录草稿；线上查询和提交需等待解析服务接入。</p></div>
@@ -74,7 +106,7 @@
 <div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">身份信息仅用于界面展示，登录状态需由服务端确认。</p></div><button type="button" id="copyUserId" disabled>复制账号 ID</button></div>
 <div class="section-title"><h2>账户服务</h2><span>交易和资产管理</span></div>
 <div class="menu-list">
-<div class="menu-item unavailable"><i>单</i><span><b>我的订单</b><small>域名购买与服务记录</small></span><em>服务接入中</em></div>
+<button class="menu-item" type="button" data-go="orders"><i>单</i><span><b>我的订单</b><small>域名购买与服务记录</small></span><em>›</em></button>
 <div class="menu-item unavailable"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>服务接入中</em></div>
 <div class="menu-item unavailable"><i>充</i><span><b>账户充值</b><small>充值方式与交易状态</small></span><em>服务接入中</em></div>
 </div>
@@ -86,10 +118,12 @@
 <nav class="tabbar" aria-label="底部导航">
 <button class="tab active" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>首页</span></button>
 <button class="tab" data-tab="domains"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg><span>域名</span></button>
+<button class="tab" data-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l2 4H4l2-4zM5 7v14h14V7M9 11h6M9 15h6"/></svg><span>订单</span></button>
 <button class="tab" data-tab="records"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><span>解析</span></button>
 <button class="tab" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>我的</span></button>
 </nav>
 <footer class="official-footer">晴天域礼官方服务 · 官方客服：<a href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer">qingtian_boss</a></footer>
 <div class="toast" id="toast" role="status"></div>
-<script src="./app.js?v=5"></script>
+<script src="./config.js?v=1"></script>
+<script src="./app.js?v=6"></script>
 </body></html>
