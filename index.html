@@ -39,17 +39,17 @@
 <label for="domainInput">查询并准备购买域名</label>
 <form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button type="submit" id="searchButton">查询</button></form>
 <div class="search-options"><label for="domainYears">注册年限</label><select id="domainYears"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
-<div id="searchMessage" class="hint" role="status" aria-live="polite">可用性和注册价格由 Spaceship 服务端实时返回。</div>
+<div id="searchMessage" class="hint" role="status" aria-live="polite">可用性和注册价格由晴天域礼服务实时返回。</div>
 <div class="search-result" id="domainSearchResult" hidden><div><span class="result-label">查询结果</span><b id="searchResultDomain"></b></div><p id="searchResultStatus" role="status" aria-live="polite"></p><button type="button" id="addDomainToCart" disabled>加入待购清单</button></div>
 <div class="recent-searches"><div class="recent-search-heading"><b>最近查询</b><button class="text-button" type="button" id="clearRecentSearches" disabled>清空</button></div><div class="recent-search-list" id="recentSearchList"><span class="recent-search-empty">暂无查询记录</span></div></div>
 </div>
 <div class="section-title"><h2>待购清单</h2><span id="cartCount">0 个域名</span></div>
 <div class="commerce-list" id="purchaseCart"><div class="empty-card"><div class="empty-icon">⌕</div><b>清单还是空的</b><p>先搜索域名并加入待购清单；加入不代表已查到可用或已购买。</p></div></div>
 <div class="cart-footer"><span id="cartPriceNotice">价格及注册资格待服务端核验</span><button type="button" id="createOrderDraft" disabled>报价并提交订单</button></div>
-<div class="commerce-status" id="cartStatus" role="status" aria-live="polite">Mock 模式只模拟扣款；REAL 模式真实扣款默认关闭。</div>
+<div class="commerce-status" id="cartStatus" role="status" aria-live="polite">当前为模拟交易环境；真实购买功能默认关闭。</div>
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
 <div class="shortcut-grid"><button data-go="domains"><i>领</i><b>领取二级域名</b><small>查看已配置的免费后缀</small></button><button data-go="domains"><i>管</i><b>域名资产</b><small>查看和管理已购域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="orders"><i>单</i><b>我的订单</b><small>查看订单与购买意向</small></button></div>
-<div class="notice"><b>购买安全提示</b><p>购买前会先查询上游报价并要求用户确认；Mock 模式完成模拟支付与注册，真实扣款和 DNS 写入默认关闭。</p></div>
+<div class="notice"><b>购买安全提示</b><p>购买前会先查询服务报价并要求用户确认；模拟环境完成支付与注册流程验证，真实购买和 DNS 写入默认关闭。</p></div>
 <section class="home-follow-menu" aria-label="关注与小程序入口">
 <div class="home-follow-heading"><b>使用前请先关注</b><p>完成以下两个关注后，即可启动晴天域礼小程序。</p></div>
 <div class="follow-row"><a class="follow-link" href="https://sfw.bar/loveso" target="_blank" rel="noopener noreferrer">关注爱搜万能搜索神器 ↗</a><a class="follow-link" href="https://sfw.bar/DNSJLQ" target="_blank" rel="noopener noreferrer">关注DNS免费领取交流群 ↗</a></div>
