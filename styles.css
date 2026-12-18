@@ -99,3 +99,23 @@ input,select,button{color:#222222!important;font-size:15px!important;font-weight
 .notice b{color:#171717!important;font-weight:700!important}
 .bound-state{color:#333333!important;font-weight:700!important}
 .official-footer a{color:#222222!important;font-weight:700!important;text-decoration:underline!important}
+
+
+/* 字体与头像重点优化 */
+html,body,button,input,select,textarea{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif!important}
+body{font-size:16px!important;line-height:1.65!important;letter-spacing:.15px!important}
+h1{font-size:26px!important;line-height:1.35!important;font-weight:800!important;letter-spacing:.2px!important}
+h2{font-size:20px!important;font-weight:800!important}
+p{font-size:15px!important;line-height:1.75!important}
+small,.hint,.section-title span,.official-footer{font-size:13px!important;line-height:1.6!important}
+button,label,input,select{font-size:15px!important;font-weight:650!important}
+.head-brand b,.welcome h1,.page-title h1,.section-title h2,.shortcut-grid b,.domain-feature b,.menu-list b,.profile-card b{font-weight:800!important}
+.head-brand img{width:42px!important;height:42px!important;object-fit:cover!important;border-radius:13px!important}
+.userAvatar,#userAvatar,#profileAvatar{width:46px!important;height:46px!important;min-width:46px!important;object-fit:cover!important;border-radius:50%!important;border:2px solid #eeeeee!important;background:#ffffff!important}
+.profile-card #profileAvatar{width:58px!important;height:58px!important;min-width:58px!important}
+.head-user{display:flex!important;align-items:center!important;gap:10px!important}
+.profile-card{display:flex!important;align-items:center!important;gap:14px!important}
+.profile-card .bound-state{margin-left:auto!important}
+.balance-card strong{font-size:30px!important;font-weight:800!important}
+.tab i{font-size:22px!important}
+.tab span{font-size:12px!important;font-weight:700!important}
