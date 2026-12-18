@@ -180,10 +180,45 @@
 
   const purchaseCart = [];
   const localOrderDrafts = [];
+  const recentSearches = [];
   let serverOrders = [];
   let serverDomains = [];
   let searchSequence = 0;
   let currentSearch = null;
+
+  function renderRecentSearches() {
+    const list = $("#recentSearchList");
+    list.replaceChildren();
+    $("#clearRecentSearches").disabled = recentSearches.length === 0;
+    if (recentSearches.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "recent-search-empty";
+      empty.textContent = "暂无查询记录";
+      list.append(empty);
+      return;
+    }
+
+    recentSearches.forEach((domain) => {
+      const searchAgain = document.createElement("button");
+      searchAgain.type = "button";
+      searchAgain.className = "recent-search-chip";
+      searchAgain.textContent = domain;
+      searchAgain.setAttribute("aria-label", `再次查询 ${domain}`);
+      searchAgain.addEventListener("click", () => {
+        $("#domainInput").value = domain;
+        $("#domainSearchForm").requestSubmit();
+      });
+      list.append(searchAgain);
+    });
+  }
+
+  function rememberRecentSearch(domain) {
+    const index = recentSearches.indexOf(domain);
+    if (index >= 0) recentSearches.splice(index, 1);
+    recentSearches.unshift(domain);
+    if (recentSearches.length > 5) recentSearches.pop();
+    renderRecentSearches();
+  }
 
   function renderPurchaseCart() {
     const list = $("#purchaseCart");
@@ -274,11 +309,70 @@
         const note = document.createElement("small");
         note.className = "commerce-card-note";
         note.textContent = "仅保存在当前页面会话，未提交给 Spaceship，也未产生费用。";
-        card.append(note);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "text-button danger-text";
+        remove.textContent = "删除本地草稿";
+        remove.setAttribute("aria-label", `删除本地购买意向 ${order.id}`);
+        remove.addEventListener("click", () => {
+          const index = localOrderDrafts.findIndex((draft) => draft.id === order.id);
+          if (index < 0) return;
+          localOrderDrafts.splice(index, 1);
+          renderOrderList();
+          $("#orderStatus").textContent = "本地购买意向已删除；未影响任何服务端订单。";
+        });
+        const actions = document.createElement("div");
+        actions.className = "commerce-card-actions";
+        actions.append(remove);
+        card.append(note, actions);
       }
       list.append(card);
     });
   }
+
+  $("#clearRecentSearches").addEventListener("click", () => {
+    recentSearches.splice(0, recentSearches.length);
+    renderRecentSearches();
+  });
+  renderRecentSearches();
+
+  $("#checkServiceHealth").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    if (!apiBase) {
+      $("#healthCheckStatus").textContent = "API 地址未配置；没有发起连接请求。";
+      return;
+    }
+    button.disabled = true;
+    $("#healthCheckStatus").textContent = "正在检查 API 服务……";
+    try {
+      const health = await apiRequest("/health");
+      if (health.status !== "ok") throw new Error("健康检查未返回正常状态。");
+      if (!health.integrations || typeof health.integrations !== "object" || Array.isArray(health.integrations)) {
+        throw new Error("健康检查未返回集成状态。");
+      }
+      const integrationEntries = Object.entries(health.integrations);
+      if (integrationEntries.length === 0) throw new Error("健康检查中的集成状态为空。");
+      const names = {
+        safeWAuth: "SafeW 身份",
+        spaceship: "Spaceship",
+        domains: "域名管理",
+        orders: "订单",
+        subdomains: "二级域名",
+      };
+      const pending = integrationEntries
+        .filter(([, state]) => state !== "ready" && state !== "connected")
+        .map(([name]) => names[name] || name);
+      $("#healthCheckStatus").textContent = pending.length
+        ? `API 服务可达；待接入：${pending.join("、")}。`
+        : "API 服务可达；未发现待接入项目。";
+      $("#homeDomainServiceState").textContent = pending.length ? "业务集成待接入" : "API 已连接";
+    } catch (error) {
+      $("#healthCheckStatus").textContent = `连接检查失败：${error.message}`;
+      $("#homeDomainServiceState").textContent = "暂不可用";
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   function invalidateCurrentSearch() {
     searchSequence += 1;
@@ -415,7 +509,21 @@
       const note = document.createElement("p");
       note.className = "commerce-card-summary";
       note.textContent = "未向服务端提交领取请求；域名尚未创建。";
-      card.append(heading, note);
+      const actions = document.createElement("div");
+      actions.className = "commerce-card-actions";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "text-button danger-text";
+      remove.textContent = "移除预览";
+      remove.setAttribute("aria-label", `移除领取预览 ${intent.domain}`);
+      remove.addEventListener("click", () => {
+        const index = subdomainIntents.findIndex((item) => item.domain === intent.domain);
+        if (index < 0) return;
+        subdomainIntents.splice(index, 1);
+        renderSubdomainIntents();
+      });
+      actions.append(remove);
+      card.append(heading, note, actions);
       list.append(card);
     });
   }
@@ -511,6 +619,7 @@
     const sequence = ++searchSequence;
     const years = Number($("#domainYears").value);
     currentSearch = { domain, years, available: null };
+    rememberRecentSearch(domain);
     $("#domainSearchResult").hidden = false;
     $("#searchResultDomain").textContent = domain;
     $("#addDomainToCart").disabled = true;

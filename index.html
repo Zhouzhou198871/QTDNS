@@ -22,6 +22,7 @@
 <div><small>域名服务</small><b id="homeDomainServiceState">等待服务端</b></div>
 <div><small>DNS 解析</small><b>接口接入中</b></div>
 </div>
+<div class="health-check-row"><span id="healthCheckStatus" role="status" aria-live="polite">服务端连接尚未检查。</span><button class="text-button" type="button" id="checkServiceHealth">检查连接</button></div>
 </section>
 <div class="search-panel">
 <label for="domainInput">查询并准备购买域名</label>
@@ -29,6 +30,7 @@
 <div class="search-options"><label for="domainYears">注册年限</label><select id="domainYears"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 <div id="searchMessage" class="hint" role="status" aria-live="polite">目前可检查格式；可用性和价格需要服务端实时确认。</div>
 <div class="search-result" id="domainSearchResult" hidden><div><span class="result-label">查询结果</span><b id="searchResultDomain"></b></div><p id="searchResultStatus" role="status" aria-live="polite"></p><button type="button" id="addDomainToCart" disabled>加入待购清单</button></div>
+<div class="recent-searches"><div class="recent-search-heading"><b>最近查询</b><button class="text-button" type="button" id="clearRecentSearches" disabled>清空</button></div><div class="recent-search-list" id="recentSearchList"><span class="recent-search-empty">暂无查询记录</span></div></div>
 </div>
 <div class="section-title"><h2>待购清单</h2><span id="cartCount">0 个域名</span></div>
 <div class="commerce-list" id="purchaseCart"><div class="empty-card"><div class="empty-icon">⌕</div><b>清单还是空的</b><p>先搜索域名并加入待购清单；加入不代表已查到可用或已购买。</p></div></div>
