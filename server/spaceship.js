@@ -39,6 +39,7 @@ class MockSpaceshipProvider {
 }
 class SpaceshipProvider {
   constructor(env=process.env,fetchImpl=fetch) {
+    this.env=env;
     this.base=String(env.SPACESHIP_API_BASE||API_BASE).replace(/\/+$/,"");
     this.key=String(env.SPACESHIP_API_KEY||"").trim().replace(/^["']|["']$/g,"");
     this.secret=String(env.SPACESHIP_API_SECRET||"").trim().replace(/^["']|["']$/g,"");
@@ -65,11 +66,26 @@ class SpaceshipProvider {
     if(!final||!Number.isFinite(Number(final.amount)))throw Object.assign(new Error("DOMAIN_TERM_PRICE_UNAVAILABLE"),{status:422});
     return {amount:Number(final.amount),currency:final.currency||"USD",priceClass:item.priceClass||"standard"};
   }
+  getContact(contactId){if(!/^[A-Za-z0-9]{27,32}$/.test(String(contactId||"")))throw Object.assign(new Error("CONTACT_ID_INVALID"),{status:400});return this.request("GET","/contacts/"+encodeURIComponent(contactId));}
+  saveContact(details){
+    const required=["firstName","lastName","email","address1","city","country","phone"];
+    if(!details||required.some(k=>!String(details[k]||"").trim()))throw Object.assign(new Error("CONTACT_DETAILS_INCOMPLETE"),{status:422});
+    return this.request("PUT","/contacts",details);
+  }
   async getDefaultContacts(){
-    const r=await this.listDomains(1,0);
-    const contacts=(r.data.items||[])[0]?.contacts;
-    if(!contacts||!contacts.registrant||!contacts.admin||!contacts.tech||!contacts.billing)throw Object.assign(new Error("SPACESHIP_CONTACT_IDS_MISSING"),{status:503});
-    return {registrant:contacts.registrant,admin:contacts.admin,tech:contacts.tech,billing:contacts.billing};
+    const r=await this.listDomains(100,0), items=r.data.items||r.data.domains||[];
+    const ids=[];
+    for(const item of items){const c=item.contacts||{};for(const role of ["registrant","admin","tech","billing"]){const id=c[role];if(id&&/^[A-Za-z0-9]{27,32}$/.test(String(id))&&!ids.includes(String(id)))ids.push(String(id));}}
+    let verified=[];
+    for(const id of ids){try{await this.getContact(id);verified.push(id);}catch{}}
+    if(!verified.length){
+      const details={firstName:this.env.SPACESHIP_CONTACT_FIRST_NAME,lastName:this.env.SPACESHIP_CONTACT_LAST_NAME,email:this.env.SPACESHIP_CONTACT_EMAIL,address1:this.env.SPACESHIP_CONTACT_ADDRESS1,address2:this.env.SPACESHIP_CONTACT_ADDRESS2,city:this.env.SPACESHIP_CONTACT_CITY,stateProvince:this.env.SPACESHIP_CONTACT_STATE,country:this.env.SPACESHIP_CONTACT_COUNTRY,postalCode:this.env.SPACESHIP_CONTACT_POSTAL_CODE,phone:this.env.SPACESHIP_CONTACT_PHONE};
+      if(["firstName","lastName","email","address1","city","country","phone"].some(k=>!String(details[k]||"").trim()))throw Object.assign(new Error("CONTACT_DETAILS_REQUIRED"),{status:503});
+      const saved=await this.saveContact(details), id=saved.data.contactId;
+      if(!/^[A-Za-z0-9]{27,32}$/.test(String(id||"")))throw Object.assign(new Error("CONTACT_CREATE_FAILED"),{status:502});
+      await this.getContact(id);verified=[id];
+    }
+    return {registrant:verified[0],admin:verified[1]||verified[0],tech:verified[2]||verified[0],billing:verified[3]||verified[0]};
   }
   listDomains(take=20,skip=0){return this.request("GET","/domains?take="+take+"&skip="+skip);}
   getAsyncOperation(id){if(!/^[A-Za-z0-9]{1,36}$/.test(id))throw Object.assign(new Error("INVALID_OPERATION_ID"),{status:400});return this.request("GET","/async-operations/"+encodeURIComponent(id));}
