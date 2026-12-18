@@ -352,3 +352,43 @@ test("real purchase per-user daily cap is enforced atomically without a live reg
   assert.equal((await blocked.json()).code,"REAL_USER_DAILY_LIMIT_EXCEEDED");
   assert.equal(submitted,1);
 });
+
+test("managed service requests persist in an internal queue and are isolated by user",async t=>{
+  const {request}=await setup(t);
+  const created=await request("/api/v1/managed",json("POST",{kind:"instances",title:"轻容器申请",domain:"example.com",payload:{plan:"small"}}));
+  assert.equal(created.status,201);
+  const item=(await created.json()).item;
+  assert.equal(item.status,"mock_queued");
+  assert.equal(item.fulfillment,"internal_queue");
+  const own=await request("/api/v1/managed?kind=instances");
+  assert.equal((await own.json()).total,1);
+  const other=await request("/api/v1/managed?kind=instances",{headers:{"x-test-user":"other-user"}});
+  assert.equal((await other.json()).total,0);
+});
+
+test("domain operations create auditable internal tasks without pretending to change registrar state",async t=>{
+  const {request}=await setup(t);
+  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"transfer_in",payload:{authCode:"not-a-real-code"}}));
+  assert.equal(r.status,202);
+  const item=(await r.json()).item;
+  assert.equal(item.status,"mock_queued");
+  assert.equal(item.fulfillment,"internal_queue");
+  assert.equal(item.action,"transfer_in");
+});
+
+test("MX and SRV records are accepted while invalid SRV records are rejected",async t=>{
+  const {request}=await setup(t);
+  const valid=[{type:"MX",name:"@",address:"mail.example.com",ttl:3600,priority:10},{type:"SRV",name:"_sip._tcp",address:"10 5 5060 sip.example.com",ttl:3600}];
+  const ok=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items:valid}));
+  assert.equal(ok.status,200);
+  const bad=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items:[{type:"SRV",name:"_sip._tcp",address:"invalid",ttl:300}]}));
+  assert.equal(bad.status,400);
+});
+
+test("managed updates cannot mutate another user's resource",async t=>{
+  const {request}=await setup(t);
+  const created=await request("/api/v1/managed",json("POST",{kind:"tickets",title:"账号申诉"}));
+  const id=(await created.json()).item.id;
+  const denied=await request("/api/v1/managed/"+id,json("PUT",{kind:"tickets",payload:{status:"closed"}},{"x-test-user":"other-user"}));
+  assert.equal(denied.status,404);
+});

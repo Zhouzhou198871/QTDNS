@@ -12,7 +12,7 @@ const GROUPS = [
   { id: 10000981331, key:"qingtian", name: "DNS免费领取交流群", url: "https://sfw.bar/DNSJLQ" }
 ];
 const RESERVED = new Set(["www","api","admin","root","support","help","mail","ftp","smtp","ns1","ns2","test","demo","localhost","qtdns","spaceship","billing","status","cdn"]);
-const DNS_TYPES = new Set(["A","AAAA","CNAME","TXT"]);
+const DNS_TYPES = new Set(["A","AAAA","CNAME","TXT","MX","SRV"]);
 const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 
 function send(res, status, body) {
@@ -63,21 +63,24 @@ function publicProviderError(error) {
   if(status===400)return {code:"INVALID_REQUEST",message:"提交内容有误，请检查后重试。"};
   return {code:"SERVICE_TEMPORARILY_UNAVAILABLE",message:"服务暂时不可用，请稍后重试。"};
 }
+function typeIsSrv(r) { return String(r && r.type || "").toUpperCase() === "SRV"; }
 function validRecord(r) {
   if (!r || !DNS_TYPES.has(String(r.type || "").toUpperCase())) return false;
   const name = String(r.name || "").trim();
   const value = String(r.address || r.text || "").trim();
   if (!name || name.length > 253 || !value || value.length > 2048) return false;
   if (r.ttl !== undefined && (!Number.isInteger(Number(r.ttl)) || Number(r.ttl)<60 || Number(r.ttl)>86400)) return false;
-  if (name !== "@" && !/^(?:\*\.)?(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(name)) return false;
+  if (name !== "@" && !(typeIsSrv(r) ? /^(?:_[a-z0-9-]{1,62}|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:_[a-z0-9-]{1,62}|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i : /^(?:\*\.)?(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i).test(name)) return false;
   const type = String(r.type).toUpperCase();
   if (type === "A" && net.isIP(value) !== 4) return false;
   if (type === "AAAA" && net.isIP(value) !== 6) return false;
-  if (type === "CNAME" && !DOMAIN_RE.test(value)) return false;
+  if ((type === "CNAME" || type === "MX") && !DOMAIN_RE.test(value)) return false;
+  if (type === "SRV" && !/^(?:\d{1,5}\s+){2}\d{1,5}\s+[a-z0-9.-]+$/i.test(value)) return false;
+  if (type === "MX" && r.priority !== undefined && (!Number.isInteger(Number(r.priority)) || Number(r.priority)<0 || Number(r.priority)>65535)) return false;
   return true;
 }
 function defaultState() {
-  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, notifications: [], events: [] };
+  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, notifications: [], events: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -187,10 +190,23 @@ function createApiServer(options = {}) {
   }
   const recoveryWorker=options.disableWorker?null:setInterval(()=>recoverPendingOrders().catch(()=>{}),10000);
   if(recoveryWorker&&recoveryWorker.unref)recoveryWorker.unref();
-  if (provider.mode === "REAL" && provider.configured) {
-    provider.selfTest = { status:"running", checkedAt:new Date().toISOString() };
-    provider.listDomains(1,0).then(() => { provider.selfTest={status:"passed",checkedAt:new Date().toISOString()}; })
-      .catch(e => { provider.selfTest={status:"failed",httpStatus:Number(e.status)||0,checkedAt:new Date().toISOString()}; });
+  if (provider.mode === "REAL") {
+    provider.selfTest = { status:provider.configured?"running":"credentials_missing", contacts:"not_checked", checkedAt:new Date().toISOString() };
+    if (provider.configured) provider.listDomains(1,0).then(async () => {
+      provider.selfTest={status:"passed",contacts:"checking",checkedAt:new Date().toISOString()};
+      if (typeof provider.getDefaultContacts === "function") {
+        try {
+          const contacts=await provider.getDefaultContacts();
+          const envPath=env.QTDNS_ENV_FILE||"/opt/qtdns/.env";
+          let raw="";try{raw=await fs.readFile(envPath,"utf8");}catch{}
+          const values=new Map(raw.split(/\r?\n/).filter(Boolean).map(line=>{const i=line.indexOf("=");return i<0?[line,""]:[line.slice(0,i),line.slice(i+1)];}));
+          for(const role of ["registrant","admin","tech","billing"])if(contacts[role])values.set("SPACESHIP_CONTACT_"+role.toUpperCase(),contacts[role]);
+          await fs.writeFile(envPath,[...values].map(([k,v])=>k+"="+v).join("\n")+"\n",{mode:0o600});
+          await fs.chmod(envPath,0o600);
+          provider.selfTest.contacts="verified_and_saved";
+        } catch(e) { provider.selfTest.contacts=e.status===403?"permission_required":e.message==="CONTACT_DETAILS_REQUIRED"?"existing_contacts_not_found_contact_data_required":"unavailable"; }
+      }
+    }).catch(e => { provider.selfTest={status:"failed",httpStatus:Number(e.status)||0,contacts:"not_checked",checkedAt:new Date().toISOString()}; });
   }
 
   async function route(req,res) {
@@ -457,9 +473,67 @@ function createApiServer(options = {}) {
         const user=await auth(req,{}), claims=await read(s=>Object.values(s.claims).filter(x=>x.userId===user.id));
         return send(res,200,{claims});
       }
+      if (req.method==="GET" && p==="/api/v1/managed") {
+        const user=await auth(req,{}), kind=String(u.searchParams.get("kind")||"tickets");
+        const allowed=new Set(["instances","tickets","monitors","mailRoutes","certificates","backups","domainActions","invites"]);
+        if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
+        const items=await read(s=>Object.values((s.managed&&s.managed[kind])||{}).filter(x=>x.userId===user.id));
+        return send(res,200,{items,total:items.length});
+      }
+      if (req.method==="POST" && p==="/api/v1/managed") {
+        const b=await bodyJson(req), user=await auth(req,b), kind=String(b.kind||"tickets");
+        const allowed=new Set(["instances","tickets","monitors","mailRoutes","certificates","backups","domainActions","invites"]);
+        if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
+        const title=String(b.title||b.subject||b.domain||"").trim().slice(0,160);
+        if(!title)return send(res,400,{code:"TITLE_REQUIRED"});
+        const item={id:crypto.randomUUID(),userId:user.id,kind,title,domain:String(b.domain||"").trim().toLowerCase(),payload:(b.payload&&typeof b.payload==="object"?b.payload:{}),status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+        await mutate(s=>{s.managed ||= {};s.managed[kind] ||= {};s.managed[kind][item.id]=item;s.events.push({id:crypto.randomUUID(),userId:user.id,type:"managed_resource_created",resourceId:item.id,createdAt:item.createdAt});});
+        await queueNotice(user.id,"已收到申请："+title+"。可在我的页面查看处理状态。");
+        return send(res,201,{item,notice:provider.mode==="MOCK"?"模拟队列已创建，未执行外部操作。":"已进入内部交付队列，尚未执行外部操作。"});
+      }
+      if (req.method==="PUT" && /^\/api\/v1\/managed\/[A-Za-z0-9-]+$/.test(p)) {
+        const b=await bodyJson(req), user=await auth(req,b), id=p.split("/").pop(), kind=String(b.kind||"");
+        const allowed=new Set(["instances","tickets","monitors","mailRoutes","certificates","backups","domainActions","invites"]);
+        if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
+        const item=await mutate(s=>{const x=s.managed?.[kind]?.[id];if(!x||x.userId!==user.id)return null;x.payload={...x.payload,...(b.payload||{})};if(b.title!==undefined)x.title=String(b.title).slice(0,160);x.updatedAt=new Date().toISOString();return x;});
+        return item?send(res,200,{item}):send(res,404,{code:"RESOURCE_NOT_FOUND"});
+      }
+      if (req.method==="POST" && /^\/api\/v1\/orders\/[A-Za-z0-9-]+\/cancel$/.test(p)) {
+        const b=await bodyJson(req), user=await auth(req,b), id=p.split("/")[4];
+        const item=await mutate(s=>{const o=s.orders[id];if(!o||o.userId!==user.id)return null;if(!["quoted","failed","expired"].includes(o.status))return {conflict:true};o.status="cancelled";o.updatedAt=new Date().toISOString();delete s.domainLocks[o.domain];return o;});
+        if(!item)return send(res,404,{code:"ORDER_NOT_FOUND"});
+        if(item.conflict)return send(res,409,{code:"ORDER_STATE_CONFLICT"});
+        return send(res,200,{order:item});
+      }
+      if (req.method==="POST" && /^\/api\/v1\/domains\/[^/]+\/actions$/.test(p)) {
+        const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]);
+        if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
+        const action=String(b.action||"");
+        const allowed=new Set(["renew","transfer_in","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain"]);
+        if(!allowed.has(action))return send(res,400,{code:"INVALID_DOMAIN_ACTION"});
+        if(action==="dns_propagation") {
+          const records=provider.mode==="MOCK"?await read(s=>s.dns[domain]||[]):(await provider.listDnsRecords(domain,500,0)).data.items||[];
+          const result={id:crypto.randomUUID(),userId:user.id,kind:"domainActions",title:domain+" DNS 检测",domain,action,status:"mock_checked",payload:{recordCount:records.length,checkedAt:new Date().toISOString()},createdAt:new Date().toISOString()};
+          await mutate(s=>{s.managed ||= {};s.managed.domainActions ||= {};s.managed.domainActions[result.id]=result;});
+          return send(res,200,{item:result});
+        }
+        const item={id:crypto.randomUUID(),userId:user.id,kind:"domainActions",title:domain+" · "+action,domain,action,status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",payload:b.payload||{},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+        await mutate(s=>{s.managed ||= {};s.managed.domainActions ||= {};s.managed.domainActions[item.id]=item;});
+        await queueNotice(user.id,"域名服务申请已受理："+domain+"。可在我的页面查询状态。");
+        return send(res,202,{item,notice:"申请已进入内部处理队列；当前未执行外部变更。"});
+      }
+      if (req.method==="POST" && p==="/api/v1/notifications/test") {
+        const b=await bodyJson(req), user=await auth(req,b);
+        await queueNotice(user.id,"QT DNS 通知通道测试成功。");
+        return send(res,202,{queued:true});
+      }
+      if (req.method==="GET" && p==="/api/v1/notifications") {
+        const user=await auth(req,{}), items=await read(s=>s.notifications.filter(x=>x.userId===user.id).map(({id,text,status,attempts,createdAt})=>({id,text,status,attempts,createdAt})));
+        return send(res,200,{items,total:items.length});
+      }
       return send(res,404,{code:"NOT_FOUND"});
     } catch(e) {
-      const safe=String(e&&e.message||"").startsWith("SPACESHIP_")||String(e&&e.message||"").startsWith("DOMAIN_")||String(e&&e.message||"").startsWith("CONTACT_")?publicProviderError(e):{code:e.message||"INTERNAL_ERROR",message:"请求未完成。"};
+      const msg=String(e&&e.message||"");const safe=(/^(SPACESHIP_|DOMAIN_|CONTACT_|REAL_|INVALID_OPERATION|OPERATION_)/.test(msg)||Number(e.status)>=500)?publicProviderError(e):{code:/^[A-Z0-9_]{1,64}$/.test(msg)?msg:"REQUEST_FAILED",message:Number(e.status)===401?"请重新登录后重试。":Number(e.status)===403?"当前账号暂不具备此操作权限。":"请求未完成，请检查填写内容后重试。"};
       return send(res,Number(e.status)||500,safe);
     }
   }
