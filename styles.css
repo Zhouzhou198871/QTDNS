@@ -465,7 +465,5 @@ body.membership-pending main,body.membership-pending .app-head,body.membership-p
 #retryMembershipCheck:disabled{opacity:.55}#membershipCheckMessage{display:block;text-align:center;color:#74808b;font-size:12px;line-height:1.5;margin-top:12px}
 
 /* 社群资格失效时，仅保留已购域名资产入口。 */
-body.membership-restricted .membership-overlay{display:none!important}
-body.membership-restricted main .page:not(#page-domains){display:none!important}
-body.membership-restricted .bottom-nav .tab:not([data-tab="domains"]){display:none!important}
-body.membership-restricted .bottom-nav{justify-content:center}
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
