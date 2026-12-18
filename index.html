@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=11">
+<link rel="stylesheet" href="./styles.css?v=12">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
 <body>
@@ -13,7 +13,7 @@
 <header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
 <main>
 <section class="page active" id="page-home" aria-hidden="false">
-<div class="welcome"><div class="eyebrow">晴天域礼 · SafeW 域名服务</div><h1>你好，<span id="welcomeName">欢迎回来</span></h1><p>查询心仪域名，整理购买意向，管理你的域名资产。</p></div>
+<section class="welcome-panel" aria-label="用户主菜单"><div class="welcome-copy"><div class="eyebrow">晴天域礼 · SafeW 域名服务</div><h1>欢迎回来，<span id="welcomeName">朋友</span></h1><p>很高兴再次见到你，开启你的域名管理之旅。</p></div><div class="welcome-user"><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div class="welcome-user-details"><div class="user-line"><span class="user-label">昵称</span><b id="homeUserNickname">等待识别</b></div><div class="user-line"><span class="user-label">用户名</span><b id="homeUserUsername">未获取</b></div><div class="user-line"><span class="user-label">数字 ID</span><b id="homeUserId">未获取</b></div></div><span class="miniapp-state" id="homeMiniappState">未绑定</span></div></section>
 <div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">等待安全账户验证</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
 <section class="home-status" aria-label="服务接入状态">
 <div class="home-status-heading"><h2>服务状态</h2><span>接入情况</span></div>
@@ -39,6 +39,14 @@
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
 <div class="shortcut-grid"><button data-go="domains"><i>领</i><b>领取二级域名</b><small>查看已配置的免费后缀</small></button><button data-go="domains"><i>管</i><b>域名资产</b><small>查看和管理已购域名</small></button><button data-go="records"><i>解</i><b>解析管理</b><small>管理域名解析记录</small></button><button data-go="orders"><i>单</i><b>我的订单</b><small>查看订单与购买意向</small></button></div>
 <div class="notice"><b>购买安全提示</b><p>当前版本只提供本地购买意向和订单草稿；不会调用购买、付款或领取接口。真实查询、价格、下单与领取需完成服务端接入后开放。</p></div>
+<section class="home-follow-menu" aria-label="关注与小程序入口">
+<div class="home-follow-heading"><b>使用前请先关注</b><p>完成以下两个关注后，即可启动晴天域礼小程序。</p></div>
+<div class="follow-row"><a class="follow-link" href="https://sfw.bar/loveso" target="_blank" rel="noopener noreferrer">关注爱搜万能搜索神器 ↗</a><a class="follow-link" href="https://sfw.bar/qingtian_BOS" target="_blank" rel="noopener noreferrer">关注晴天域礼官方交流群 ↗</a></div>
+<label class="follow-confirm"><input type="checkbox" id="confirmLoveSo"><span>我已关注爱搜万能搜索神器</span></label>
+<label class="follow-confirm"><input type="checkbox" id="confirmQingtianGroup"><span>我已加入晴天域礼官方交流群</span></label>
+<button class="miniapp-launch" id="launchQTDNSMiniapp" type="button" disabled>启动晴天域礼小程序</button>
+<div class="follow-gate-status" id="followGateStatus" role="status" aria-live="polite">请先完成上方两个关注，并勾选确认。</div>
+</section>
 </section>
 <section class="page" id="page-domains" aria-hidden="true">
 <div class="page-title"><span>域名服务</span><h1>管理你的域名</h1><p>查询、领取与购买域名</p></div>
@@ -125,5 +133,5 @@
 <footer class="official-footer">晴天域礼官方服务 · 官方客服：<a href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer">qingtian_boss</a></footer>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=1"></script>
-<script src="./app.js?v=6"></script>
+<script src="./app.js?v=7"></script>
 </body></html>
