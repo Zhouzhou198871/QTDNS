@@ -237,3 +237,118 @@ test("parallel confirmations submit one registration only",async t=>{
   assert.deepEqual(statuses,[202,409]);
   assert.equal(provider.operations.size,1);
 });
+
+test("REAL purchase confirmation submits only the upstream registration request without a local payment adapter",async t=>{
+  const calls=[];
+  const provider={
+    mode:"REAL",configured:true,
+    async listDomains(){return {data:{items:[],total:0}}},
+    async checkAvailability(domains){return {data:{domains:domains.map(domain=>({domain,result:"available"}))}}},
+    async getPrice(){return {amount:5,currency:"USD"}},
+    async registerDomain(domain,payload){calls.push({domain,payload});return {operationId:"readonly-tested-op-1"}},
+    async getAsyncOperation(){return {data:{status:"pending"}}}
+  };
+  const {request}=await setup(t,{provider,env:{ENABLE_REAL_PURCHASE:"true",SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_USER_DAILY_LIMIT_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25",SPACESHIP_CONTACT_REGISTRANT:"contact-reg-123456789012345678901",SPACESHIP_CONTACT_ADMIN:"contact-adm-123456789012345678901",SPACESHIP_CONTACT_TECH:"contact-tec-123456789012345678901",SPACESHIP_CONTACT_BILLING:"contact-bil-123456789012345678901"}});
+  const order=await createQuoted(request,"real-flow-mock-only.example","real-flow-idempotency-key-00001");
+  const result=await request("/api/v1/orders/"+order.id+"/confirm",json("POST",{}));
+  assert.equal(result.status,202);
+  const body=await result.json();
+  assert.equal(body.billing,"account");
+  assert.equal(body.order.paymentStatus,"upstream_pending");
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].domain,"real-flow-mock-only.example");
+});
+
+test("contact read and save use documented read/write endpoints without echoing contact data",async()=>{
+  const {SpaceshipProvider}=require("./spaceship");
+  const calls=[];
+  const contactId="Abcdefghijklmnopqrstuvwxyz1234";
+  const fakeFetch=async(url,opts)=>{
+    calls.push({url,method:opts.method});
+    if(opts.method==="PUT")return new Response(JSON.stringify({contactId}),{status:200});
+    return new Response(JSON.stringify({firstName:"Test",lastName:"User"}),{status:200});
+  };
+  const provider=new SpaceshipProvider({SPACESHIP_API_KEY:"test-key",SPACESHIP_API_SECRET:"test-secret"},fakeFetch);
+  const saved=await provider.saveContact({firstName:"Test",lastName:"User",email:"test@example.com",address1:"1 Main St",city:"Test City",country:"US",phone:"+1.5555550100"});
+  assert.equal(saved.data.contactId,contactId);
+  const fetched=await provider.getContact(contactId);
+  assert.equal(fetched.data.firstName,"Test");
+  assert.equal(calls[0].method,"PUT");
+  assert.ok(calls[0].url.endsWith("/contacts"));
+  assert.equal(calls[1].method,"GET");
+  assert.ok(calls[1].url.endsWith("/contacts/"+contactId));
+});
+
+test("contact lookup and creation use documented read/create endpoints",async()=>{
+  const {SpaceshipProvider}=require("./spaceship");
+  const id="1ZdMXpapqp9sle5dl8BlppTJXAzf5";
+  const calls=[];
+  const fakeFetch=async(url,opts)=>{
+    calls.push({url,method:opts.method,body:opts.body?JSON.parse(opts.body):null});
+    if(url.endsWith("/domains?take=100&skip=0"))return new Response(JSON.stringify({items:[{contacts:{registrant:id,admin:id,tech:id,billing:id}}]}),{status:200});
+    if(url.endsWith("/contacts/"+id))return new Response(JSON.stringify({firstName:"Test"}),{status:200});
+    if(url.endsWith("/contacts"))return new Response(JSON.stringify({contactId:id}),{status:200});
+    return new Response("{}",{status:404});
+  };
+  const p=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},fakeFetch);
+  const contacts=await p.getDefaultContacts();
+  assert.deepEqual(contacts,{registrant:id,admin:id,tech:id,billing:id});
+  assert.ok(calls.some(x=>x.method==="GET"&&x.url.endsWith("/contacts/"+id)));
+  const saved=await p.saveContact({firstName:"Test",lastName:"User",email:"test@example.com",address1:"1 Test St",city:"Test City",country:"US",phone:"+1.5555555555"});
+  assert.equal(saved.data.contactId,id);
+  assert.ok(calls.some(x=>x.method==="PUT"&&x.url.endsWith("/contacts")));
+});
+
+test("provider failures are returned as white-label Chinese messages",async t=>{
+  const fetchImpl=async()=>new Response(JSON.stringify({message:"private provider detail"}),{status:401});
+  const {SpaceshipProvider}=require("./spaceship");
+  const provider=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},fetchImpl);
+  const {request}=await setup(t,{provider,fetchImpl});
+  const r=await request("/api/v1/domains");
+  const body=await r.json();
+  assert.equal(r.status,401);
+  assert.equal(body.code,"SERVICE_AUTH_UNAVAILABLE");
+  assert.match(body.message,/域名服务暂时无法验证/);
+  assert.doesNotMatch(JSON.stringify(body),/spaceship|private provider detail/i);
+});
+
+test("upstream authentication errors are translated to internal Chinese responses",async t=>{
+  const provider={mode:"REAL",configured:true,async listDomains(){return {data:{items:[],total:0}}},async checkAvailability(){throw Object.assign(new Error("SPACESHIP_HTTP_401"),{status:401})}};
+  const {request}=await setup(t,{provider});
+  const response=await request("/api/v1/orders/quote",json("POST",{domain:"auth-fail.example",years:1}));
+  const body=await response.json();
+  assert.equal(response.status,401);
+  assert.equal(body.code,"SERVICE_AUTH_UNAVAILABLE");
+  assert.doesNotMatch(JSON.stringify(body),/SPACESHIP|Namecheap|SellerHub/i);
+});
+
+test("default contact auto-creation is available when account contacts are absent and valid profile details are configured",async()=>{
+  const {SpaceshipProvider}=require("./spaceship");
+  const id="1ZdMXpapqp9sle5dl8BlppTJXAzf5";
+  const calls=[];
+  const fakeFetch=async(url,opts)=>{
+    calls.push({url,method:opts.method});
+    if(url.endsWith("/domains?take=100&skip=0"))return new Response(JSON.stringify({items:[]}),{status:200});
+    if(url.endsWith("/contacts")&&opts.method==="PUT")return new Response(JSON.stringify({contactId:id}),{status:200});
+    if(url.endsWith("/contacts/"+id))return new Response(JSON.stringify({firstName:"Verified"}),{status:200});
+    return new Response("{}",{status:404});
+  };
+  const env={SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s",SPACESHIP_CONTACT_FIRST_NAME:"Test",SPACESHIP_CONTACT_LAST_NAME:"User",SPACESHIP_CONTACT_EMAIL:"test@example.com",SPACESHIP_CONTACT_ADDRESS1:"1 Main St",SPACESHIP_CONTACT_CITY:"Test City",SPACESHIP_CONTACT_COUNTRY:"US",SPACESHIP_CONTACT_PHONE:"+1.5555550100"};
+  const provider=new SpaceshipProvider(env,fakeFetch);
+  const contacts=await provider.getDefaultContacts();
+  assert.deepEqual(contacts,{registrant:id,admin:id,tech:id,billing:id});
+  assert.ok(calls.some(x=>x.method==="PUT"&&x.url.endsWith("/contacts")));
+});
+
+test("real purchase per-user daily cap is enforced atomically without a live registrar request",async t=>{
+  let submitted=0;
+  const provider={mode:"REAL",configured:true,async listDomains(){return {data:{items:[],total:0}}},async checkAvailability(domains){return {data:{domains:domains.map(domain=>({domain,result:"available"}))}}},async getPrice(){return {amount:5,currency:"USD"}},async registerDomain(){submitted++;return {operationId:"mock-limit-op"}},async getAsyncOperation(){return {data:{status:"pending"}}}};
+  const {request}=await setup(t,{provider,env:{ENABLE_REAL_PURCHASE:"true",SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25",SPACESHIP_USER_DAILY_LIMIT_USD:"5"}});
+  const first=await createQuoted(request,"limit-one.example","limit-idempotency-key-00001");
+  const second=await createQuoted(request,"limit-two.example","limit-idempotency-key-00002");
+  assert.equal((await request("/api/v1/orders/"+first.id+"/confirm",json("POST",{}))).status,202);
+  const blocked=await request("/api/v1/orders/"+second.id+"/confirm",json("POST",{}));
+  assert.equal(blocked.status,423);
+  assert.equal((await blocked.json()).code,"REAL_USER_DAILY_LIMIT_EXCEEDED");
+  assert.equal(submitted,1);
+});
