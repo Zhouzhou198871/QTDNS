@@ -147,13 +147,13 @@ function createApiServer(options = {}) {
   const worker = options.disableWorker ? null : setInterval(() => notifyWorker().catch(()=>{}), 3000);
   if (worker && worker.unref) worker.unref();
   async function recoverPendingOrders() {
-    const pending=await read(s=>Object.values(s.orders).filter(o=>["charging","awaiting_confirmation","processing"].includes(o.status)).slice(0,20));
+    const pending=await read(s=>Object.values(s.orders).filter(o=>["charging","payment_confirmed","awaiting_confirmation","processing"].includes(o.status)).slice(0,20));
     for(const order of pending) {
       const age=Date.now()-Date.parse(order.updatedAt||order.createdAt);
       if(age>15*60*1000) {
         let refund={status:"refund_pending"};
         if(order.paymentStatus==="paid"||order.paymentStatus==="mock_charged") { try { refund=await paymentProvider.refund(order,"ORDER_TIMEOUT"); } catch {} }
-        await mutate(s=>{const o=s.orders[order.id];if(!o||!["charging","awaiting_confirmation","processing"].includes(o.status))return;o.status="failed";o.failureReason="ORDER_TIMEOUT";o.paymentStatus=refund.status||o.paymentStatus;delete s.domainLocks[o.domain];});
+        await mutate(s=>{const o=s.orders[order.id];if(!o||!["charging","payment_confirmed","awaiting_confirmation","processing"].includes(o.status))return;o.status="failed";o.failureReason="ORDER_TIMEOUT";o.paymentStatus=refund.status||o.paymentStatus;delete s.domainLocks[o.domain];});
         await queueNotice(order.userId,"订单超时，已停止处理："+order.domain);
         continue;
       }
@@ -209,6 +209,20 @@ function createApiServer(options = {}) {
         const result=await provider.listDomains(take,skip);
         const data=result.data||{};
         return send(res,200,{domains:data.items||data.domains||[],total:Number(data.total||0)});
+      }
+      if (req.method==="POST" && p.startsWith("/api/v1/domains/") && p!=="/api/v1/domains/availability" && p.split("/").length===5) {
+        const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]).toLowerCase();
+        const order=await read(s=>s.orders[String(b.orderId||"")]);
+        if(!order||order.userId!==user.id||order.domain!==domain)return send(res,404,{code:"PAID_ORDER_NOT_FOUND"});
+        if(order.paymentStatus!=="paid"&&order.paymentStatus!=="mock_charged")return send(res,409,{code:"PAYMENT_NOT_CONFIRMED"});
+        if(order.registrationStatus!=="not_submitted")return send(res,409,{code:"REGISTRATION_ALREADY_SUBMITTED"});
+        if(provider.mode==="REAL"&&String(env.ENABLE_REAL_PURCHASE||"false")!=="true")return send(res,423,{code:"REAL_PURCHASE_DISABLED"});
+        try{
+          const payload=provider.mode==="MOCK"?{years:order.years}:{autoRenew:false,years:order.years,privacyProtection:{level:"high",userConsent:true},contacts:{registrant:env.SPACESHIP_CONTACT_REGISTRANT||"",admin:env.SPACESHIP_CONTACT_ADMIN||"",tech:env.SPACESHIP_CONTACT_TECH||"",billing:env.SPACESHIP_CONTACT_BILLING||""}};
+          const result=await provider.registerDomain(domain,payload);
+          await mutate(s=>{const o=s.orders[order.id];o.status=result.confirmationToken?"awaiting_confirmation":"processing";o.confirmationToken=result.confirmationToken||null;o.operationId=result.operationId||null;o.registrationStatus="submitted";o.updatedAt=new Date().toISOString();});
+          return send(res,202,{order:await read(s=>s.orders[order.id]),confirmationRequired:Boolean(result.confirmationToken)});
+        }catch(error){return send(res,Number(error.status)||502,{code:error.message||"REGISTRATION_SUBMISSION_FAILED"});}
       }
       if (req.method==="POST" && p==="/api/v1/domains/availability") {
         const b=await bodyJson(req); await auth(req,b);
@@ -285,7 +299,6 @@ function createApiServer(options = {}) {
               billing:env.SPACESHIP_CONTACT_BILLING||env.SPACESHIP_CONTACT_REGISTRANT||""
             }
           };
-          if(provider.mode==="REAL" && Object.values(registrationPayload.contacts).some(x=>!x)) throw Object.assign(new Error("SPACESHIP_CONTACT_IDS_MISSING"),{status:503});
           const accepted=await provider.registerDomain(order.domain,registrationPayload);
           await mutate(s=>{const o=s.orders[id];o.status=accepted.confirmationToken?"awaiting_confirmation":"processing";o.confirmationToken=accepted.confirmationToken||null;o.operationId=accepted.operationId||accepted.operationIdHeader||null;o.registrationStatus=accepted.dryRun?"dry_run":"submitted";o.updatedAt=new Date().toISOString();});
           return send(res,202,{order:await read(s=>s.orders[id]),confirmationRequired:Boolean(accepted.confirmationToken)});
