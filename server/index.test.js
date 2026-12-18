@@ -194,15 +194,15 @@ test("Spaceship registration, pricing and DNS provider methods use documented en
   const calls=[];
   const fakeFetch=async(url,opts)=>{
     calls.push({url,method:opts.method,body:opts.body?JSON.parse(opts.body):null});
-    if(url.endsWith("/domains/pricing/query"))return new Response(JSON.stringify({domains:[{domain:"priced.example",prices:[{operation:"register",finalPrice:12.5,currency:"USD"}]}]}),{status:200});
+    if(url.endsWith("/domains/pricing/query"))return new Response(JSON.stringify({domains:[{domain:"priced.example",priceClass:"standard",prices:{register:[{period:{value:1,unit:"y"},priceInDefaultCurrency:{finalPrice:{amount:"12.50",currency:"USD"}}}]}}]}),{status:200});
     if(url.endsWith("/domains/available"))return new Response(JSON.stringify({domains:[{domain:"priced.example",result:"available"}]}),{status:200});
     if(url.endsWith("/domains/priced.example"))return new Response("",{status:202,headers:{"spaceship-async-operationid":"op123"}});
     return new Response(null,{status:204});
   };
   const provider=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s",ENABLE_REAL_PURCHASE:"true",ENABLE_REAL_DNS_WRITE:"true"},fakeFetch);
   const quote=await provider.getPrice("priced.example",1);
-  assert.equal(quote.amount,12.5);
-  const reg=await provider.registerDomain("priced.example",{years:1});
+  assert.equal(quote.amount,12.5);assert.equal(quote.currency,"USD");
+  const reg=await provider.registerDomain("priced.example",{autoRenew:false,years:1,privacyProtection:{level:"high",userConsent:true},contacts:{registrant:"r",admin:"a",tech:"t",billing:"b"}});
   assert.equal(reg.operationId,"op123");
   await provider.listDnsRecords("priced.example",100,0);
   await provider.writeDnsRecords("priced.example",[{type:"A",name:"@",address:"192.0.2.1",ttl:300}]);
