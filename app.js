@@ -170,15 +170,61 @@
     $("#searchMessage").textContent = `格式正确：${domain}。查询服务尚未接通，未发起线上查询。`;
   });
 
+  const giftDialog = $("#giftDialog");
+  const giftDomainInput = $("#giftDomain");
+  $("#openGiftDialog").addEventListener("click", () => {
+    giftDomainInput.value = normalizeDomain($("#recordDomain").value) || "";
+    $("#giftRecipient").value = "";
+    giftDialog.showModal();
+    giftDomainInput.focus();
+  });
+  $("#closeGiftDialog").addEventListener("click", () => giftDialog.close());
+  $("#cancelGift").addEventListener("click", () => giftDialog.close());
+  $("#giftForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const domain = normalizeDomain(giftDomainInput.value);
+    const recipient = $("#giftRecipient").value.trim();
+    if (!domain) {
+      giftDomainInput.setCustomValidity("请输入有效域名，例如 example.com。");
+      giftDomainInput.reportValidity();
+      return;
+    }
+    giftDomainInput.setCustomValidity("");
+    if (!recipient) {
+      $("#giftRecipient").setCustomValidity("请输入接收方 SafeW ID。");
+      $("#giftRecipient").reportValidity();
+      return;
+    }
+    $("#giftRecipient").setCustomValidity("");
+    $("#giftStatus").textContent = `本地预览：准备将 ${domain} 赠送给 SafeW ID ${recipient}。转让服务未接入，预览未发送，对方未收到通知，域名所有权没有改变。`;
+    giftDialog.close();
+    toast("本地赠送预览已生成，未发送或转移");
+  });
+  $("#giftDomain").addEventListener("input", () => giftDomainInput.setCustomValidity(""));
+  $("#giftRecipient").addEventListener("input", () => $("#giftRecipient").setCustomValidity(""));
+
   const recordDomainInput = $("#recordDomain");
   const recordDrafts = [];
   const recordList = $("#recordList");
+  const recordSearch = $("#recordSearch");
+  const recordTypeFilter = $("#recordTypeFilter");
+  const recordForm = $("#recordDraftForm");
 
   function renderRecordDrafts() {
     const domain = normalizeDomain(recordDomainInput.value);
-    const drafts = domain
+    const domainDrafts = domain
       ? recordDrafts.filter((record) => record.domain === domain)
       : recordDrafts;
+    const query = recordSearch.value.trim().toLowerCase();
+    const type = recordTypeFilter.value;
+    const drafts = domainDrafts.filter((record) => {
+      const matchesType = type === "all" || record.type === type;
+      const name = record.host === "@" ? record.domain : `${record.host}.${record.domain}`;
+      const matchesQuery = !query || `${name} ${record.value}`.toLowerCase().includes(query);
+      return matchesType && matchesQuery;
+    });
+    $("#recordDomainLabel").textContent = domain || "全部域名";
+    $("#recordCount").textContent = String(domainDrafts.length);
     recordList.replaceChildren();
 
     if (drafts.length === 0) {
@@ -188,11 +234,18 @@
       icon.className = "empty-icon";
       icon.textContent = "⌘";
       const title = document.createElement("b");
-      title.textContent = domain ? "还没有本地草稿" : "先输入域名";
+      const hasFilters = Boolean(query) || type !== "all";
+      title.textContent = hasFilters
+        ? "没有匹配的解析记录"
+        : domain
+          ? "还没有本地草稿"
+          : "先输入域名";
       const description = document.createElement("p");
-      description.textContent = domain
-        ? "点击“新增本地草稿”整理一条待配置记录。"
-        : "输入域名后，可以创建仅供本页预览的 DNS 记录草稿。";
+      description.textContent = hasFilters
+        ? "试试其他关键词或记录类型。"
+        : domain
+          ? "点击“新增本地草稿”整理一条待配置记录。"
+          : "输入域名后，可以创建仅供本页预览的 DNS 记录草稿。";
       empty.append(icon, title, description);
       recordList.append(empty);
       return;
@@ -217,9 +270,25 @@
       meta.className = "record-card-meta";
       const ttl = document.createElement("span");
       ttl.textContent = `TTL ${record.ttl} 秒${record.priority !== null ? ` · 优先级 ${record.priority}` : ""}`;
+      const actions = document.createElement("div");
+      actions.className = "record-card-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "编辑";
+      edit.setAttribute("aria-label", `编辑 ${name.textContent}`);
+      edit.addEventListener("click", () => openRecordDraftDialog(record));
+      const duplicate = document.createElement("button");
+      duplicate.type = "button";
+      duplicate.textContent = "复制";
+      duplicate.setAttribute("aria-label", `复制 ${name.textContent}`);
+      duplicate.addEventListener("click", () => {
+        recordDrafts.unshift({ ...record, id: `${Date.now()}-${Math.random()}` });
+        renderRecordDrafts();
+        $("#recordStatus").textContent = "已复制到当前页面的本地草稿，尚未提交到 DNS 服务。";
+      });
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.textContent = "移除草稿";
+      remove.textContent = "移除";
       remove.setAttribute("aria-label", `移除 ${name.textContent}`);
       remove.addEventListener("click", () => {
         const index = recordDrafts.findIndex((item) => item.id === record.id);
@@ -227,7 +296,8 @@
         renderRecordDrafts();
         $("#recordStatus").textContent = "本地草稿已移除，线上 DNS 记录未受影响。";
       });
-      meta.append(ttl, remove);
+      actions.append(edit, duplicate, remove);
+      meta.append(ttl, actions);
       const domainLabel = document.createElement("p");
       domainLabel.className = "record-card-domain";
       domainLabel.textContent = "仅在当前页面暂存，不会提交至 DNS 服务。";
@@ -250,28 +320,43 @@
   recordDomainInput.addEventListener("input", updateRecordDomainHint);
   recordDomainInput.addEventListener("change", updateRecordDomainHint);
 
-  function openRecordDraftDialog() {
-    const domain = normalizeDomain(recordDomainInput.value);
+  function openRecordDraftDialog(record = null) {
+    const domain = record ? record.domain : normalizeDomain(recordDomainInput.value);
     if (!domain) {
       $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
       recordDomainInput.focus();
       return;
     }
     $("#draftDomain").value = domain;
-    $("#draftType").value = "A";
-    $("#draftHost").value = "@";
-    $("#draftValue").value = "";
-    $("#draftTtl").value = "300";
-    $("#draftPriority").value = "10";
-    $("#draftPriorityField").hidden = true;
-    $("#draftPriority").required = false;
+    $("#draftType").value = record ? record.type : "A";
+    $("#draftHost").value = record ? record.host : "@";
+    $("#draftValue").value = record ? record.value : "";
+    $("#draftTtl").value = String(record ? record.ttl : 300);
+    $("#draftPriority").value = String(record && record.priority !== null ? record.priority : 10);
+    $("#draftPriorityField").hidden = !record || record.type !== "MX";
+    $("#draftPriority").required = Boolean(record && record.type === "MX");
+    $("#recordDialogTitle").textContent = record ? "编辑解析草稿" : "新增解析草稿";
+    $("#saveRecordDraft").textContent = record ? "保存修改" : "保存本地草稿";
+    if (record) {
+      recordForm.dataset.editingId = record.id;
+    } else {
+      delete recordForm.dataset.editingId;
+    }
     $("#recordDialog").showModal();
     $("#draftHost").focus();
   }
 
-  $("#addRecord").addEventListener("click", openRecordDraftDialog);
+  $("#addRecord").addEventListener("click", () => openRecordDraftDialog());
   $("#closeRecordDialog").addEventListener("click", () => $("#recordDialog").close());
   $("#cancelRecordDraft").addEventListener("click", () => $("#recordDialog").close());
+  $("#recordDialog").addEventListener("close", () => {
+    delete recordForm.dataset.editingId;
+    $("#recordDraftForm").reset();
+    $("#recordDialogTitle").textContent = "新增解析草稿";
+    $("#saveRecordDraft").textContent = "保存本地草稿";
+    $("#draftPriorityField").hidden = true;
+    $("#draftPriority").required = false;
+  });
   $("#draftType").addEventListener("change", (event) => {
     const isMx = event.target.value === "MX";
     $("#draftPriorityField").hidden = !isMx;
@@ -328,20 +413,36 @@
     }
     $("#draftValue").setCustomValidity("");
 
-    recordDrafts.unshift({
-      id: `${Date.now()}-${Math.random()}`,
+    const record = {
       domain,
       type,
       host,
       value,
       ttl: Number($("#draftTtl").value),
       priority: type === "MX" ? Number($("#draftPriority").value) : null,
-    });
+    };
+    const editingId = recordForm.dataset.editingId;
+    if (editingId) {
+      const index = recordDrafts.findIndex((item) => item.id === editingId);
+      if (index < 0) {
+        $("#recordStatus").textContent = "未找到要编辑的本地草稿，未保存修改。";
+        $("#recordDialog").close();
+        return;
+      }
+      recordDrafts[index] = { ...record, id: editingId };
+    } else {
+      recordDrafts.unshift({ ...record, id: `${Date.now()}-${Math.random()}` });
+    }
     renderRecordDrafts();
-    $("#recordStatus").textContent = "草稿已添加到当前页面，尚未提交到 DNS 服务。";
+    $("#recordStatus").textContent = editingId
+      ? "本地草稿已更新，尚未提交到 DNS 服务。"
+      : "草稿已添加到当前页面，尚未提交到 DNS 服务。";
     $("#recordDialog").close();
-    toast("本地草稿已添加，未写入 DNS");
+    toast(editingId ? "本地草稿已更新，未写入 DNS" : "本地草稿已添加，未写入 DNS");
   });
+
+  recordSearch.addEventListener("input", renderRecordDrafts);
+  recordTypeFilter.addEventListener("change", renderRecordDrafts);
 
   $("#refreshRecords").addEventListener("click", () => {
     const domain = normalizeDomain(recordDomainInput.value);
@@ -352,6 +453,64 @@
     }
     $("#recordStatus").textContent = `尚未接入 ${domain} 的线上解析接口，未发起请求。`;
     toast("解析服务尚未接通，未查询线上记录");
+  });
+
+  $("#clearRecordDrafts").addEventListener("click", () => {
+    const domain = normalizeDomain(recordDomainInput.value);
+    if (!domain) {
+      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
+      recordDomainInput.focus();
+      return;
+    }
+    const count = recordDrafts.filter((record) => record.domain === domain).length;
+    if (count === 0) {
+      $("#recordStatus").textContent = `没有可清空的 ${domain} 本地草稿。`;
+      return;
+    }
+    if (!window.confirm(`确定移除 ${domain} 的 ${count} 条本地草稿吗？线上 DNS 记录不会受影响。`)) return;
+    for (let index = recordDrafts.length - 1; index >= 0; index -= 1) {
+      if (recordDrafts[index].domain === domain) recordDrafts.splice(index, 1);
+    }
+    renderRecordDrafts();
+    $("#recordStatus").textContent = `${domain} 的本地草稿已清空，线上 DNS 记录未受影响。`;
+  });
+
+  $("#exportRecordDrafts").addEventListener("click", () => {
+    const domain = normalizeDomain(recordDomainInput.value);
+    if (!domain) {
+      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
+      recordDomainInput.focus();
+      return;
+    }
+    const drafts = recordDrafts.filter((record) => record.domain === domain);
+    if (drafts.length === 0) {
+      $("#recordStatus").textContent = `没有可导出的 ${domain} 本地草稿。`;
+      return;
+    }
+    const csvValue = (value) => {
+      const text = String(value);
+      const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      ["Domain", "Host", "Type", "Value", "TTL", "Priority"],
+      ...drafts.map((record) => [
+        record.domain,
+        record.host,
+        record.type,
+        record.value,
+        record.ttl,
+        record.priority === null ? "" : record.priority,
+      ]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(csvValue).join(",")).join("\r\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${domain}-dns-drafts.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    $("#recordStatus").textContent = `已导出 ${drafts.length} 条 ${domain} 本地草稿；文件不包含线上 DNS 数据。`;
   });
 
   renderRecordDrafts();

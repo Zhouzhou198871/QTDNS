@@ -33,12 +33,27 @@
 <div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>领取专属域名，快速开启你的网络服务。</p></div><button type="button" disabled>即将开放</button></div>
 <div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>查询常见后缀，选择合适的域名。</p></div><button type="button" disabled>即将开放</button></div>
 <div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button type="button" disabled>即将开放</button></div>
+<div class="domain-feature gift-feature"><div class="feature-icon">赠</div><div><b>赠送域名</b><p>填写接收方 SafeW ID，先预览转让信息。</p></div><button type="button" id="openGiftDialog">预览流程</button></div>
+<div class="gift-status" id="giftStatus" role="status" aria-live="polite">域名转让服务尚未接入；预览不会发送通知或转移域名。</div>
+<dialog class="record-dialog" id="giftDialog" aria-labelledby="giftDialogTitle">
+<form id="giftForm">
+<div class="dialog-heading"><div><span class="eyebrow">转让流程预览</span><h2 id="giftDialogTitle">赠送域名</h2></div><button type="button" class="dialog-close" id="closeGiftDialog" aria-label="关闭">×</button></div>
+<p class="dialog-note">当前只生成本地预览，不会提交给接收方，也不会改变域名所有权。</p>
+<label for="giftDomain">准备赠送的域名</label><input id="giftDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com" required>
+<label for="giftRecipient">接收方 SafeW ID</label><input id="giftRecipient" type="text" maxlength="100" autocomplete="off" placeholder="输入对方的 SafeW 用户 ID" required>
+<div class="transfer-notice">正式转让需要接入账户服务，并由服务端验证双方身份与域名归属。</div>
+<div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGift">取消</button><button type="submit">生成本地预览</button></div>
+</form>
+</dialog>
 <div class="section-title"><h2>我的域名</h2><span id="domainCount">等待同步</span></div><div class="empty-card" id="domainList"><div class="empty-icon">⌁</div><b>域名列表尚未同步</b><p>账户域名服务接入后，这里会显示你的域名资产。</p></div>
 </section>
 <section class="page" id="page-records" aria-hidden="true">
-<div class="page-title"><span>解析管理</span><h1>DNS 解析记录</h1><p>整理记录草稿；线上查询和提交需等待解析服务接入。</p></div>
+<div class="page-title"><span>解析管理</span><h1>DNS 解析控制台</h1><p>查看、筛选和整理记录草稿；线上查询和提交需等待解析服务接入。</p></div>
 <div class="select-card"><label for="recordDomain">域名</label><input id="recordDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com"><div class="hint" id="recordDomainHint" role="status" aria-live="polite">输入域名后，可在此页面整理未同步的解析草稿。</div></div>
+<div class="record-overview" aria-live="polite"><div><small>当前管理域名</small><b id="recordDomainLabel">尚未选择</b></div><div class="record-overview-count"><strong id="recordCount">0</strong><small>条本地记录</small></div></div>
 <div class="record-actions"><button type="button" id="refreshRecords">刷新线上记录</button><button type="button" id="addRecord">新增本地草稿</button></div>
+<div class="record-toolbar"><label class="sr-only" for="recordSearch">搜索主机记录或记录值</label><input id="recordSearch" type="search" placeholder="搜索主机记录或记录值"><label class="sr-only" for="recordTypeFilter">按记录类型筛选</label><select id="recordTypeFilter"><option value="all">全部类型</option><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option><option>MX</option></select></div>
+<div class="record-utility"><button type="button" id="exportRecordDrafts">导出当前域名 CSV</button><button type="button" id="clearRecordDrafts">清空当前域名草稿</button></div>
 <div class="record-status" id="recordStatus" role="status" aria-live="polite">草稿只保存在当前页面，不会写入 DNS。</div>
 <div class="record-list" id="recordList"></div>
 <dialog class="record-dialog" id="recordDialog" aria-labelledby="recordDialogTitle">
@@ -49,7 +64,7 @@
 <div class="form-grid"><div><label for="draftType">记录类型</label><select id="draftType"><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option><option>MX</option></select></div><div><label for="draftHost">主机记录</label><input id="draftHost" type="text" value="@" maxlength="253" required></div></div>
 <label for="draftValue">记录值</label><input id="draftValue" type="text" maxlength="255" placeholder="填写 IP、目标主机或文本" required>
 <div class="form-grid"><div><label for="draftTtl">TTL</label><select id="draftTtl"><option value="300">5 分钟</option><option value="600">10 分钟</option><option value="3600">1 小时</option></select></div><div id="draftPriorityField" hidden><label for="draftPriority">MX 优先级</label><input id="draftPriority" type="number" min="0" max="65535" value="10"></div></div>
-<div class="dialog-actions"><button type="button" class="secondary-button" id="cancelRecordDraft">取消</button><button type="submit">保存本地草稿</button></div>
+<div class="dialog-actions"><button type="button" class="secondary-button" id="cancelRecordDraft">取消</button><button type="submit" id="saveRecordDraft">保存本地草稿</button></div>
 </form>
 </dialog>
 </section>
