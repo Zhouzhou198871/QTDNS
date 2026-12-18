@@ -370,6 +370,7 @@
     orders.forEach((order) => {
       const card = document.createElement("article");
       card.className = "commerce-card";
+      card.dataset.orderType=String(order.kind||order.type||"domain").toLowerCase();
       const heading = document.createElement("div");
       heading.className = "commerce-card-heading";
       const title = document.createElement("b");
@@ -394,7 +395,8 @@
         if(["quoted","failed","expired"].includes(order.status)){const cancel=document.createElement("button");cancel.type="button";cancel.textContent="取消订单";cancel.addEventListener("click",async()=>{cancel.disabled=true;try{await apiRequest("/api/v1/orders/"+encodeURIComponent(order.id)+"/cancel",{method:"POST",body:{}});$("#orderStatus").textContent="订单已取消。";await loadOrders();}catch(e){$("#orderStatus").textContent=e.message||"取消失败";cancel.disabled=false;}});actions.append(cancel);}
         if(["failed","expired","cancelled"].includes(order.status)){const retry=document.createElement("button");retry.type="button";retry.textContent="重新报价";retry.addEventListener("click",()=>{purchaseCart.push({domain:order.domain,years:order.years||1,availability:"重新报价前需服务端核验"});renderPurchaseCart();showTab("home");$("#cartStatus").textContent="已将域名放回待购清单；需要重新查询报价，未创建新订单。";});actions.append(retry);}
         const more=document.createElement("small");more.className="commerce-card-note";more.textContent="内部订单状态；处理中不代表上游已完成。";
-        card.append(meta,actions,more);
+        const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="订单详情";const pre=document.createElement("pre");pre.textContent=JSON.stringify({订单号:order.id,域名:order.domain,年限:order.years,金额:order.amount,币种:order.currency,订单状态:order.status,支付状态:order.paymentStatus,注册状态:order.registrationStatus,创建时间:order.createdAt,更新时间:order.updatedAt},null,2);details.append(summary,pre);
+        card.append(meta,actions,more,details);
       }
       if (order.localDraft) {
         const note = document.createElement("small");
@@ -528,6 +530,7 @@
         showTab("records");
       });
       actions.append(recordsButton);
+      const detail=document.createElement("details");const summary=document.createElement("summary");summary.textContent="域名详情";const info=document.createElement("p");info.textContent="域名："+item.domain+" · 状态："+String(item.status||"未知")+" · 到期："+String(item.expiresAt||"暂无数据");detail.append(summary,info);actions.append(detail);
       for(const [label,action] of [["续费申请","renew"],["NS申请","nameservers"],["域名锁","domain_lock"],["隐私保护","whois_privacy"]]){
         const button=document.createElement("button");button.type="button";button.className="text-button";button.textContent=label;
         button.addEventListener("click",async()=>{button.disabled=true;try{const result=await apiRequest("/api/v1/domains/"+encodeURIComponent(item.domain)+"/actions",{method:"POST",body:{action,payload:{source:"domain_asset"}}});toast(result.notice||"已进入内部处理队列");}catch(e){toast(e.message||"申请未提交");}finally{button.disabled=false;}});
@@ -1262,9 +1265,10 @@
   if(orderTools){
     const search=document.createElement("input");search.type="search";search.placeholder="搜索订单编号或域名";search.setAttribute("aria-label","搜索订单");
     const status=document.createElement("select");status.innerHTML='<option value="">全部状态</option><option>quoted</option><option>processing</option><option>payment_confirmed</option><option>succeeded</option><option>failed</option><option>expired</option><option>cancelled</option>';
-    const output=document.createElement("output");output.textContent="输入关键词或选择状态筛选订单列表。";
-    const apply=()=>{let n=0;document.querySelectorAll("#orderList .commerce-card").forEach(card=>{const ok=(!search.value||card.textContent.toLowerCase().includes(search.value.toLowerCase()))&&(!status.value||card.textContent.includes(status.value));card.hidden=!ok;if(ok)n++;});output.textContent='显示 '+n+' 条订单';};
-    search.addEventListener("input",apply);status.addEventListener("change",apply);orderTools.append(search,status,output);
+    const kind=document.createElement("select");kind.setAttribute("aria-label","订单类型");kind.innerHTML='<option value="">全部类型</option><option value="domain">域名订单</option><option value="service">服务订单</option>';
+    const output=document.createElement("output");output.textContent="输入关键词或选择类型、状态筛选订单列表。";
+    const apply=()=>{let n=0;document.querySelectorAll("#orderList .commerce-card").forEach(card=>{const typeOk=!kind.value||(kind.value==="service"?card.dataset.orderType!=="domain":card.dataset.orderType==="domain");const ok=typeOk&&(!search.value||card.textContent.toLowerCase().includes(search.value.toLowerCase()))&&(!status.value||card.textContent.includes(status.value));card.hidden=!ok;if(ok)n++;});output.textContent='显示 '+n+' 条订单';};
+    search.addEventListener("input",apply);status.addEventListener("change",apply);kind.addEventListener("change",apply);orderTools.append(search,kind,status,output);
   }
   const recordTools=servicePanel("page-records","recordToolsPanel","解析模板与批量工具","模板会填入解析编辑器；批量记录会逐条校验后提交到当前域名。真实 DNS 写入开关关闭时，服务端会拒绝写入。");
   if(recordTools){
@@ -1288,9 +1292,17 @@
     queueSearch.addEventListener("input",()=>document.querySelectorAll("#managedQueueList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(queueSearch.value.toLowerCase())));
     queueStatus.addEventListener("change",()=>document.querySelectorAll("#managedQueueList .commerce-card").forEach(card=>card.hidden=Boolean(queueStatus.value&&!card.dataset.status?.includes(queueStatus.value))));
     list.id="managedQueueList";
-    async function loadManaged(){list.replaceChildren();const kinds=["instances","tickets","monitors","mailRoutes","certificates","backups","invites","domainActions"];try{const results=await Promise.all(kinds.map(kind=>apiRequest('/api/v1/managed?kind='+kind)));for(const result of results)for(const item of result.items||[]){const card=document.createElement("article");card.className="commerce-card";const title=document.createElement("b");title.textContent=item.title;const state=document.createElement("p");const labels={queued_for_manual_delivery:"已提交 · 处理中",mock_queued:"模拟队列 · 未执行",needs_manual:"需人工",processed:"已处理",completed:"已处理"};state.textContent='处理状态：'+(labels[item.status]||item.status)+' · '+new Date(item.createdAt).toLocaleString();card.dataset.status=item.status;card.append(title,state);list.append(card);}if(!list.children.length){const empty=document.createElement("p");empty.textContent="暂无服务申请。";list.append(empty);}}catch(err){const msg=document.createElement("p");msg.textContent=err.message||"暂时无法读取申请。";list.append(msg);}}
+    async function loadManaged(){list.replaceChildren();const loading=document.createElement("p");loading.textContent="正在刷新申请与工单…";list.append(loading);const kinds=["instances","tickets","monitors","mailRoutes","certificates","backups","invites","domainActions"];try{const results=await Promise.all(kinds.map(kind=>apiRequest('/api/v1/managed?kind='+kind)));for(const result of results)for(const item of result.items||[]){const card=document.createElement("article");card.className="commerce-card";const title=document.createElement("b");title.textContent=item.title;const state=document.createElement("p");const labels={queued_for_manual_delivery:"已提交 · 处理中",mock_queued:"模拟队列 · 未执行",needs_manual:"需人工",processed:"已处理",completed:"已处理"};state.textContent='处理状态：'+(labels[item.status]||item.status)+' · '+new Date(item.createdAt).toLocaleString();card.dataset.status=item.status;card.append(title,state);list.append(card);}if(!list.children.length){const empty=document.createElement("p");empty.textContent="暂无服务申请。";list.append(empty);}}catch(err){const msg=document.createElement("p");msg.textContent=err.message||"暂时无法读取申请。";list.append(msg);}}
     form.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(form),out=form.querySelector("output");out.textContent="正在提交…";try{const result=await apiRequest('/api/v1/managed',{method:"POST",body:{kind:f.get("kind"),title:f.get("title"),domain:f.get("domain"),payload:{details:f.get("details")}}});out.textContent=result.notice||"申请已创建。";form.reset();await loadManaged();}catch(err){out.textContent=err.message||"提交失败。";}});
-    refresh.addEventListener("click",loadManaged);meTools.append(form,queueSearch,queueStatus,refresh,list);loadManaged();
+    const assetHeading=document.createElement("h3");assetHeading.textContent="我的资产";
+    const assetSearch=document.createElement("input");assetSearch.type="search";assetSearch.placeholder="搜索资产域名";assetSearch.setAttribute("aria-label","搜索我的资产");
+    const assetRefresh=document.createElement("button");assetRefresh.type="button";assetRefresh.textContent="刷新资产";
+    const assetList=document.createElement("div");assetList.className="commerce-list";
+    assetSearch.addEventListener("input",()=>document.querySelectorAll("#myAssetList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(assetSearch.value.toLowerCase())));
+    assetList.id="myAssetList";
+    async function loadMyAssets(){assetList.replaceChildren();const loading=document.createElement("p");loading.textContent="正在读取资产…";assetList.append(loading);try{const data=await apiRequest("/api/v1/domains");assetList.replaceChildren();const items=data.domains||[];if(!items.length){const empty=document.createElement("p");empty.textContent="暂无已同步域名资产。";assetList.append(empty);return;}for(const item of items){const card=document.createElement("article");card.className="commerce-card";const name=document.createElement("b");name.textContent=item.domain||item.name||"域名";const state=document.createElement("p");state.textContent="状态："+String(item.status||"服务端未返回");card.append(name,state);assetList.append(card);}}catch(err){assetList.replaceChildren();const error=document.createElement("p");error.textContent=err.message||"资产读取失败";const retry=document.createElement("button");retry.type="button";retry.textContent="重试";retry.addEventListener("click",loadMyAssets);assetList.append(error,retry);}}
+    assetRefresh.addEventListener("click",loadMyAssets);
+    refresh.addEventListener("click",loadManaged);meTools.append(form,queueSearch,queueStatus,refresh,list,assetHeading,assetSearch,assetRefresh,assetList);loadManaged();loadMyAssets();
   }
   const homeTools=servicePanel("page-home","homeLivePanel","实时服务提醒","提醒数据来自当前账号服务端记录。");
   if(homeTools){const output=document.createElement("div");const refresh=document.createElement("button");refresh.type="button";refresh.textContent="刷新提醒";refresh.addEventListener("click",async()=>{output.textContent="正在读取…";try{const data=await apiRequest('/api/v1/notifications');output.textContent=(data.items||[]).map(x=>x.text+' · '+x.status).join('\n')||"暂无提醒";output.style.whiteSpace="pre-wrap";}catch(err){output.textContent=err.message||"提醒读取失败";}});homeTools.append(refresh,output);}
