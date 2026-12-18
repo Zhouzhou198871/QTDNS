@@ -11,9 +11,9 @@ SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个�
 - SPACESHIP_API_KEY、SPACESHIP_API_SECRET、SPACESHIP_API_BASE
 - ENABLE_REAL_PURCHASE=false、ENABLE_REAL_DNS_WRITE=false
 
-未配置 Spaceship 凭据时自动使用 MOCK。填入完整 Key/Secret 后自动选择 REAL，并执行一次只读域名列表自检。REAL 模式默认不允许购买或 DNS 写入。
+生产环境固定使用真实域名服务适配器；未完成只读认证时健康状态标记为凭据未就绪，购买与 DNS 写入保持关闭。配置有效凭据后自动执行只读账户域名列表检查。
 
-REAL 购买由 Spaceship 域名注册 API 发起，费用按 Spaceship 账户自身的付款设置结算；QTDNS 不调用独立支付宝商户接口。注册请求返回异步操作 ID 后持续轮询，成功后记为 paid_by_spaceship_account，失败时标记 upstream_failed，不伪造本地退款。真实购买必须同时配置 Spaceship Key/Secret、四类联系人 ID、SPACESHIP_MAX_ORDER_USD、SPACESHIP_DAILY_LIMIT_USD，并显式开启 ENABLE_REAL_PURCHASE；真实 DNS 写入由 ENABLE_REAL_DNS_WRITE 单独控制。缺少任一限制或凭据时保持关闭。
+真实购买由域名账户自身的付款设置结算，QTDNS 不调用独立商户扣款接口。注册请求返回异步操作 ID 后持续轮询，成功后记为 settled，失败时记录内部失败状态，不伪造本地退款。真实购买必须配置 API 凭据、四类联系人 ID，并显式开启 ENABLE_REAL_PURCHASE；默认单笔上限 10 USD、每用户每日上限 10 USD、全站每日上限 25 USD。真实 DNS 写入由 ENABLE_REAL_DNS_WRITE 单独控制。缺少凭据、联系人或限额时保持关闭。联系人优先从账户已有域名读取并验证；仅当没有可用联系人时，才使用完整且真实的联系人资料创建，禁止填入虚构身份信息。
 
 ## 主要 API
 
