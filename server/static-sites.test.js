@@ -10,12 +10,12 @@ const run=promisify(execFile);
 const {createStaticSiteManager,MAX_SITE_BYTES}=require("./static-sites");
 async function manager(t){const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-sites-test-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return createStaticSiteManager({root:path.join(dir,"public"),stateFile:path.join(dir,"state.json"),baseUrl:"https://example.test/sites"});}
 test("static site deployment persists user-scoped usage, versions, rollback and deletion",async t=>{
- const m=await manager(t),one=await m.createFromHtml("u1",{name:"测试站点",html:"<!doctype html><title>v1</title>"});
- assert.equal(one.site.status,"deployed");assert.match(one.site.url,/\/current\/$/);assert.equal(one.quota.used,Buffer.byteLength("<!doctype html><title>v1</title>"));
- const two=await m.redeploy("u1",one.site.id);assert.equal(two.site.deployments.length,2);
- const rolled=await m.rollback("u1",one.site.id,two.site.deployments[0].id);assert.equal(rolled.status,"deployed");
+ const m=await manager(t),one=await m.createFromHtml("u1",{name:"测试站点",html:"<!doctype html><title>v1</title>"},"tester");
+ assert.equal(one.site.status,"deployed");assert.equal(one.site.author,"tester");assert.equal(one.site.deployments[0].fileName,"index.html");assert.match(one.site.url,/\/current\/$/);assert.equal(one.quota.used,Buffer.byteLength("<!doctype html><title>v1</title>"));
+ const two=await m.updateHtml("u1",one.site.id,"<!doctype html><title>v2</title>","tester");assert.equal(two.site.deployments.length,2);assert.match(await fs.readFile(path.join(m.root,one.site.id,"current","index.html"),"utf8"),/v2/);
+ const rolled=await m.rollback("u1",one.site.id,two.site.deployments[0].id);assert.equal(rolled.status,"deployed");assert.match(await fs.readFile(path.join(m.root,one.site.id,"current","index.html"),"utf8"),/v1/);
  assert.equal((await m.list("u2")).items.length,0);assert.equal((await m.list("u1")).items.length,1);
- assert.equal(await m.remove("u1",one.site.id),true);assert.equal((await m.list("u1")).items.length,0);
+ await m.setPaused("u1",one.site.id,true);assert.equal((await m.get("u1",one.site.id)).status,"paused");await assert.rejects(()=>m.readHtml("u1",one.site.id));await m.setPaused("u1",one.site.id,false);assert.match(await m.readHtml("u1",one.site.id),/v1/);assert.equal(await m.remove("u1",one.site.id),true);assert.equal((await m.list("u1")).items.length,0);
 });
 test("ZIP extraction accepts static assets and rejects traversal, symlinks and executable types",async t=>{
  const m=await manager(t),dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-zip-test-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
@@ -29,7 +29,7 @@ test("ZIP extraction accepts static assets and rejects traversal, symlinks and e
 test("20MB quota is enforced per user across deployed sites",async t=>{
  const m=await manager(t),html="x".repeat(11*1024*1024);await m.createFromHtml("u1",{html:"<html>"+html+"</html>"});
  await assert.rejects(()=>m.createFromHtml("u1",{html:"<html>"+"y".repeat(10*1024*1024)+"</html>"}),/SITE_QUOTA_EXCEEDED/);
- const other=await m.createFromHtml("u2",{html:"<h1>independent quota</h1>"});assert.ok(other.site.id);assert.equal(MAX_SITE_BYTES,20*1024*1024);
+ const other=await m.createFromHtml("u2",{html:"<h1>independent quota</h1>"});assert.ok(other.site.id);assert.equal(MAX_SITE_BYTES,20*1024*1024);const released=await m.remove("u1",(await m.list("u1")).items[0].id);assert.equal(released,true);const afterDelete=await m.createFromHtml("u1",{html:"<html>released</html>"});assert.ok(afterDelete.site.id);assert.equal((await m.list("u1")).quota.used,Buffer.byteLength("<html>released</html>"));
 });
 test("public repository URLs and branches are strictly validated",async()=>{
  const {safeRepo,safeBranch}=require("./static-sites");assert.equal(safeRepo("https://github.com/openai/openai-cookbook"),"https://github.com/openai/openai-cookbook.git");assert.equal(safeRepo("https://gitlab.com/group/project"),"https://gitlab.com/group/project.git");assert.equal(safeBranch("main"),"main");assert.throws(()=>safeRepo("https://evil.example/repo"),/REPOSITORY_URL_INVALID/);assert.throws(()=>safeBranch("../main"),/BRANCH_INVALID/);
