@@ -25,5 +25,3 @@ test("monitor rules persist type and channel and pause scheduled checks until re
  await manager.update("u1",item.id,{enabled:false});await manager.runDue();assert.equal((await manager.report("u1",item.id)).samples.length,0);
  await manager.update("u1",item.id,{enabled:true,monitorType:"dns",alertChannel:"none"});await manager.runDue();assert.equal((await manager.report("u1",item.id)).samples.length,1);assert.equal(notices,0);assert.equal(calls,1);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
