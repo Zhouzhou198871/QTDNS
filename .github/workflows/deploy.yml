@@ -30,7 +30,7 @@ jobs:
           node --check server/index.js
           node --test app.test.js server/index.test.js
           git diff --check
-          if grep -Ein '上游|Spaceship|模拟环境|内部账本|白名单豁免|401' index.html app.js styles.css; then exit 1; else echo "Customer copy scan: CLEAN"; fi
+          if grep -Ein '官方接口|官方转入请求|注册商|注册局|上游|Spaceship|Namecheap|模拟环境|内部账本|白名单豁免|401' index.html app.js styles.css; then exit 1; else echo "Customer copy scan: CLEAN"; fi
   package:
     if: github.ref == 'refs/heads/main'
     needs: build
