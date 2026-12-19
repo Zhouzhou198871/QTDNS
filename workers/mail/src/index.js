@@ -55,7 +55,7 @@ async function handleApi(req,env,url){
  if(url.pathname==='/mailboxes'&&req.method==='POST'){
   if(!env.MAIL_DB||!env.MAIL_ATTACHMENTS||!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true')return json({message:'完整邮箱暂未启用，服务验证完成后即可创建。'},503);
   const b=await req.json(),domain=String(b.domain||'').toLowerCase(),prefix=String(b.prefix||'').toLowerCase(),userRef=String(b.userRef||'');
-  if(!userRef||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(domain)||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(prefix)||['admin','postmaster','root','abuse','webmaster','support','hostmaster','mailer-daemon'].includes(prefix))return json({message:'邮箱信息无效'},400);
+  if(!userRef||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(domain)||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(prefix)||['root','abuse','webmaster','support','hostmaster','mailer-daemon'].includes(prefix))return json({message:'邮箱信息无效'},400);
   const allowed=String(env.MAIL_ALLOWED_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   const sending=String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   const receiving=String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
