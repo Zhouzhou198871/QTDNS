@@ -474,5 +474,3 @@ body.membership-pending main,body.membership-pending .app-head,body.membership-p
 #retryMembershipCheck:disabled{opacity:.55}#membershipCheckMessage{display:block;text-align:center;color:#74808b;font-size:12px;line-height:1.5;margin-top:12px}
 
 /* 社群资格失效时，仅保留已购域名资产入口。 */
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

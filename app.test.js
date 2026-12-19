@@ -63,5 +63,3 @@ test("customer UI contains no provider brand or external navigation links",()=>{
   assert.match(html,/adminPoolPanel/);assert.match(html,/openSupportTicket/);
   assert.match(html,/homeDomainAssetCount/);assert.match(html,/homeOrderAssetCount/);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
