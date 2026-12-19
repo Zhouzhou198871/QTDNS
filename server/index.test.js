@@ -602,3 +602,10 @@ test("formal domain availability never reports fake availability when upstream r
   assert.equal(r.status,401);assert.equal(data.message,"查询服务暂不可用，请稍后重试。");assert.equal(data.available,undefined);
   assert.equal(JSON.stringify(data).includes("raw upstream detail"),false);
 });
+
+test("subdomain claim history includes reclaimed domains for the owning user",async t=>{
+  const {request,server}=await setup(t);
+  await server.locals.mutate(st=>{st.reclaimedClaims.push({id:"reclaimed-history-1",userId:"user-1",domain:"old.lynli.me",status:"reclaimed",createdAt:"2026-01-01T00:00:00.000Z",reclaimedAt:"2026-01-02T00:00:00.000Z"},{id:"reclaimed-history-2",userId:"user-2",domain:"private.lynli.me",status:"reclaimed",createdAt:"2026-01-01T00:00:00.000Z"});});
+  const response=await request("/api/v1/subdomains/claims");const data=await response.json();
+  assert.equal(response.status,200);assert.equal(data.claims.length,1);assert.equal(data.claims[0].domain,"old.lynli.me");assert.equal(data.claims[0].status,"reclaimed");
+});
