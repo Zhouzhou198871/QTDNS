@@ -56,7 +56,7 @@ test("customer-facing source contains no prohibited internal or provider languag
 test("domain search supports categorized suffixes, manual input and IDN normalization",()=>{
  for(const suffix of [".com",".com.cn",".co.uk",".ai",".中国",".公司",".商城",".在线",".香港"])assert.ok(html.includes(suffix));
  for(const group of ["popular","region","idn"])assert.ok(html.includes('data-suffix-group="'+group+'"'));
- assert.ok(app.includes('new URL("http://" + raw)'));assert.ok(app.includes("data-suffix-pick"));assert.ok(app.includes("encodeURIComponent(domain)"));
+ assert.ok(app.includes('new URL("http://" + raw)'));assert.ok(app.includes("data-suffix-category"));assert.ok(app.includes("encodeURIComponent(domain)"));
  assert.ok(app.includes("endsWith(x.toLowerCase())"));assert.equal(new URL("http://晴天.中国").hostname,"xn--rss322a.xn--fiqs8s");assert.equal(new URL("http://晴天.公司").hostname,"xn--rss322a.xn--55qx5d");
 });
 test("account balance and assets use concise customer labels",()=>{
@@ -170,3 +170,58 @@ test("home and domain entry points open the dedicated subdomain application page
  assert.ok(app.includes('addEventListener("click", () => openService("subdomains"))'));
  assert.ok(app.includes('$("#openSubdomainDialog").addEventListener("click", () => openService("subdomains"))'));
 });
+
+test("domain purchase page includes a searchable suffix drawer with 86+ extensions and five categories",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ const match=branch.match(/const suffixes=\[([^\]]+)\]/);
+ assert.ok(match,"suffix catalog is present");
+ assert.ok((match[1].match(/"/g)||[]).length/2>=86,"at least 86 suffixes are included");
+ for(const suffix of [".com",".net",".org",".cn",".com.cn",".top",".xyz",".vip",".ai",".io",".中国",".公司",".网络",".中文网",".商城",".在线",".网址",".我爱你",".集团",".世界",".网站",".信息"])assert.ok(match[1].includes(suffix));
+ for(const category of ["popular","region","idn","new","all"])assert.ok(branch.includes('data-suffix-category="'+category+'"'));
+ assert.ok(branch.includes("purchaseSuffixSearch"));assert.ok(branch.includes("purchaseSuffixList"));assert.ok(branch.includes("purchaseSuffixDialog"));
+});
+test("domain purchase input normalizes full Unicode domains to Punycode and switches matching suffix automatically",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ assert.ok(branch.includes("new URL(\"http://x\"+suffix)"));
+ assert.ok(branch.includes("findSuffix(normalized)"));
+ assert.ok(branch.includes("selectedSuffix=matched"));
+ assert.ok(branch.includes("normalizeDomain(raw.includes(\".\")?raw:raw+selectedSuffix)"));
+ assert.equal(new URL("http://晴天.中国").hostname,"xn--rss322a.xn--fiqs8s");
+ assert.equal(new URL("http://晴天.公司").hostname,"xn--rss322a.xn--55qx5d");
+});
+test("domain purchase result distinguishes real availability from neutral service failures and never fabricates price",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ assert.ok(branch.includes('apiRequest("/api/v1/domains/availability"'));
+ assert.ok(branch.includes('apiRequest("/api/v1/orders/quote"'));
+ assert.ok(branch.includes('av.available===true&&result==="available"'));
+ assert.ok(branch.includes('查询服务暂不可用，请稍后重试。'));
+ assert.ok(branch.includes('$p("#purchasePrice").textContent="—"'));
+ assert.ok(branch.includes('purchaseAddDraft").disabled=!available||!quote'));
+ assert.ok(branch.includes('purchaseRetry'));
+});
+test("domain purchase drafts persist through user-scoped APIs and expose remove, clear, search and status filters",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ for(const endpoint of ["/api/v1/domain-purchase/drafts","/api/v1/domain-purchase/intents"])assert.ok(branch.includes(endpoint));
+ for(const id of ["purchaseDraftSearch","purchaseDraftFilter","refreshPurchaseDrafts","clearPurchaseDrafts","purchaseDraftCount"])assert.ok(branch.includes(id));
+ assert.ok(branch.includes('method:"DELETE"'));
+ assert.ok(branch.includes("待购清单暂时无法加载，请点击刷新重试。"));
+ assert.ok(branch.includes("把心仪域名先加入清单"));
+});
+test("domain purchase intent is explicit and does not call payment, registration or DNS mutation from the page",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ assert.ok(branch.includes("提交购买意向"));
+ assert.ok(branch.includes("当前页面仅提交购买意向，不会扣款或执行注册"));
+ assert.ok(branch.includes("paymentStatus")===false);
+ assert.ok(branch.includes("/api/v1/domain-purchase/intents"));
+ assert.equal(branch.includes("/api/v1/orders\""),false);
+});
+test("domain purchase page provides local vector icons, recent search, help and responsive layout",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ for(const id of ["search","suffix","years","draft","history","safe","support"])assert.ok(branch.includes('data-purchase-icon="'+id+'"'));
+ assert.ok(branch.includes("<svg viewBox=\"0 0 24 24\""));
+ assert.ok(branch.includes("purchaseRecentList"));assert.ok(branch.includes("purchaseHotSuffixes"));
+ for(const id of ["查询与报价说明","中文域名说明","办理流程","交易与安全提示","官方客服"])assert.ok(branch.includes(id));
+ assert.ok(css.includes(".purchase-suffix-dialog"));assert.ok(css.includes(".purchase-suffix-list"));assert.ok(css.includes("@media(max-width:380px)"));
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
