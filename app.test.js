@@ -257,5 +257,3 @@ test("domain transfer page is a dedicated validated workflow with secure records
  assert.ok(css.includes(".transfer-page")&&css.includes(".transfer-dialog")&&css.includes("env(safe-area-inset-bottom)"));
  assert.equal(app.includes('payload:{authCode:form.elements.authCode.value'),false);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
