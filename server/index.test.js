@@ -202,8 +202,8 @@ test("Spaceship credentials automatically select REAL mode and read-only self-ch
   await provider.listDomains(1,0);
   assert.equal(calls[0].method,"GET");
   assert.ok(calls[0].url.endsWith("/domains?take=1&skip=0"));
-  assert.equal(calls[0].headers["X-API-Key"],"test-key");
-  assert.equal(calls[0].headers["X-API-Secret"],"test-secret");
+  assert.equal(calls[0].headers["X-Api-Key"],"test-key");
+  assert.equal(calls[0].headers["X-Api-Secret"],"test-secret");
 });
 
 test("Spaceship registration, pricing and DNS provider methods use documented endpoints",async()=>{

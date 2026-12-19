@@ -91,7 +91,10 @@ function createApiServer(options = {}) {
   const paymentProvider = options.paymentProvider || createPaymentProvider(env, provider.mode || "REAL");
   const dataFile = options.dataFile || env.QTDNS_STATE_FILE || "/var/lib/qtdns/state.json";
   const origins = new Set(options.allowedOrigins || String(env.QTDNS_ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean));
-  const configuredPools = (options.freeSubdomainSuffixes || DEFAULT_SUBDOMAIN_POOLS).map(x=>normalizeSuffix(x));
+  const configuredAdminIds = new Set(String(env.QTDNS_ADMIN_IDS || ADMIN_ID).split(",").map(x=>x.trim()).filter(Boolean));
+  const configuredGroupIds = String(env.QTDNS_VERIFY_CHAT_IDS || "").split(",").map(x=>x.trim()).filter(Boolean);
+  const groups = GROUPS.map((g,i)=>({...g,id:/^-?\d+$/.test(configuredGroupIds[i]||"")?Number(configuredGroupIds[i]):g.id}));
+  const configuredPools = (options.freeSubdomainSuffixes || String(env.QTDNS_FREE_DOMAIN_SUFFIXES || DEFAULT_SUBDOMAIN_POOLS.join(",")).split(",")).map(x=>normalizeSuffix(x));
   const poolDefaults = [...new Set(configuredPools.filter(Boolean))];
   const botToken = env.QTDNS_BOT_TOKEN || env.BOT_TOKEN || env.SAFEW_BOT_TOKEN || "";
   const webhookSecret = env.QTDNS_WEBHOOK_SECRET || (botToken ? crypto.createHmac("sha256",botToken).update("qtdns-webhook-v1").digest("hex") : "");
@@ -132,10 +135,10 @@ function createApiServer(options = {}) {
   async function membership(userId) {
     if (options.membershipCheck) {
       const result = await options.membershipCheck(userId);
-      return typeof result === "boolean" ? { verified: result, groups: GROUPS.map(g => ({ key: g.key || String(g.id), title: g.name, chatId: g.id, joined: result, url: g.url })) } : result;
+      return typeof result === "boolean" ? { verified: result, groups: groups.map(g => ({ key: g.key || String(g.id), title: g.name, chatId: g.id, joined: result, url: g.url })) } : result;
     }
     if (!botToken) throw Object.assign(new Error("BOT_TOKEN_MISSING"), { status: 503 });
-    const result = await Promise.all(GROUPS.map(async g => {
+    const result = await Promise.all(groups.map(async g => {
       const r = await (options.fetchImpl || fetch)(apiBase + "/bot" + botToken + "/getChatMember", {
         method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({chat_id:g.id,user_id:userId}), signal:AbortSignal.timeout(10000)
       });
@@ -151,13 +154,13 @@ function createApiServer(options = {}) {
     const initData = req.headers["x-safew-init-data"] || (body && body.initData) || "";
     const user = typeof options.authUser === "function" ? await options.authUser(req, body) : (options.authUser || verifyInitData(initData, botToken));
     if (!user) throw Object.assign(new Error("SAFEW_INIT_DATA_INVALID"), { status:401 });
-    if (String(user.id) === ADMIN_ID) { user.isAdmin=true; user.membership={verified:true,adminWhitelist:true,groups:[]}; return user; }
+    if (configuredAdminIds.has(String(user.id))) { user.isAdmin=true; user.membership={verified:true,adminWhitelist:true,groups:[]}; return user; }
     const cached=await read(st=>st.users[user.id]&&st.users[user.id].membership||null);
     user.membership=cached||{verified:false,status:"not_checked",message:"群成员状态仅在权益操作时实时核验",groups:[]};
     return user;
   }
   async function refreshMembership(user) {
-    if(user.isAdmin||String(user.id)===ADMIN_ID){user.isAdmin=true;user.membership={verified:true,adminWhitelist:true,groups:[]};return user.membership;}
+    if(user.isAdmin||configuredAdminIds.has(String(user.id))){user.isAdmin=true;user.membership={verified:true,adminWhitelist:true,groups:[]};return user.membership;}
     try {
       const result=await membership(user.id);
       user.membership=typeof result==="boolean"?{verified:result,groups:[]}:result||{verified:false,status:"unavailable",groups:[]};
@@ -197,7 +200,7 @@ function createApiServer(options = {}) {
   }
   async function handleBotUpdate(update) {
     const memberUpdate=update && (update.chat_member || update.my_chat_member);
-    if(memberUpdate && memberUpdate.chat && memberUpdate.new_chat_member && GROUPS.some(g=>String(g.id)===String(memberUpdate.chat.id))) {
+    if(memberUpdate && memberUpdate.chat && memberUpdate.new_chat_member && groups.some(g=>String(g.id)===String(memberUpdate.chat.id))) {
       const uid=String(memberUpdate.new_chat_member.user?.id||memberUpdate.from?.id||"");
       const status=String(memberUpdate.new_chat_member.status||"");
       if(uid && ["left","kicked"].includes(status)) await mutate(st=>{for(const claim of Object.values(st.claims)){if(claim.userId===uid&&claim.status!=="reclaimed"){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date().toISOString();claim.freezeReason="group_left";claim.updatedAt=new Date().toISOString();}}const invite=st.inviteBindings[uid];if(invite&&invite.status==="pending"){invite.status="risk_review";invite.riskFlags=[...(invite.riskFlags||[]),"left_before_qualification"];}});
@@ -205,7 +208,7 @@ function createApiServer(options = {}) {
     }
     const msg=update && (update.message || update.edited_message); if(!msg || !msg.from || !msg.chat) return;
     const chatId=String(msg.chat.id), userId=String(msg.from.id), textValue=String(msg.text||"").trim();
-    const checkinGroup=GROUPS.find(g=>g.key==="qingtian");
+    const checkinGroup=groups.find(g=>g.key==="qingtian");
     if(!checkinGroup || String(checkinGroup.id)!==chatId || !/^\/checkin(?:@\w+)?(?:\s|$)/i.test(textValue)) return;
     let checkedIn=false;
     await mutate(async st=>{
@@ -305,7 +308,8 @@ function createApiServer(options = {}) {
       }
     }).catch(e => {
       const status=Number(e.status)||0;
-      console.warn("[spaceship] read-only self-check failed", {status,code:String(e.message||"REQUEST_FAILED").slice(0,80)});
+      if(status===401) console.warn("[spaceship] SPACESHIP_HTTP_401");
+      else console.warn("[spaceship] read-only self-check failed", {status,code:String(e.message||"REQUEST_FAILED").slice(0,80)});
       provider.selfTest={status:"failed",httpStatus:status,contacts:"not_checked",checkedAt:new Date().toISOString()};
     });
   }

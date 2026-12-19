@@ -50,7 +50,7 @@ class SpaceshipProvider {
   get configured(){return Boolean(this.key&&this.secret);}
   async request(method,route,body){
     if(!this.configured)throw Object.assign(new Error("SPACESHIP_CREDENTIALS_MISSING"),{status:503});
-    const r=await this.fetch(this.base+route,{method,headers:{"X-API-Key":this.key,"X-API-Secret":this.secret,"accept":"application/json","content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+    const r=await this.fetch(this.base+route,{method,headers:{"X-Api-Key":this.key,"X-Api-Secret":this.secret,"accept":"application/json","content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
     const raw=await r.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{data={detail:"NON_JSON_RESPONSE"}}
     if(!r.ok)throw Object.assign(new Error("SPACESHIP_HTTP_"+r.status),{status:r.status,detail:String(data.detail||data.message||"").slice(0,200)});
     return {data,operationId:r.headers.get("spaceship-async-operationid")||null};
