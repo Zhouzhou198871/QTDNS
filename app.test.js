@@ -471,5 +471,3 @@ test("QT AI page renders real token usage, fee, animated progress and server-onl
  assert.equal(cloud.includes("ZHIPU_API_KEY"),false);
  for(const marker of ["剩余 Token","当前额度","刷新用量","cloud-ai-quota-track","cloud-ai-record-row"])assert.ok(cloud.includes(marker),"missing "+marker);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
