@@ -147,6 +147,7 @@
   } else {
     document.body.classList.remove("membership-pending", "membership-restricted");
     $("#membershipCheckMessage").textContent = "当前为浏览模式；从机器人小程序入口进入后可完成账号核验。";
+    loadAccountLimits();
   }
 
   $("#homeTransferShortcut")?.addEventListener("click", () => { renderPage("domains"); $("#openTransferForm")?.click(); });
@@ -1315,5 +1316,3 @@
   if (initialPage === "me") { /* panels are initialized above */ }
   // SafeW identity and group membership are verified together at initial launch.
 })();
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
