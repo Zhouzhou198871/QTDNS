@@ -928,7 +928,7 @@ function createApiServer(options = {}) {
         const pools=await enabledPoolSuffixes();
         if(pools.some(suffix=>domain.endsWith(suffix)))return send(res,400,{code:"SECONDARY_DOMAIN_NOT_SUPPORTED",message:"仅支持正式顶级域名转入。"});
         const code=String(b.authCode||"").trim();
-        if(code.length<6||code.length>256||!/^[\x21-\x7e]+$/.test(code))return send(res,400,{code:"INVALID_TRANSFER_CODE",message:"转移码格式不正确，请检查后重试。"});
+        if(code.length<1||code.length>50||!/^[\x21-\x7e]+$/.test(code))return send(res,400,{code:"INVALID_TRANSFER_CODE",message:"转移码格式不正确，请检查后重试。"});
         const years=Number(b.years||1);
         if(years!==1)return send(res,400,{code:"INVALID_TRANSFER_YEARS",message:"请选择有效的转入年限。"});
         const details=String(b.details||"").trim().slice(0,500);
