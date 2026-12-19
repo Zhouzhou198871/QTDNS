@@ -219,8 +219,8 @@ function createApiServer(options = {}) {
   const mailQuotaConfig={
     slotLimit:Math.max(1,Number(env.MAIL_DEFAULT_SLOT_LIMIT||5)),
     capacityBytes:Math.max(1048576,Number(env.MAIL_DEFAULT_CAPACITY_BYTES||1073741824)),
-    extraSlotPoints:Math.max(0,Number(env.MAIL_EXTRA_SLOT_POINTS||100)),
-    extraCapacityPointsPerGb:Math.max(0,Number(env.MAIL_EXTRA_CAPACITY_POINTS_PER_GB||100))
+    extraSlotPoints:Math.max(0,Number(env.MAIL_EXTRA_SLOT_POINTS||500)),
+    extraCapacityPointsPerGb:Math.max(0,Number(env.MAIL_EXTRA_CAPACITY_POINTS_PER_GB||500))
   };
   function mailUsage(s,userId){
     const boxes=Object.values(s.managed?.mailboxes||{}).filter(x=>x.userId===String(userId)&&x.status!=='deleted');
@@ -341,6 +341,12 @@ function createApiServer(options = {}) {
       else if(available&&x.status==="frozen"&&x.disabledReason==="domain_unavailable"){if(x.providerSyncStatus==="suspended"&&x.providerId){try{await emailProvider.resumeAlias(x.providerId,{domain:x.domain});}catch{continue;}}await mutate(st=>{const v=st.managed?.mailRoutes?.[x.id];if(v&&v.status==="frozen"){v.status=v.statusBeforeFreeze||"pending_verification";delete v.statusBeforeFreeze;delete v.disabledReason;delete v.providerSyncStatus;v.updatedAt=new Date().toISOString();}});}
     }
   }
+  async function sweepMailQuotaExpirations(){
+    const expired=await read(st=>Object.values(st.managed?.mailboxes||{}).filter(x=>x.status!=="deleted"&&Number(x.capacityBytes||mailQuotaConfig.capacityBytes)>mailQuotaConfig.capacityBytes&&x.capacityExpiresAt&&Date.parse(x.capacityExpiresAt)<=Date.now()));
+    let reverted=0;
+    for(const item of expired){try{await emailProvider.updateMailboxCapacity(item.id,mailQuotaConfig.capacityBytes);await mutate(st=>{const x=st.managed?.mailboxes?.[item.id];if(x&&x.status!=="deleted"&&x.capacityExpiresAt&&Date.parse(x.capacityExpiresAt)<=Date.now()){x.capacityBytes=mailQuotaConfig.capacityBytes;x.quotaChargedCapacityBytes=mailQuotaConfig.capacityBytes;x.capacityExpiresAt=null;x.updatedAt=new Date().toISOString();reverted++;}});}catch{}}
+    return {checked:expired.length,reverted};
+  }
   async function sweepClaimMembership() {
     if(!botToken || options.disableWorker) return;
     const claims=await read(st=>Object.values(st.claims).filter(x=>x.status!=="reclaimed"));
@@ -448,6 +454,7 @@ function createApiServer(options = {}) {
   const membershipWorker=options.disableWorker?null:setInterval(()=>sweepClaimMembership().catch(()=>{}),30000);
   if(membershipWorker&&membershipWorker.unref)membershipWorker.unref();
   const inviteWorker=options.disableWorker?null:setInterval(()=>sweepInviteSettlements().catch(()=>{}),60000);
+  const mailQuotaWorker=options.disableWorker?null:setInterval(()=>sweepMailQuotaExpirations().catch(()=>{}),60000);
   if(inviteWorker&&inviteWorker.unref)inviteWorker.unref();
   if (provider.mode === "REAL") {
     provider.selfTest = { status:provider.configured?"running":"credentials_missing", contacts:"not_checked", checkedAt:new Date().toISOString() };
@@ -917,7 +924,7 @@ function createApiServer(options = {}) {
         if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,slotPoints:reserved.slotPoints,capacityPoints:reserved.capacityPoints,message:"邮箱资源超出免费额度，请充值或兑换积分后再开通。"});
         try{
           const created=await emailProvider.createMailbox(domain,prefix,{capacityBytes,userRef:user.id}),{password:oneTimePassword,...safeCreated}=created;
-          const item={...safeCreated,status:"pending_verification",userId:user.id,kind:"mailbox",mode:"mailbox",capacityBytes,quotaChargedCapacityBytes:capacityBytes,usedBytes:0,expiresAt:asset.expiresAt||null,providerStatus:created.status};
+          const item={...safeCreated,status:"pending_verification",userId:user.id,kind:"mailbox",mode:"mailbox",capacityBytes,quotaChargedCapacityBytes:capacityBytes,capacityExpiresAt:capacityBytes>mailQuotaConfig.capacityBytes?new Date(Date.now()+30*86400000).toISOString():null,usedBytes:0,expiresAt:asset.expiresAt||null,providerStatus:created.status};
           await mutate(st=>{st.managed||={};st.managed.mailboxes||={};st.managedKeys||={};st.managed.mailboxes[item.id]=item;st.managedKeys[user.id+":mailboxes:"+idem]=item.id;settleMailQuota(st,user.id,idem,"committed");});
           return send(res,201,{item:{...item,userId:undefined},oneTimePassword:oneTimePassword||undefined,webmailReady:Boolean(emailProvider.getStatus().webmailReady)});
         }catch(e){await mutate(st=>settleMailQuota(st,user.id,idem,"refunded",e.message));return send(res,e.status||503,{code:e.message==="EMAIL_PROVIDER_NOT_READY"?"EMAIL_NOT_CONFIGURED":"EMAIL_OPERATION_FAILED",message:"当前无法创建邮箱，请稍后重试。"});}
@@ -931,14 +938,15 @@ function createApiServer(options = {}) {
           else if(action==="reset-password")result=await emailProvider.resetPassword(id);
           else if(action==="upgrade"){
             const capacityBytes=Math.floor(Number(b.capacityBytes)||0),current=Number(item.capacityBytes||mailQuotaConfig.capacityBytes);
-            if(capacityBytes===current)return send(res,200,{result:{id,capacityBytes:current},replayed:true});if(capacityBytes<current||capacityBytes>10737418240)return send(res,400,{code:"INVALID_MAIL_CAPACITY"});
+            if(capacityBytes<current||capacityBytes>10737418240||capacityBytes<mailQuotaConfig.capacityBytes)return send(res,400,{code:"INVALID_MAIL_CAPACITY"});
+            if(capacityBytes===mailQuotaConfig.capacityBytes&&current===mailQuotaConfig.capacityBytes)return send(res,200,{result:{id,capacityBytes:current},replayed:true});
             const idem=String(req.headers["idempotency-key"]||"").trim();if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
-            const charged=Number(item.quotaChargedCapacityBytes||current),extraGb=Math.max(0,Math.ceil((capacityBytes-mailQuotaConfig.capacityBytes)/1073741824)-Math.ceil((charged-mailQuotaConfig.capacityBytes)/1073741824)),extraBytes=extraGb*1073741824,chargeCapacity=mailQuotaConfig.capacityBytes+extraBytes;
+            const extraGb=Math.ceil(Math.max(0,capacityBytes-mailQuotaConfig.capacityBytes)/1073741824),chargeCapacity=mailQuotaConfig.capacityBytes+extraGb*1073741824;
             const quotaKey="upgrade:"+id+":"+idem;
-            const prior=await read(st=>st.mailQuotaReservations?.[user.id+":mail-quota:"+quotaKey]||null);if(prior?.status==="committed"&&Number(item.capacityBytes)===capacityBytes)return send(res,200,{result:{id,capacityBytes},replayed:true});
+            const prior=await read(st=>st.mailQuotaReservations?.[user.id+":mail-quota:"+quotaKey]||null);if(prior?.status==="committed"&&Number(item.capacityBytes)===capacityBytes)return send(res,200,{result:{id,capacityBytes,capacityExpiresAt:item.capacityExpiresAt},replayed:true});
             const reserved=await mutate(st=>reserveMailQuota(st,user.id,{kind:"capacity_upgrade",capacityBytes:chargeCapacity,key:quotaKey}));
             if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,message:"积分不足，请充值或兑换后再扩容。"});
-            try{result=await emailProvider.updateMailboxCapacity(id,capacityBytes);await mutate(st=>{const x=st.managed.mailboxes[id];x.capacityBytes=capacityBytes;x.quotaChargedCapacityBytes=mailQuotaConfig.capacityBytes+Math.ceil((capacityBytes-mailQuotaConfig.capacityBytes)/1073741824)*1073741824;x.updatedAt=new Date().toISOString();settleMailQuota(st,user.id,quotaKey,"committed");});return send(res,200,{result});}
+            try{result=await emailProvider.updateMailboxCapacity(id,capacityBytes);const capacityExpiresAt=extraGb?new Date(Date.now()+30*86400000).toISOString():null;await mutate(st=>{const x=st.managed.mailboxes[id];x.capacityBytes=capacityBytes;x.quotaChargedCapacityBytes=chargeCapacity;x.capacityExpiresAt=capacityExpiresAt;x.updatedAt=new Date().toISOString();settleMailQuota(st,user.id,quotaKey,"committed");});return send(res,200,{result:{...result,capacityExpiresAt,termDays:extraGb?30:0}});}
             catch(e){await mutate(st=>settleMailQuota(st,user.id,quotaKey,"refunded",e.message));throw e;}
           }else result=await emailProvider.deleteMailbox(id,{domain:item.domain,providerRuleId:item.providerRuleId});
           await mutate(st=>{const x=st.managed.mailboxes[id];if(action==="delete")x.status="deleted";else if(action==="suspend")x.status="disabled";else if(action==="resume")x.status="pending_verification";x.updatedAt=new Date().toISOString();});
@@ -1169,8 +1177,8 @@ function createApiServer(options = {}) {
     }
   }
   const server=http.createServer((req,res)=>{route(req,res).catch(()=>send(res,500,{code:"INTERNAL_ERROR"}));});
-  server.on("close",()=>{if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);});
-  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile};
+  server.on("close",()=>{if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(mailQuotaWorker)clearInterval(mailQuotaWorker);});
+  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepMailQuotaExpirations,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile};
   return server;
 }
 if(require.main===module){

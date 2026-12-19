@@ -50,13 +50,28 @@ test("mailbox capacity upgrade charges only incremental points and is idempotent
   const created=await request("/api/v1/email/mailboxes",json("POST",{domain:"upgrade.example.com",prefix:"box"+i},{"Idempotency-Key":"upgrade-mailbox-create-"+String(i).padStart(4,"0")}));
   assert.equal(created.status,201);if(i===0)item=(await created.json()).item;
  }
- await server.locals.creditPoints("user-1",400,"test_seed","upgrade-mailbox-points");
+ await server.locals.creditPoints("user-1",2000,"test_seed","upgrade-mailbox-points");
  const key="upgrade-capacity-idempotency-01";
  const upgrade=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:5368709120},{"Idempotency-Key":key}));
  assert.equal(upgrade.status,200);
  const replay=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:5368709120},{"Idempotency-Key":key}));
  assert.equal(replay.status,200);assert.equal((await replay.json()).replayed,true);
  const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.capacityAssignedBytes,9663676416);assert.equal(quota.pointsBalance,0);
+});
+
+test("mailbox capacity extensions cost 500 points per GB-month and automatically expire",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
+ const {request,server}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managedDomains["monthly-capacity.example.com"]={domain:"monthly-capacity.example.com",userId:"user-1",status:"active"};});
+ await server.locals.creditPoints("user-1",500,"test_seed","monthly-capacity-points");
+ const created=await request("/api/v1/email/mailboxes",json("POST",{domain:"monthly-capacity.example.com",prefix:"monthly"},{"Idempotency-Key":"monthly-capacity-create-0001"}));
+ assert.equal(created.status,201);const item=(await created.json()).item;
+ const upgrade=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:2147483648},{"Idempotency-Key":"monthly-capacity-upgrade-0001"}));
+ assert.equal(upgrade.status,200);const upgraded=(await upgrade.json()).result;assert.ok(upgraded.capacityExpiresAt);assert.equal(upgraded.termDays,30);
+ const q=await (await request("/api/v1/email/quota")).json();assert.equal(q.pointsBalance,0);
+ await server.locals.mutate(st=>{st.managed.mailboxes[item.id].capacityExpiresAt=new Date(Date.now()-1000).toISOString();});
+ const sweep=await server.locals.sweepMailQuotaExpirations();assert.equal(sweep.reverted,1);
+ const q2=await (await request("/api/v1/email/quota")).json();assert.equal(q2.capacityAssignedBytes,1073741824);
 });
 
 test("mail quota enforces five shared mailbox and alias slots, charges extra slots idempotently, and isolates users",async t=>{
@@ -70,8 +85,8 @@ test("mail quota enforces five shared mailbox and alias slots, charges extra slo
   const alias=await request("/api/v1/mail-routes",json("POST",{domain:"mail-quota.example.com",alias:"contact",target:"target@example.net"},{"Idempotency-Key":"mail-quota-alias-00000001"}));
   assert.equal(alias.status,201);
   const sixth=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000005"}));
-  assert.equal(sixth.status,409);assert.equal((await sixth.json()).requiredPoints,100);
-  await server.locals.creditPoints("user-1",100,"test_seed","mail-quota-seed-points");
+  assert.equal(sixth.status,409);assert.equal((await sixth.json()).requiredPoints,500);
+  await server.locals.creditPoints("user-1",500,"test_seed","mail-quota-seed-points");
   const sixthPaid=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000006"}));
   assert.equal(sixthPaid.status,201);
   const replay=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000006"}));
@@ -93,8 +108,8 @@ test("mailbox and alias records share five slots and an extra alias requires poi
  const alias=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"info",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00001"}));
  assert.equal(alias.status,201);
  const denied=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"sales",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00002"}));
- assert.equal(denied.status,409);assert.equal((await denied.json()).requiredPoints,100);
- await server.locals.creditPoints("user-1",100,"test_seed","shared-alias-points");
+ assert.equal(denied.status,409);assert.equal((await denied.json()).requiredPoints,500);
+ await server.locals.creditPoints("user-1",500,"test_seed","shared-alias-points");
  const allowed=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"sales",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00003"}));
  assert.equal(allowed.status,201);
  const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.usedSlots,6);assert.equal(quota.mailboxes,4);assert.equal(quota.aliases,2);
@@ -120,7 +135,7 @@ test("mail quota charges extra capacity in points and preserves default one GB c
   const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
   const {request,server}=await setup(t,{emailProvider});
   await server.locals.mutate(st=>{st.managedDomains["capacity.example.com"]={domain:"capacity.example.com",userId:"user-1",status:"active"};});
-  await server.locals.creditPoints("user-1",400,"test_seed","capacity-seed-points");
+  await server.locals.creditPoints("user-1",2000,"test_seed","capacity-seed-points");
   const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"capacity.example.com",prefix:"large",capacityBytes:5368709120},{"Idempotency-Key":"mail-capacity-idempotency-01"}));
   assert.equal(r.status,201);assert.equal((await r.json()).item.capacityBytes,5368709120);
   const q=await (await request("/api/v1/email/quota")).json();
