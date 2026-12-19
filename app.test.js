@@ -254,6 +254,7 @@ test("domain transfer page is a dedicated validated workflow with secure records
  assert.ok(app.includes("xn--")===false || app.includes("toLowerCase"));
  assert.ok(app.includes("当前暂不可读取实时转入报价"));
  assert.ok(app.includes("/api/v1/domain-transfers/in/quote"));
+ assert.ok(app.includes("粘贴新的 EPP 转移码"));
  assert.ok(app.includes("官方转入请求不接收自选年限参数"));
  assert.ok(app.includes("transferCodeToggle"));
  assert.ok(css.includes(".transfer-page")&&css.includes(".transfer-dialog")&&css.includes("env(safe-area-inset-bottom)"));
