@@ -433,6 +433,7 @@ test("check-in opens the configured official group and no longer copies a comman
  assert.equal(app.includes('t\\.me'),false);
  assert.equal(app.includes('openLink('),false);
  assert.equal(config.includes('t.me'),false);
+ assert.ok(app.includes('请在 SafeW 内搜索官方客服 qingtian_boss'));
 });
 
 test("SafeW check-in click uses the verified in-app invitation URL and never calls an external opener",async()=>{
@@ -440,12 +441,18 @@ test("SafeW check-in click uses the verified in-app invitation URL and never cal
  const fn=new Function("safeW","apiRequest","notifySdkError","toast",`return (${source[0]})`)({openSafeWLink:url=>{opened=url;},openLink:()=>external++},async path=>{requested=path;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},()=>{});
  await fn({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(requested,"/api/v1/public/config");assert.equal(opened,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(external,0);
 });
-test("SSL console exposes a disabled real-state workflow, searchable records and neutral diagnostics",()=>{
- for(const marker of ['ssl-metric-grid','sslIssuedCount','sslPendingCount','sslExpiringCount','sslRenewCount','sslApplyDisabled','sslPreviewFlow','sslDomainSelect','sslTypeSelect','sslValidationSelect','sslStatusFilter','sslDetailDialog','sslDiagnose','sslRules'])assert.ok(ssl.includes(marker),"missing "+marker);
+test("SafeW fallback gives in-app bot guidance and never invokes an external browser",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",requests=0;
+ const fn=new Function("safeW","apiRequest","notifySdkError","toast",`return (${source[0]})`)(null,async()=>{requests++;return {};},()=>{},x=>{message=x;});
+ await fn({preventDefault(){}});assert.equal(requests,0);assert.match(message,/qingtian_boss/);assert.match(message,/官方群入口/);
+});
+test("SSL console exposes working staging, production-gated issuance, diagnosis and searchable records",()=>{
+ for(const marker of ['ssl-metric-grid','sslIssuedCount','sslPendingCount','sslExpiringCount','sslRenewCount','sslApplyOpen','sslStagingRun','sslProductionRun','sslDomainSelect','sslStatusFilter','sslDetailDialog','sslDiagnose','sslRules'])assert.ok(ssl.includes(marker),"missing "+marker);
  assert.ok(ssl.includes('/api/v1/automation/ssl'));
+ assert.ok(ssl.includes('/api/v1/ssl/staging-test'));
+ assert.ok(ssl.includes('/api/v1/ssl/certificates'));
+ assert.ok(ssl.includes('/api/v1/ssl/diagnose'));
  assert.ok(ssl.includes('/api/v1/domains'));
- assert.ok(ssl.includes('证书服务筹备中'));
- assert.ok(ssl.includes('未执行 HTTPS、TLS 或 DNS 检测'));
  assert.ok(ssl.includes('证书摘要'));
  assert.ok(sslCss.includes('.ssl-metric-grid'));
  assert.ok(sslCss.includes('.ssl-rules summary'));
@@ -453,13 +460,16 @@ test("SSL console exposes a disabled real-state workflow, searchable records and
 });
 
 test("static site page has live upload, repository import, quota, version and delete interactions",()=>{
- for(const marker of ["/api/v1/sites","/api/v1/sites/import","archiveBase64","创建并发布站点","公开仓库地址","20MB","重新部署","回滚到此版本","删除","cloud-quota-track"])assert.ok(cloud.includes(marker),"missing "+marker);
- assert.ok(cloud.includes("创建并发布站点"));
+ for(const marker of ["/api/v1/sites","/api/v1/sites/import","archiveBase64","创建并部署","代码仓库地址","20MB","重新部署","回滚到此版本","删除","cloud-quota-track"])assert.ok(cloud.includes(marker),"missing "+marker);
+ assert.ok(cloud.includes("创建并部署"));
 });
 test("monitoring page creates rules, runs real probes and reads reports and alert delivery",()=>{
- for(const marker of ["/api/v1/monitoring","立即检测","报告详情","/report","/check","告警记录","HTTP","TLS","DNS","deliveryStatus"])assert.ok(cloud.includes(marker),"missing "+marker);
+ for(const marker of ["/api/v1/monitoring","立即检测","查看报告","/report","/check","告警记录","HTTP","SSL","DNS","deliveryStatus"])assert.ok(cloud.includes(marker),"missing "+marker);
 });
 test("QT AI page renders real token usage, fee, animated progress and server-only proxy calls",()=>{
  for(const marker of ["QT AI","晴天智能","0.5","/api/v1/ai/usage","/api/v1/ai/chat","totalTokens","cloud-ai-progress","costUsd"])assert.ok((cloud+html).includes(marker),"missing "+marker);
  assert.equal(cloud.includes("ZHIPU_API_KEY"),false);
+ for(const marker of ["剩余 Token","当前额度","刷新用量","cloud-ai-quota-track","cloud-ai-record-row"])assert.ok(cloud.includes(marker),"missing "+marker);
 });
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
