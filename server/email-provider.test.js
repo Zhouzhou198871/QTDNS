@@ -197,3 +197,10 @@ test('standard admin mailbox prefixes are permitted while unsafe reserved names 
  await assert.rejects(()=>p.createMailbox('example.com','root'),e=>e.status===400);
  await assert.rejects(()=>p.createAlias('example.com','admin','target@example.net'),e=>e.status===400);
 });
+
+test('R2 attachment missing does not gate mailbox availability when D1/send/receive are ready',async()=>{
+ const fetchImpl=async()=>({ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:true,receiveReady:true,attachmentsReady:false})});
+ const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'k',ENABLE_REAL_MAIL_PROVISION:'true'},fetchImpl);
+ await p.probe();
+ assert.equal(p.getStatus().verified,true);assert.equal(p.getStatus().mailboxEnabled,true);assert.equal(p.getStatus().attachmentsReady,false);
+});

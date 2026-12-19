@@ -55,3 +55,18 @@ test('Worker refuses to create mailboxes for domains without verified send and r
  const r=await worker.fetch(new Request('https://mail.example.test/mailboxes',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({domain:'example.com',prefix:'test',userRef:'u1'})}),env);
  assert.equal(r.status,503);assert.equal((await r.json()).message,'完整邮箱暂未启用，服务验证完成后即可创建。');
 });
+test('D1 metadata ready without R2 still reports store ready and attachments disabled',async()=>{
+ const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
+ assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);
+});
+test('R2 attachment store readiness is reported as a separate flag',async()=>{
+ const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})}};
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
+ assert.equal(d.attachmentsReady,true);
+});
+test('attachment path does not 500 when R2 binding is absent',async()=>{
+ const env={QTDNS_MAIL_API_KEY:'k',QTDNS_MAIL_SSO_SECRET:'s'};
+ const r=await worker.fetch(new Request('https://mail.example.test/webmail/api/attachments/a1'),env);
+ assert.notEqual(r.status,500);
+});
