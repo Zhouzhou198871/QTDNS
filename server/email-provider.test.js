@@ -143,6 +143,12 @@ test('Email Routing setup cannot mutate DNS unless the independent DNS write swi
  await assert.rejects(()=>dns.ensureRoutingReady('example.com'),e=>e.status===423);
 });
 
+test('DNSHE V2 uses both credential headers and verifies owned domains with read access',async()=>{
+ const {DnsheDns}=require('./email-dns');let seen=false;
+ const d=new DnsheDns({DNSHE_ENABLED:'true',DNSHE_API_KEY:'key',DNSHE_API_SECRET:'secret'},async(url,opts)=>{seen=opts.headers['X-API-Key']==='key'&&opts.headers['X-API-Secret']==='secret'&&new URL(url).searchParams.get('endpoint')==='subdomains';return {ok:true,json:async()=>({success:true,subdomains:[{id:1,full_domain:'lynli.kz.ci',status:'active'},{id:2,full_domain:'socks5.kz.ci',status:'active'},{id:3,full_domain:'lynli.de5.net',status:'active'}],pagination:{has_more:false}})};});
+ const p=await d.permissions();assert.equal(seen,true);assert.equal(p.readVerified,true);assert.deepEqual(Object.values(p.checks.domains),[true,true,true]);assert.equal(p.writeVerified,false);
+});
+
 test('DNSHE v2 refuses to claim access without the separate API secret',async()=>{
  const d=new DnsheDns({DNSHE_ENABLED:'true',DNSHE_API_KEY:'key',DNSHE_API_SECRET:''},async()=>{throw new Error('must not call');});
  const result=await d.permissions();assert.equal(d.enabled,false);assert.equal(result.readVerified,false);assert.ok(result.missing.includes('DNSHE_API_SECRET'));

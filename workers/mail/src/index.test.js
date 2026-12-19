@@ -18,6 +18,13 @@ test('invalid or expired SSO token cannot create a web session',async()=>{
  assert.equal(r.status,401);
 });
 
+test('one-time SSO token creates one web session and cannot be replayed',async()=>{
+ const {createHmac}=await import('node:crypto'),secret='one-time-test-secret',payload=Buffer.from(JSON.stringify({mailbox:'user@example.com',exp:Math.floor(Date.now()/1000)+120,nonce:'unique-test-nonce'})).toString('base64url'),signature=createHmac('sha256',secret).update(payload).digest('base64url'),token=payload+'.'+signature;let nonceUsed=false;
+ const env={QTDNS_MAIL_SSO_SECRET:secret,MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('SELECT id,address,status FROM mailboxes'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active'})};if(sql.startsWith('INSERT OR IGNORE INTO sso_nonces'))return {run:async()=>({meta:{changes:nonceUsed?0:(nonceUsed=true,1)}})};if(sql.startsWith('INSERT INTO web_sessions'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query');}}}}};
+ const first=await worker.fetch(new Request('https://mail.example.test/sso?token='+token),env);assert.equal(first.status,200);assert.match(first.headers.get('set-cookie')||'',/qtdns_mail_session=/);assert.match(await first.text(),/QT DNS 邮箱/);
+ const replay=await worker.fetch(new Request('https://mail.example.test/sso?token='+token),env);assert.equal(replay.status,401);
+});
+
 test('unknown inbound mailbox is rejected rather than silently dropped',async()=>{
  let rejected='';const env={MAIL_DB:{prepare(){return {bind(){return {first:async()=>null};}}}}};
  await worker.email({to:'missing@example.com',setReject(v){rejected=v;}},env);
