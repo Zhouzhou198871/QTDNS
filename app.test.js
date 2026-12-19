@@ -45,5 +45,3 @@ test("homepage does not render a service-status false-positive card and uses ser
   assert.match(app, /internalDomainMatch/);
   assert.doesNotMatch(app, /未发现待接入项目|API 已连接|服务端已接入/);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
