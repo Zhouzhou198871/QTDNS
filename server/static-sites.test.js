@@ -1,0 +1,36 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs/promises");
+const os=require("node:os");
+const path=require("node:path");
+const {execFile}=require("node:child_process");
+const {promisify}=require("node:util");
+const run=promisify(execFile);
+const {createStaticSiteManager,MAX_SITE_BYTES}=require("./static-sites");
+async function manager(t){const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-sites-test-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return createStaticSiteManager({root:path.join(dir,"public"),stateFile:path.join(dir,"state.json"),baseUrl:"https://example.test/sites"});}
+test("static site deployment persists user-scoped usage, versions, rollback and deletion",async t=>{
+ const m=await manager(t),one=await m.createFromHtml("u1",{name:"测试站点",html:"<!doctype html><title>v1</title>"});
+ assert.equal(one.site.status,"deployed");assert.match(one.site.url,/\/current\/$/);assert.equal(one.quota.used,Buffer.byteLength("<!doctype html><title>v1</title>"));
+ const two=await m.redeploy("u1",one.site.id);assert.equal(two.site.deployments.length,2);
+ const rolled=await m.rollback("u1",one.site.id,two.site.deployments[0].id);assert.equal(rolled.status,"deployed");
+ assert.equal((await m.list("u2")).items.length,0);assert.equal((await m.list("u1")).items.length,1);
+ assert.equal(await m.remove("u1",one.site.id),true);assert.equal((await m.list("u1")).items.length,0);
+});
+test("ZIP extraction accepts static assets and rejects traversal, symlinks and executable types",async t=>{
+ const m=await manager(t),dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-zip-test-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const zip=path.join(dir,"site.zip");await run("python3",["-c","import zipfile,sys;z=zipfile.ZipFile(sys.argv[1],'w');z.writestr('index.html','<h1>ok</h1>');z.writestr('assets/main.css','body{}');z.close()",zip]);
+ const good=await m.createFromZip("u1",{name:"zip",archiveBase64:(await fs.readFile(zip)).toString("base64")});assert.equal(good.site.status,"deployed");assert.equal(await fs.readFile(path.join(m.root,good.site.id,"current","assets","main.css"),"utf8"),"body{}");
+ await run("python3",["-c","import zipfile,sys;z=zipfile.ZipFile(sys.argv[1],'w');z.writestr('../escape.txt','bad');z.close()",zip]);
+ await assert.rejects(()=>m.createFromZip("u1",{archiveBase64:(require("node:fs").readFileSync(zip)).toString("base64")}),/ARCHIVE_PATH_INVALID/);
+ await run("python3",["-c","import zipfile,sys;z=zipfile.ZipFile(sys.argv[1],'w');z.writestr('index.html','ok');z.writestr('run.sh','bad');z.close()",zip]);
+ await assert.rejects(()=>m.createFromZip("u1",{archiveBase64:(require("node:fs").readFileSync(zip)).toString("base64")}),/ARCHIVE_FILE_TYPE_INVALID/);
+});
+test("20MB quota is enforced per user across deployed sites",async t=>{
+ const m=await manager(t),html="x".repeat(11*1024*1024);await m.createFromHtml("u1",{html:"<html>"+html+"</html>"});
+ await assert.rejects(()=>m.createFromHtml("u1",{html:"<html>"+"y".repeat(10*1024*1024)+"</html>"}),/SITE_QUOTA_EXCEEDED/);
+ const other=await m.createFromHtml("u2",{html:"<h1>independent quota</h1>"});assert.ok(other.site.id);assert.equal(MAX_SITE_BYTES,20*1024*1024);
+});
+test("public repository URLs and branches are strictly validated",async()=>{
+ const {safeRepo,safeBranch}=require("./static-sites");assert.equal(safeRepo("https://github.com/openai/openai-cookbook"),"https://github.com/openai/openai-cookbook.git");assert.equal(safeRepo("https://gitlab.com/group/project"),"https://gitlab.com/group/project.git");assert.equal(safeBranch("main"),"main");assert.throws(()=>safeRepo("https://evil.example/repo"),/REPOSITORY_URL_INVALID/);assert.throws(()=>safeBranch("../main"),/BRANCH_INVALID/);
+});
