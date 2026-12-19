@@ -56,7 +56,7 @@ function normalizeSuffix(s) {
 }
 function publicProviderError(error) {
   const status=Number(error&&error.status)||0;
-  if(status===401)return {code:"SERVICE_AUTH_UNAVAILABLE",message:"上游认证未完成，暂不可查询。"};
+  if(status===401)return {code:"SERVICE_AUTH_UNAVAILABLE",message:"查询服务暂时不可用，请稍后重试。"};
   if(status===403)return {code:"SERVICE_PERMISSION_UNAVAILABLE",message:"当前服务权限暂不可用，请稍后重试。"};
   if(status===404)return {code:"RESOURCE_NOT_FOUND",message:"未找到对应资源，请刷新后重试。"};
   if(status===409)return {code:"RESOURCE_CONFLICT",message:"当前资源状态已变化，请刷新后重试。"};
@@ -359,9 +359,9 @@ function createApiServer(options = {}) {
           const points=st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0);
           const qualifications=qualificationBalance(st,user.id);
           const claims=Object.values(st.claims).filter(x=>x.userId===user.id&&x.status!=="reclaimed");
-          return {internalBalance:{status:"ledger_only",source:"walletLedger",balances:walletBalances,hasEntries:rows.length>0},walletBalance:walletBalances.length===1?walletBalances[0].amount:walletBalances.length===0?0:null,walletBalances,points,claimCredits:qualifications,domainCount:claims.length+Object.values(st.managedDomains||{}).filter(x=>x.userId===user.id).length,upstreamBalance:probe.httpStatus===401?{status:"unauthenticated",message:"上游未认证，暂不可读取余额"}:probe.status==="passed"?{status:"not_available",message:"上游余额接口尚未提供"}:{status:"unavailable",message:"上游余额暂不可读取"}};
+          return {internalBalance:{status:"ledger_only",source:"walletLedger",balances:walletBalances,hasEntries:rows.length>0},walletBalance:walletBalances.length===1?walletBalances[0].amount:walletBalances.length===0?0:null,walletBalances,points,claimCredits:qualifications,domainCount:claims.length+Object.values(st.managedDomains||{}).filter(x=>x.userId===user.id).length,upstreamBalance:probe.httpStatus===401?{status:"unauthenticated",message:"查询服务暂时不可用，请稍后重试。"}:probe.status==="passed"?{status:"not_available",message:"查询服务暂时不可用，请稍后重试。"}:{status:"unavailable",message:"查询服务暂时不可用，请稍后重试。"}};
         });
-        return send(res,200,{accountType:"内部返现账本",membership:user.membership||{verified:false},...data});
+        return send(res,200,{accountType:"account",membership:user.membership||{verified:false},...data});
       }
       if (req.method==="GET" && p==="/api/v1/account/overview") {
         const user=await auth(req,{});const overview=await read(st=>{const u=st.users[user.id]||{};const claims=Object.values(st.claims).filter(x=>x.userId===user.id&&x.status!=="reclaimed");return {user:{id:user.id,name:user.name||"",username:user.username||"",isAdmin:Boolean(user.isAdmin)},membership:user.membership||{verified:false},points:st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0),walletBalance:st.walletLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0),claimCredits:qualificationBalance(st,user.id),domains:claims,checkins:Object.values(st.checkins).filter(x=>x.userId===user.id).slice(-30),invitees:Object.values(st.inviteBindings).filter(x=>x.inviterId===user.id),inviteCode:user.id};});return send(res,200,overview);
@@ -397,7 +397,7 @@ function createApiServer(options = {}) {
         const own=await read(st=>[...Object.values(st.managedDomains||{}),...Object.values(st.claims||{})].filter(x=>x.userId===user.id && x.source!=="admin_preseed"));
         const upstreamStatus=provider.selfTest&&provider.selfTest.httpStatus===401?"unauthenticated":provider.selfTest&&provider.selfTest.status==="passed"?"authenticated":"unavailable";
         const merged=new Map();for(const item of own){const key=String(item.domain||item.name||"").toLowerCase();if(key)merged.set(key,{...item,domain:key});}
-        return send(res,200,{domains:[...merged.values()],total:merged.size,upstreamStatus,upstreamMessage:upstreamStatus==="unauthenticated"?"上游认证待完成":upstreamStatus==="authenticated"?"上游状态已核验，用户资产按归属记录展示":"上游暂不可用"});
+        return send(res,200,{domains:[...merged.values()],total:merged.size,serviceStatus:upstreamStatus==="authenticated"?"available":"temporarily_unavailable"});
       }
       if (req.method==="POST" && p.startsWith("/api/v1/domains/") && p!=="/api/v1/domains/availability" && p.split("/").length===5) {
         const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]).toLowerCase();
@@ -541,7 +541,7 @@ function createApiServer(options = {}) {
           } catch {}
         } else if (order.registrationStatus==="dry_run") {
           await mutate(s=>{const o=s.orders[id];o.status="succeeded";o.registrationStatus="mock_registered";o.completedAt=new Date().toISOString();s.managedDomains[o.domain]={domain:o.domain,userId:o.userId,status:"active",source:"purchase",createdAt:o.completedAt,expiresAt:null};delete s.domainLocks[o.domain];});
-          await queueNotice(user.id,"[MOCK] 域名购买成功："+order.domain);
+          await queueNotice(user.id,"订单状态已更新："+order.domain+"，请查看订单详情。");
         }
         return send(res,200,{order:await read(s=>s.orders[id])});
       }
@@ -662,7 +662,7 @@ function createApiServer(options = {}) {
         const item={id:crypto.randomUUID(),userId:user.id,kind,title,domain:String(b.domain||"").trim().toLowerCase(),payload:(b.payload&&typeof b.payload==="object"?b.payload:{}),status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
         await mutate(s=>{s.managed ||= {};s.managed[kind] ||= {};s.managed[kind][item.id]=item;s.events.push({id:crypto.randomUUID(),userId:user.id,type:"managed_resource_created",resourceId:item.id,createdAt:item.createdAt});});
         await queueNotice(user.id,"已收到申请："+title+"。可在我的页面查看处理状态。");
-        return send(res,201,{item,notice:provider.mode==="MOCK"?"模拟队列已创建，未执行外部操作。":"已进入内部交付队列，尚未执行外部操作。"});
+        return send(res,201,{item,notice:"申请已提交，状态："+(item.status==="mock_queued"?"已提交":"处理中")+"。"});
       }
       if (req.method==="PUT" && /^\/api\/v1\/managed\/[A-Za-z0-9-]+$/.test(p)) {
         const b=await bodyJson(req), user=await auth(req,b), id=p.split("/").pop(), kind=String(b.kind||"");
