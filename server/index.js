@@ -15,7 +15,7 @@ const ADMIN_ID = "14051706";
 const DEFAULT_SUBDOMAIN_POOLS = ["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
 const RESERVED = new Set(["www","api","admin","root","support","help","mail","ftp","smtp","ns1","ns2","test","demo","localhost","qtdns","spaceship","billing","status","cdn"]);
 const DNS_TYPES = new Set(["A","AAAA","CNAME","TXT","MX","SRV"]);
-const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
+const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i;
 
 function localBusinessDay(date=new Date()) { return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(date); }
 function send(res, status, body) {
@@ -83,7 +83,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
+  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -443,6 +443,58 @@ function createApiServer(options = {}) {
         const item=result.data;
         return send(res,200,{domain,available:item.result==="available",result:item.result,pricing:item.pricing||item.premiumPricing||null,currency:item.currency||"USD"});
       }
+      if (req.method==="GET" && p==="/api/v1/domain-purchase/drafts") {
+        const user=await auth(req,{});
+        const result=await read(st=>({
+          drafts:Object.values(st.domainPurchaseDrafts||{}).filter(x=>x.userId===user.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))),
+          intents:Object.values(st.domainPurchaseIntents||{}).filter(x=>x.userId===user.id).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))
+        }));
+        return send(res,200,result);
+      }
+      if (req.method==="POST" && p==="/api/v1/domain-purchase/drafts") {
+        const b=await bodyJson(req),user=await auth(req,b),key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
+        if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+        const domain=String(b.domain||"").trim().toLowerCase().replace(/\.$/,""),years=Number(b.years);
+        if(!DOMAIN_RE.test(domain)||![1,2,3,5,10].includes(years))return send(res,400,{code:"INVALID_DOMAIN_DRAFT"});
+        const quoteId=String(b.quoteId||"");
+        const draft=await mutate(st=>{
+          st.domainPurchaseDrafts ||= {};st.domainPurchaseDraftKeys ||= {};st.quotes ||= {};
+          const prior=st.domainPurchaseDraftKeys[key];
+          if(prior){const existing=st.domainPurchaseDrafts[prior];return existing&&existing.userId===user.id?{...existing,replayed:true}:{conflict:true};}
+          let quote=null;
+          if(quoteId){quote=st.quotes[quoteId];if(!quote||quote.userId!==user.id||quote.domain!==domain||quote.years!==years||Date.now()>quote.expiresAt)throw Object.assign(new Error("QUOTE_INVALID"),{status:409});}
+          const duplicate=Object.values(st.domainPurchaseDrafts).find(x=>x.userId===user.id&&x.domain===domain&&x.years===years&&x.status!=="removed");
+          if(duplicate){st.domainPurchaseDraftKeys[key]=duplicate.id;return {...duplicate,duplicate:true};}
+          const item={id:crypto.randomUUID(),userId:user.id,domain,displayDomain:String(b.displayDomain||domain).trim().slice(0,253),years,quoteId:quote?quote.id:null,price:quote?quote.amount:null,currency:quote?quote.currency:null,status:quote?"quoted":"pending_check",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+          st.domainPurchaseDrafts[item.id]=item;st.domainPurchaseDraftKeys[key]=item.id;return item;
+        });
+        if(draft.conflict)return send(res,409,{code:"IDEMPOTENCY_CONFLICT"});
+        return send(res,draft.replayed||draft.duplicate?200:201,{draft});
+      }
+      if (req.method==="DELETE" && /^\/api\/v1\/domain-purchase\/drafts\/[A-Za-z0-9-]+$/.test(p)) {
+        const user=await auth(req,{}),id=p.split("/").pop();
+        const removed=await mutate(st=>{const item=st.domainPurchaseDrafts?.[id];if(!item||item.userId!==user.id)return false;delete st.domainPurchaseDrafts[id];return true;});
+        return removed?send(res,200,{removed:true}):send(res,404,{code:"DRAFT_NOT_FOUND"});
+      }
+      if (req.method==="POST" && p==="/api/v1/domain-purchase/intents") {
+        const b=await bodyJson(req),user=await auth(req,b),key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
+        if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+        if(String(env.ENABLE_REAL_PURCHASE||"false")==="true")return send(res,423,{code:"INTENT_FLOW_NOT_AVAILABLE"});
+        const domain=String(b.domain||"").trim().toLowerCase(),years=Number(b.years),draftId=String(b.draftId||""),quoteId=String(b.quoteId||"");
+        const result=await mutate(st=>{
+          st.domainPurchaseDrafts ||= {};st.domainPurchaseIntents ||= {};st.domainPurchaseIntentKeys ||= {};st.quotes ||= {};
+          const prior=st.domainPurchaseIntentKeys[key];
+          if(prior){const existing=st.domainPurchaseIntents[prior];return existing&&existing.userId===user.id?{...existing,replayed:true}:{conflict:true};}
+          const draft=st.domainPurchaseDrafts[draftId],quote=st.quotes[quoteId];
+          if(!draft||draft.userId!==user.id||draft.domain!==domain||draft.years!==years||draft.quoteId!==quoteId||!quote||quote.userId!==user.id||quote.domain!==domain||quote.years!==years||Date.now()>quote.expiresAt)throw Object.assign(new Error("QUOTE_INVALID"),{status:409});
+          const existing=Object.values(st.domainPurchaseIntents).find(x=>x.userId===user.id&&x.draftId===draftId&&x.status==="pending_review");
+          if(existing){st.domainPurchaseIntentKeys[key]=existing.id;return {...existing,duplicate:true};}
+          const intent={id:crypto.randomUUID(),userId:user.id,draftId,domain,years,quoteId,amount:quote.amount,currency:quote.currency,status:"pending_review",paymentStatus:"not_charged",registrationStatus:"not_submitted",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+          st.domainPurchaseIntents[intent.id]=intent;st.domainPurchaseIntentKeys[key]=intent.id;draft.status="pending_review";draft.updatedAt=intent.createdAt;return intent;
+        });
+        if(result.conflict)return send(res,409,{code:"IDEMPOTENCY_CONFLICT"});
+        return send(res,result.replayed||result.duplicate?200:202,{intent:result});
+      }
       if (req.method==="POST" && p==="/api/v1/domains/availability") {
         const b=await bodyJson(req), user=await auth(req,b);
         const domain=String(b.domain||"").trim().toLowerCase().replace(/\.$/,"");
@@ -751,3 +803,5 @@ if(require.main===module){
   createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
 }
 module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
