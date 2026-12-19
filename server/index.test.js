@@ -998,3 +998,225 @@ test("real transfer execution is disabled by default and does not submit to prov
 });
 
 test("Spaceship transfer quote reads the documented transfer price and handles unsupported TLDs",async()=>{
+ const {SpaceshipProvider}=require("./spaceship");let calls=0;
+ const p=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async(url,options)=>{calls++;assert.match(url,/\/domains\/pricing\/query$/);return new Response(JSON.stringify({domains:[{domain:"example.com",priceClass:"standard",prices:{transfer:[{period:{value:1,unit:"y"},priceInDefaultCurrency:{finalPrice:{amount:"12.34",currency:"USD"}}}]}}]}),{status:200,headers:{"content-type":"application/json"}});});
+ assert.deepEqual(await p.getTransferPrice("example.com"),{amount:12.34,currency:"USD",years:1,priceClass:"standard"});assert.equal(calls,1);
+ const unsupported=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async()=>new Response(JSON.stringify({domains:[{domain:"example.id",prices:{register:[]}}]}),{status:200,headers:{"content-type":"application/json"}}));
+ await assert.rejects(()=>unsupported.getTransferPrice("example.id"),e=>e.status===422);
+});
+
+test("transfer quote endpoint returns only real price and neutralizes unavailable credentials",async t=>{
+ const provider={mode:"REAL",transferEnabled:false,async listDomains(){return {data:{items:[],total:0}};},async getTransferPrice(domain){assert.equal(domain,"example.com");return {amount:12.34,currency:"USD",years:1,priceClass:"standard"};}};
+ const {request}=await setup(t,{provider});
+ const ok=await request("/api/v1/domain-transfers/in/quote?domain=example.com");assert.equal(ok.status,200);assert.equal((await ok.json()).quote.amount,12.34);
+ const unavailableProvider={mode:"REAL",async listDomains(){return {data:{items:[],total:0}};},async getTransferPrice(){throw Object.assign(new Error("SPACESHIP_HTTP_401"),{status:401});}};
+ const failed=await setup(t,{provider:unavailableProvider});
+ const noPrice=await failed.request("/api/v1/domain-transfers/in/quote?domain=example.com");assert.equal(noPrice.status,503);assert.equal((await noPrice.json()).message,"当前暂不可读取实时转入报价，请稍后重试。");
+ const secondary=await request("/api/v1/domain-transfers/in/quote?domain=demo.lynli.me");assert.equal(secondary.status,400);
+});
+
+test("ambiguous provider timeout is reconciled by status polling and never blindly resubmitted",async t=>{
+ let calls=0,polls=0;
+ const provider={mode:"REAL",transferEnabled:true,configured:true,async listDomains(){return {data:{items:[],total:0}};},async getDefaultContacts(){return {registrant:"r",admin:"a",tech:"t",billing:"b"};},async requestDomainTransfer(){calls++;throw Object.assign(new Error("socket timeout"),{code:"ETIMEDOUT"});},async getAsyncOperation(){return {data:{status:"success"}};},async getDomainTransfer(){polls++;return {data:{direction:"in",status:"pending"}};}};
+ const {request,server,dataFile}=await setup(t,{provider,env:{ENABLE_REAL_TRANSFER:"true",QTDNS_TRANSFER_ENCRYPTION_SECRET:"ambiguous-secret"}});
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"ambiguous.example",authCode:"EPP-AMBIGUOUS-123",years:1}));
+ const id=(await created.json()).item.id;
+ await server.locals.processDomainTransfers();
+ let item=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
+ assert.equal(item.status,"transferring");assert.equal(item.fulfillment,"provider_submission_unknown");assert.equal(calls,1);
+ await server.locals.mutate(st=>{st.domainTransferRecords[id].nextPollAt=0;});
+ await server.locals.processDomainTransfers();
+ item=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
+ assert.equal(item.status,"transferring");assert.equal(calls,1);assert.equal(polls,1);
+});
+
+test("transfer request enforces the provider-supported single-year transfer term",async t=>{
+ const {request}=await setup(t,{env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"years-secret"}});
+ const r=await request("/api/v1/domain-transfers/in",json("POST",{domain:"years.example",authCode:"EPP-YEARS-12345",years:2}));
+ assert.equal(r.status,400);assert.equal((await r.json()).code,"INVALID_TRANSFER_YEARS");
+});
+
+test("transfer EPP code validation follows the official 1-50 printable character contract",async t=>{
+ const {request}=await setup(t,{env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"code-length-secret"}});
+ const short=await request("/api/v1/domain-transfers/in",json("POST",{domain:"shortcode.example",authCode:"x",years:1}));assert.equal(short.status,202);
+ const long=await request("/api/v1/domain-transfers/in",json("POST",{domain:"longcode.example",authCode:"x".repeat(51),years:1}));assert.equal(long.status,400);assert.equal((await long.json()).code,"INVALID_TRANSFER_CODE");
+});
+
+test("transfer contact selection reuses verified configured IDs before creating anything",async()=>{
+ const ids={registrant:"a".repeat(27),admin:"b".repeat(27),tech:"c".repeat(27),billing:"d".repeat(27)},calls=[];
+ const env={SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"};for(const [role,id] of Object.entries(ids))env["SPACESHIP_CONTACT_"+role.toUpperCase()]=id;
+ const {SpaceshipProvider}=require("./spaceship");
+ const p=new SpaceshipProvider(env,async(url,options)=>{calls.push(url);if(url.includes("/contacts/"))return new Response(JSON.stringify({contactId:url.split("/").pop()}),{status:200,headers:{"content-type":"application/json"}});if(url.includes("/domains?"))return new Response(JSON.stringify({items:[],total:0}),{status:200,headers:{"content-type":"application/json"}});throw new Error("unexpected write");});
+ assert.deepEqual(await p.getDefaultContacts(),ids);assert.equal(calls.filter(x=>x.includes("/contacts/")).length,4);assert.equal(calls.some(x=>x.endsWith("/contacts")),false);
+});
+
+test("transfer contact preparation fails safely when neither saved contact IDs nor contact profile exists",async()=>{
+ const {SpaceshipProvider}=require("./spaceship");
+ const p=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async(url)=>{if(url.includes("/domains?"))return new Response(JSON.stringify({items:[],total:0}),{status:200,headers:{"content-type":"application/json"}});throw new Error("unexpected");});
+ await assert.rejects(()=>p.getDefaultContacts(),e=>e.message==="CONTACT_DETAILS_REQUIRED");
+});
+
+test("failed transfer can be resubmitted with a replacement encrypted EPP code",async t=>{
+ const {request,server,dataFile}=await setup(t,{env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"replacement-secret"}});
+ const original="OLD-EPP-CODE-12345",replacement="NEW-EPP-CODE-67890";
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"replace-code.example",authCode:original,years:1}));
+ const oldId=(await created.json()).item.id;
+ await server.locals.mutate(st=>{st.domainTransferRecords[oldId].status="failed";});
+ const retried=await request("/api/v1/domain-transfers/in/"+oldId+"/retry",json("POST",{authCode:replacement}));
+ assert.equal(retried.status,202);const newId=(await retried.json()).item.id;
+ const state=JSON.parse(await fs.readFile(dataFile,"utf8")),record=state.domainTransferRecords[newId];
+ const key=crypto.createHash("sha256").update("qtdns-domain-transfer-v1:").update("replacement-secret").digest();
+ const decipher=crypto.createDecipheriv("aes-256-gcm",key,Buffer.from(record.authCodeIv,"base64"));decipher.setAuthTag(Buffer.from(record.authCodeTag,"base64"));
+ const decrypted=Buffer.concat([decipher.update(Buffer.from(record.authCodeCiphertext,"base64")),decipher.final()]).toString("utf8");
+ assert.equal(decrypted,replacement);assert.notEqual(decrypted,original);assert.equal(JSON.stringify(record).includes(replacement),false);assert.equal(record.maskedAuthCode,"NE••••90");
+});
+
+test("real transfer worker skips legacy pending records that were not explicitly queued for provider submission",async t=>{
+ let calls=0;
+ const provider={mode:"REAL",transferEnabled:true,configured:true,async listDomains(){return {data:{items:[],total:0}};},async getDefaultContacts(){return {registrant:"r",admin:"a",tech:"t",billing:"b"};},async requestDomainTransfer(){calls++;return {operationId:"must-not-run"};},async getAsyncOperation(){return {data:{status:"pending"}};},async getDomainTransfer(){return {data:{status:"pending"}};}};
+ const {server,dataFile}=await setup(t,{provider,env:{ENABLE_REAL_TRANSFER:"true",QTDNS_TRANSFER_ENCRYPTION_SECRET:"legacy-queue-secret"}});
+ await server.locals.mutate(st=>{st.domainTransferRecords||={};st.domainTransferRecords["legacy-pending-id"]={id:"legacy-pending-id",userId:"user-1",direction:"in",domain:"legacy.example",status:"pending_review",fulfillment:"provider_disabled",createdAt:new Date().toISOString()};});
+ await server.locals.processDomainTransfers();
+ const saved=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords["legacy-pending-id"];
+ assert.equal(calls,0);assert.equal(saved.status,"pending_review");
+});
+
+test("mail aliases are user-scoped, idempotent, domain-validated and never claim live delivery without mail infrastructure",async t=>{
+ const {request,server}=await setup(t);
+ await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"]={id:"idn-mail",userId:"user-1",domain:"xn--rss322a.xn--fiqs8s",status:"active",giftable:true,createdAt:new Date().toISOString()};});
+ const body={domain:"xn--rss322a.xn--fiqs8s",alias:"info",target:"owner@example.net"},headers={"Idempotency-Key":"mail-route-idempotency-00001"};
+ const created=await request("/api/v1/mail-routes",json("POST",body,headers));assert.equal(created.status,503);assert.equal((await created.json()).code,"MAIL_ROUTING_NOT_ENABLED");
+ const own=await request("/api/v1/mail-routes");const ownData=await own.json();assert.equal(ownData.total,0);
+ const foreign=await request("/api/v1/mail-routes",{headers:{"x-test-user":"user-2"}});assert.equal((await foreign.json()).total,0);
+});
+
+test("mail alias creation rejects frozen and unowned domains and reserved aliases",async t=>{
+ const {request,server}=await setup(t);
+ await server.locals.mutate(st=>{st.claims["frozen.lynli.me"]={id:"frozen-mail",userId:"user-1",domain:"frozen.lynli.me",status:"frozen",giftable:false};});
+ assert.equal((await request("/api/v1/mail-routes",json("POST",{domain:"frozen.lynli.me",alias:"info",target:"owner@example.net"}))).status,400);
+ assert.equal((await request("/api/v1/mail-routes",json("POST",{domain:"foreign.example",alias:"info",target:"owner@example.net"}))).status,400);
+ await server.locals.mutate(st=>{st.claims["ok.lynli.me"]={id:"ok-mail",userId:"user-1",domain:"ok.lynli.me",status:"active",giftable:true};});
+ const reserved=await request("/api/v1/mail-routes",json("POST",{domain:"ok.lynli.me",alias:"admin",target:"owner@example.net"}));assert.equal(reserved.status,400);
+});
+
+
+test("email status stays unconfigured by default and external binding never accepts a password",async t=>{
+ const {request}=await setup(t);const s=await request('/api/v1/email/status');const d=await s.json();assert.equal(s.status,200);const webmail=await request('/mail');assert.equal(webmail.status,503);assert.equal((await webmail.json()).code,'MAIL_WEBMAIL_NOT_ENABLED');assert.equal(d.provider.mailboxEnabled,false);assert.equal(d.modes.external,false);
+ const bind=await request('/api/v1/email/external/bind',json('POST',{email:'person@example.net',password:'not-accepted'}));assert.equal(bind.status,400);assert.equal((await bind.json()).code,'PLAINTEXT_PASSWORD_NOT_ACCEPTED');
+ const probe=await request('/api/v1/email/test-delivery',json('POST',{}));assert.equal(probe.status,200);assert.equal((await probe.json()).success,false);
+});
+
+test("mock complete mailbox is user-scoped and domain freeze/restore changes its visible state",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock',EMAIL_WEBMAIL_URL:'https://mail.example.test',EMAIL_WEBMAIL_SSO_SECRET:'test-secret'});const {request,server}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.claims['owned.lynli.me']={id:'owned-mail',userId:'user-1',domain:'owned.lynli.me',status:'active',giftable:true};});
+ const created=await request('/api/v1/email/mailboxes',json('POST',{domain:'owned.lynli.me',prefix:'hello',capacityBytes:1073741824},{'Idempotency-Key':'owned-mailbox-idempotency-01'}));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.address,'hello@owned.lynli.me');
+ const blockedSso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(blockedSso.status,404);await server.locals.mutate(st=>{st.managed.mailboxes[item.id].status='active';});const sso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(sso.status,200);assert.match((await sso.json()).url,/\/sso\?token=/);
+ await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='frozen';st.claims['owned.lynli.me'].giftable=false;});let rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'frozen');assert.equal(emailProvider.mailboxes.get(item.id).status,'disabled');
+ await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='active';st.claims['owned.lynli.me'].giftable=true;});rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'active');assert.equal(emailProvider.mailboxes.get(item.id).status,'active');
+});
+
+
+test("mock alias provider writes once, supports pause/resume and removes the remote rule",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock'});const {request,server}=await setup(t,{emailProvider});await server.locals.mutate(st=>{st.claims['alias.lynli.me']={id:'alias-domain',userId:'user-1',domain:'alias.lynli.me',status:'active',giftable:true};});
+ const body={domain:'alias.lynli.me',alias:'team',target:'team@example.net'},key={'Idempotency-Key':'alias-provider-key-0001'};const created=await request('/api/v1/mail-routes',json('POST',body,key));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.mailServiceReady,true);assert.equal(emailProvider.aliases.size,1);
+ const replay=await request('/api/v1/mail-routes',json('POST',body,key));assert.equal(replay.status,200);assert.equal(emailProvider.aliases.size,1);
+ await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='frozen';st.claims['alias.lynli.me'].giftable=false;});let sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'frozen');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
+ await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='active';st.claims['alias.lynli.me'].giftable=true;});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'pending_verification');assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');
+ await server.locals.mutate(st=>{delete st.claims['alias.lynli.me'];});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'deleted');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
+ await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'disabled'}));assert.equal([...emailProvider.aliases.values()][0].status,'disabled');await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'pending_verification'}));assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');await request('/api/v1/mail-routes/'+item.id,json('DELETE',{}));assert.equal(emailProvider.aliases.size,0);
+});
+test("automation service pages return user-scoped real records and remain pending when capabilities are not enabled",async t=>{
+ const {request,server}=await setup(t);
+ await server.locals.mutate(st=>{
+  st.managed.certificates["cert-1"]={id:"cert-1",userId:"user-1",domain:"one.example.com",status:"pending_verification",description:"sensitive upstream error 401",error:"do not expose",createdAt:"2026-12-01T00:00:00.000Z"};
+  st.managed.certificates["cert-2"]={id:"cert-2",userId:"user-2",domain:"two.example.com",status:"active"};
+  st.managed.instances["site-1"]={id:"site-1",userId:"user-1",domain:"site.example.com",status:"pending"};
+  st.managed.monitors["monitor-1"]={id:"monitor-1",userId:"user-1",domain:"watch.example.com",status:"pending"};
+  st.emailSendRecords={"send-1":{id:"send-1",userId:"user-1",recipient:"masked@example.com",status:"succeeded",summary:"测试发送已完成",createdAt:"2026-12-02T00:00:00.000Z"}};
+  st.mailQuotaReservations={"user-1:mail-quota:test":{id:"quota-1",userId:"user-1",kind:"capacity_upgrade",status:"committed",totalPoints:500,createdAt:"2026-12-03T00:00:00.000Z",updatedAt:"2026-12-03T00:00:00.000Z",capacityExpiresAt:"2027-01-02T00:00:00.000Z"}};
+  st.pointsRedemptions.push({id:"points-1",userId:"user-1",productId:"domain-90",productName:"域名时长 · 90 天",pointsSpent:300,status:"succeeded",rewardSummary:"90 天域名领取资格已发放",createdAt:"2026-12-04T00:00:00.000Z"});
+ });
+ const siteResponse=await request("/api/v1/sites",json("POST",{html:"<h1>actual site</h1>"})),siteItem=(await siteResponse.json()).site;
+ const monitorItem=await server.locals.monitorManager.create("user-1",{url:"https://dns.lynli.me/health",name:"monitor test",intervalMinutes:5});
+ for(const key of ["ssl","sites","sending","monitoring"]){
+  const r=await request("/api/v1/automation/"+key),d=await r.json();assert.equal(r.status,200);assert.equal(d.ready,key==="sites"||key==="monitoring");assert.equal(d.actionAvailable,false);assert.ok(Array.isArray(d.items));
+  if(key==="ssl")assert.deepEqual(d.items.map(x=>x.id),["cert-1"]);
+  if(key==="sites")assert.deepEqual(d.items.map(x=>x.id),[siteItem.id]);
+  if(key==="monitoring")assert.deepEqual(d.items.map(x=>x.id),[monitorItem.id]);
+ }
+ const orders=await (await request("/api/v1/orders")).json();
+ assert.ok(orders.orders.some(x=>x.id==="cert-1"&&x.kind==="ssl"));
+ assert.equal(JSON.stringify(orders.orders).includes("sensitive upstream error"),false);
+ assert.equal(JSON.stringify(orders.orders).includes("do not expose"),false);
+ assert.ok(orders.orders.some(x=>x.id==="site-1"&&x.kind==="site"));
+ assert.ok(orders.orders.some(x=>x.id==="monitor-1"&&x.kind==="monitoring"));
+ assert.ok(orders.orders.some(x=>x.id==="send-1"&&x.kind==="sending"));
+ assert.ok(orders.orders.some(x=>x.id==="quota-1"&&x.kind==="email_quota"&&x.pointsSpent===500));
+ assert.ok(orders.orders.some(x=>x.id==="points-1"&&x.kind==="points"&&x.pointsSpent===300));
+ const other=await (await request("/api/v1/automation/ssl",{headers:{"x-test-user":"user-2"}})).json();
+ assert.deepEqual(other.items.map(x=>x.id),["cert-2"]);
+});
+
+test("points catalogue exposes the four configurable default products and supports persisted JSON overrides",async t=>{
+ const {request,server}=await setup(t);
+ const custom=[{id:"custom-domain",name:"自定义域名奖励",category:"other",points:120,rewardType:"claim_qualification",rewardValue:90,stock:8,limitPerUser:2,enabled:true,icon:"calendar-90",description:"自定义商品配置",sort:1}];
+ await fs.writeFile(server.locals.pointsCatalogFile,JSON.stringify(custom));
+ const r=await request("/api/v1/points/catalog"),d=await r.json();assert.equal(r.status,200);assert.deepEqual(d.products.map(x=>x.id),["custom-domain"]);assert.equal(d.products[0].points,120);
+});
+
+test("points catalogue defaults include domain duration, mailbox slot and monthly capacity products",async t=>{
+ const {request}=await setup(t);const r=await request("/api/v1/points/catalog"),d=await r.json();assert.equal(r.status,200);
+ assert.deepEqual(d.products.map(x=>[x.id,x.points,x.rewardType]),[["domain-90",300,"claim_qualification"],["domain-180",500,"claim_qualification"],["mail-slot-1",500,"mail_slot"],["mail-capacity-1gb",500,"mail_capacity"]]);
+ assert.equal(d.products.find(x=>x.id==="mail-capacity-1gb").available,false);
+});
+
+test("points redemption rejects insufficient balance, handles concurrent requests once and isolates users",async t=>{
+ const {request,server}=await setup(t);await server.locals.creditPoints("user-1",500,"test_seed","points-market-seed");
+ const send=(key)=>request("/api/v1/points/redeem",json("POST",{productId:"mail-slot-1"},{"Idempotency-Key":key}));
+ const [a,b]=await Promise.all([send("slot-redeem-concurrent-0001"),send("slot-redeem-concurrent-0002")]);
+ assert.deepEqual([a.status,b.status].sort(),[201,409]);
+ const winner=a.status===201?"slot-redeem-concurrent-0001":"slot-redeem-concurrent-0002";
+ const replay=await send(winner);assert.equal(replay.status,200);assert.equal((await replay.json()).replayed,true);
+ const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.slotLimit,6);assert.equal(quota.extraSlots,1);
+ const other=await (await request("/api/v1/points/catalog",{headers:{"x-test-user":"user-2"}})).json();assert.equal(other.points,0);assert.equal(other.redemptions.length,0);
+ const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));assert.equal(data.pointsRedemptions.filter(x=>x.userId==="user-1"&&x.productId==="mail-slot-1").length,1);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1"&&x.reason==="points_redeem:mail-slot-1"&&x.amount<0).length,1);
+});
+
+test("domain duration products deduct the exact configured points and issue 90/180-day qualifications",async t=>{
+ const {request,server,dataFile}=await setup(t);await server.locals.creditPoints("user-1",800,"test_seed","domain-market-seed");
+ const a=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"domain-90-product-redeem-001"}));
+ const b=await request("/api/v1/points/redeem",json("POST",{productId:"domain-180"},{"Idempotency-Key":"domain-180-product-redeem-001"}));assert.equal(a.status,201);assert.equal(b.status,201);
+ const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),0);assert.deepEqual(data.users["user-1"].entitlements.map(x=>x.days),[90,180]);assert.equal(data.qualificationLedger.filter(x=>x.userId==="user-1"&&x.amount===1).length,2);
+});
+
+test("monthly 1GB capacity redemption updates the selected mailbox, records expiry and synchronizes provider",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});emailProvider.mailboxes.set("market-mailbox-1",{id:"market-mailbox-1",domain:"mail.example.com",prefix:"box",address:"box@mail.example.com",status:"active",capacityBytes:1073741824});const {request,server,dataFile}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managed.mailboxes["market-mailbox-1"]={id:"market-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824};});
+ await server.locals.creditPoints("user-1",500,"test_seed","capacity-market-seed");
+ const r=await request("/api/v1/points/redeem",json("POST",{productId:"mail-capacity-1gb",mailboxId:"market-mailbox-1"},{"Idempotency-Key":"capacity-market-redeem-0001"}));assert.equal(r.status,201);
+ const data=JSON.parse(await fs.readFile(dataFile,"utf8"));const mailbox=data.managed.mailboxes["market-mailbox-1"],redemption=data.pointsRedemptions[0];assert.equal(mailbox.capacityBytes,2147483648);assert.ok(Date.parse(mailbox.capacityExpiresAt)>Date.now());assert.equal(redemption.reward.providerSynced,true);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),0);
+});
+
+test("failed capacity fulfillment rolls back the reward, restores points and records a neutral failure",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});emailProvider.updateMailboxCapacity=async()=>{throw new Error("provider unavailable");};const {request,server,dataFile}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managed.mailboxes["rollback-mailbox-1"]={id:"rollback-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824};});
+ await server.locals.creditPoints("user-1",500,"test_seed","capacity-rollback-seed");
+ const r=await request("/api/v1/points/redeem",json("POST",{productId:"mail-capacity-1gb",mailboxId:"rollback-mailbox-1"},{"Idempotency-Key":"capacity-market-rollback-0001"}));assert.equal(r.status,503);assert.equal((await r.json()).message,"权益暂未生效，积分已退回，请稍后重试。");
+ const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.managed.mailboxes["rollback-mailbox-1"].capacityBytes,1073741824);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),500);assert.equal(data.pointsRedemptions[0].status,"failed");assert.equal(data.pointsLedger.filter(x=>x.redemptionId===data.pointsRedemptions[0].id&&x.amount>0).length,1);
+});
+
+test("points ledger, redemption and check-in records are user-scoped and searchable",async t=>{
+ const {request,server}=await setup(t);await doCheckin(request,"user-1");await server.locals.creditPoints("user-1",300,"test_seed","search-points-seed");
+ await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"search-domain-90-redeem-0001"}));
+ const ledger=await (await request("/api/v1/points/ledger?q=domain-90&page=1&pageSize=10")).json();assert.equal(ledger.total,1);
+ const redemptions=await (await request("/api/v1/points/redemptions?q=90%20%E5%A4%A9")).json();assert.equal(redemptions.total,1);
+ const checkins=await (await request("/api/v1/points/checkins")).json();assert.equal(checkins.total,1);assert.equal(checkins.items[0].points,10);
+ const other=await (await request("/api/v1/points/ledger",{headers:{"x-test-user":"user-2"}})).json();assert.equal(other.total,0);assert.equal(other.balance,0);
+});
+
+test("points product stock and per-user limits are enforced atomically",async t=>{
+ const {request,server}=await setup(t);await server.locals.mutate(st=>{const x=st.pointsProducts.find(x=>x.id==="domain-90");x.stock=1;x.limitPerUser=1;});await server.locals.creditPoints("user-1",600,"test_seed","limit-market-seed");
+ const first=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"limit-domain-90-redeem-001"}));assert.equal(first.status,201);
+ const second=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"limit-domain-90-redeem-002"}));assert.equal(second.status,409);
+ const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));assert.equal(data.pointsProducts.find(x=>x.id==="domain-90").stock,0);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1"&&x.reason==="points_redeem:domain-90").length,1);
+});
