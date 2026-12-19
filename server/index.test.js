@@ -924,3 +924,13 @@ test("failed transfer can be resubmitted with a replacement encrypted EPP code",
  const decrypted=Buffer.concat([decipher.update(Buffer.from(record.authCodeCiphertext,"base64")),decipher.final()]).toString("utf8");
  assert.equal(decrypted,replacement);assert.notEqual(decrypted,original);assert.equal(JSON.stringify(record).includes(replacement),false);assert.equal(record.maskedAuthCode,"NE••••90");
 });
+
+test("real transfer worker skips legacy pending records that were not explicitly queued for provider submission",async t=>{
+ let calls=0;
+ const provider={mode:"REAL",transferEnabled:true,configured:true,async listDomains(){return {data:{items:[],total:0}};},async getDefaultContacts(){return {registrant:"r",admin:"a",tech:"t",billing:"b"};},async requestDomainTransfer(){calls++;return {operationId:"must-not-run"};},async getAsyncOperation(){return {data:{status:"pending"}};},async getDomainTransfer(){return {data:{status:"pending"}};}};
+ const {server,dataFile}=await setup(t,{provider,env:{ENABLE_REAL_TRANSFER:"true",QTDNS_TRANSFER_ENCRYPTION_SECRET:"legacy-queue-secret"}});
+ await server.locals.mutate(st=>{st.domainTransferRecords||={};st.domainTransferRecords["legacy-pending-id"]={id:"legacy-pending-id",userId:"user-1",direction:"in",domain:"legacy.example",status:"pending_review",fulfillment:"provider_disabled",createdAt:new Date().toISOString()};});
+ await server.locals.processDomainTransfers();
+ const saved=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords["legacy-pending-id"];
+ assert.equal(calls,0);assert.equal(saved.status,"pending_review");
+});
