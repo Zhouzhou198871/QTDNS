@@ -8,7 +8,7 @@ const {execFile}=require("node:child_process");
 const {promisify}=require("node:util");
 const run=promisify(execFile);
 const {createStaticSiteManager,MAX_SITE_BYTES}=require("./static-sites");
-async function manager(t){const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-sites-test-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return createStaticSiteManager({root:path.join(dir,"public"),stateFile:path.join(dir,"state.json"),baseUrl:"https://example.test/sites"});}
+async function manager(t,options={}){const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-sites-test-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return createStaticSiteManager({root:path.join(dir,"public"),stateFile:path.join(dir,"state.json"),baseUrl:"https://example.test/sites",...options});}
 test("static site deployment persists user-scoped usage, versions, rollback and deletion",async t=>{
  const m=await manager(t),one=await m.createFromHtml("u1",{name:"测试站点",html:"<!doctype html><title>v1</title>"},"tester");
  assert.equal(one.site.status,"deployed");assert.equal(one.site.author,"tester");assert.equal(one.site.deployments[0].fileName,"index.html");assert.match(one.site.url,/\/current\/$/);assert.equal(one.quota.used,Buffer.byteLength("<!doctype html><title>v1</title>"));
@@ -31,6 +31,20 @@ test("20MB quota is enforced per user across deployed sites",async t=>{
  await assert.rejects(()=>m.createFromHtml("u1",{html:"<html>"+"y".repeat(10*1024*1024)+"</html>"}),/SITE_QUOTA_EXCEEDED/);
  const other=await m.createFromHtml("u2",{html:"<h1>independent quota</h1>"});assert.ok(other.site.id);assert.equal(MAX_SITE_BYTES,20*1024*1024);const released=await m.remove("u1",(await m.list("u1")).items[0].id);assert.equal(released,true);const afterDelete=await m.createFromHtml("u1",{html:"<html>released</html>"});assert.ok(afterDelete.site.id);assert.equal((await m.list("u1")).quota.used,Buffer.byteLength("<html>released</html>"));
 });
+
+test("Spaces storage uses isolated user prefixes while local preview, versions, rollback and quota remain available",async t=>{
+ const uploaded=[],deleted=[],provider={enabled:true,async putDirectory(dir,prefix){const files=await fs.readdir(dir);uploaded.push({dir,prefix,files});return {objects:files.length,bytes:await fs.stat(path.join(dir,"index.html")).then(x=>x.size)};},publicUrl:key=>"https://cdn.example.test/"+key,async deletePrefix(prefix){deleted.push(prefix);return 1;}};
+ const m=await manager(t,{storageProvider:provider}),one=await m.createFromHtml("user-42",{name:"spaces",html:"<h1>v1</h1>"});
+ assert.equal(m.storageProvider,"spaces");assert.equal(uploaded.length,1);assert.match(uploaded[0].prefix,/^users\/user-42\/sites\/[a-f0-9]{18}\/releases\/[a-f0-9]{16}$/);assert.match(await m.readHtml("user-42",one.site.id),/v1/);assert.equal(one.quota.used,Buffer.byteLength("<h1>v1</h1>"));
+ const two=await m.updateHtml("user-42",one.site.id,"<h1>v2</h1>");assert.equal(uploaded.length,2);assert.match(uploaded[1].prefix,/^users\/user-42\//);
+ const rolled=await m.rollback("user-42",one.site.id,two.site.deployments[0].id);assert.equal(rolled.currentDeploymentId,two.site.deployments[0].id);assert.match(await m.readHtml("user-42",one.site.id),/v1/);assert.equal((await m.list("user-42")).quota.used,Buffer.byteLength("<h1>v1</h1>"));
+ assert.equal(await m.remove("user-42",one.site.id),true);assert.deepEqual(deleted,[`users/user-42/sites/${one.site.id}/`]);
+});
+test("Spaces upload failure falls back to local storage without breaking deployment",async t=>{
+ const warnings=[],provider={enabled:true,async putDirectory(){throw Error("SPACES_HTTP_503");},async deletePrefix(){return 0;},publicUrl(){return "";}},m=await manager(t,{storageProvider:provider,logger:{warn:x=>warnings.push(x)}});
+ const result=await m.createFromHtml("u1",{html:"<h1>local fallback</h1>"});assert.equal(result.site.status,"deployed");assert.match(await m.readHtml("u1",result.site.id),/local fallback/);assert.equal((await m.list("u1")).quota.used,Buffer.byteLength("<h1>local fallback</h1>"));assert.equal(warnings.length,1);
+});
+
 test("public repository URLs and branches are strictly validated",async()=>{
  const {safeRepo,safeBranch}=require("./static-sites");assert.equal(safeRepo("https://github.com/openai/openai-cookbook"),"https://github.com/openai/openai-cookbook.git");assert.equal(safeRepo("https://gitlab.com/group/project"),"https://gitlab.com/group/project.git");assert.equal(safeBranch("main"),"main");assert.throws(()=>safeRepo("https://evil.example/repo"),/REPOSITORY_URL_INVALID/);assert.throws(()=>safeBranch("../main"),/BRANCH_INVALID/);
 });
