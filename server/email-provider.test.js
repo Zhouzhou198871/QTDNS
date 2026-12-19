@@ -191,3 +191,9 @@ test('Cloudflare DNS planner accepts A and AAAA without overwriting same-name re
  const p=await d.plan('example.com',[{type:'A',name:'mail.example.com',content:'192.0.2.1'},{type:'A',name:'mail.example.com',content:'192.0.2.2'},{type:'AAAA',name:'mail.example.com',content:'2001:db8::1'}]);
  assert.equal(p.actions.filter(x=>x.action==='keep').length,1);assert.equal(p.conflicts.length,1);assert.equal(p.actions.filter(x=>x.action==='create').length,1);
 });
+test('standard admin mailbox prefixes are permitted while unsafe reserved names remain blocked',async()=>{
+ const p=new EmailProvider({EMAIL_PROVIDER_MODE:'mock'});
+ for(const prefix of ['admin','postmaster','mail']){const item=await p.createMailbox('example.com',prefix);assert.equal(item.address,prefix+'@example.com');}
+ await assert.rejects(()=>p.createMailbox('example.com','root'),e=>e.status===400);
+ await assert.rejects(()=>p.createAlias('example.com','admin','target@example.net'),e=>e.status===400);
+});
