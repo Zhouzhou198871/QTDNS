@@ -813,51 +813,27 @@ function createApiServer(options = {}) {
         const user=await auth(req,{}), claims=await read(s=>[...Object.values(s.claims).filter(x=>x.userId===user.id),...(s.reclaimedClaims||[]).filter(x=>x.userId===user.id).map(x=>({...x,status:"reclaimed"}))].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)));
         return send(res,200,{claims});
       }
-      if (req.method==="GET" && p==="/api/v1/managed") {
-        const user=await auth(req,{}), kind=String(u.searchParams.get("kind")||"tickets"), q=String(u.searchParams.get("q")||"").trim().toLowerCase(), status=String(u.searchParams.get("status")||""), service=String(u.searchParams.get("service")||""), serviceType=String(u.searchParams.get("serviceType")||"");
-        const allowed=new Set(["instances","tickets","monitors","mailRoutes","certificates","backups","domainActions","invites"]);
-        if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
-        const items=await read(s=>Object.values((s.managed&&s.managed[kind])||{}).filter(x=>x.userId===user.id) .filter(x=>(!service||String(x.payload?.service||"")===service)&&(!serviceType||String(x.payload?.serviceType||"")===serviceType)&&(!status||(status==="submitted"?["mock_queued","queued_for_manual_delivery","submitted"].includes(x.status):status==="needs_manual"?["needs_manual","failed"].includes(x.status):status==="processed"?["processed","completed"].includes(x.status):x.status===status))&&(!q||(x.title+" "+x.domain+" "+JSON.stringify(x.payload||{})).toLowerCase().includes(q))).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))));
-        return send(res,200,{items,total:items.length});
+      if(req.method==="GET"&&p==="/api/v1/mail-routes"){
+        const user=await auth(req,{}),q=String(u.searchParams.get("q")||"").toLowerCase(),status=String(u.searchParams.get("status")||"");
+        await mutate(st=>{for(const x of Object.values(st.managed?.mailRoutes||{})){if(x.userId!==user.id||x.status==="deleted")continue;const asset=domainAsset(st,user.id,x.domain);if(!asset||!asset.giftable||asset.status==="frozen"||asset.status==="reclaimed"||(asset.expiresAt&&Date.parse(asset.expiresAt)<Date.now())){x.status="disabled";x.disabledReason="domain_unavailable";x.updatedAt=new Date().toISOString();}else{if(x.expiresAt!==asset.expiresAt)x.expiresAt=asset.expiresAt;if(x.disabledReason==="domain_unavailable"){x.status="pending_verification";delete x.disabledReason;x.updatedAt=new Date().toISOString();}}}});
+        const items=await read(st=>Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id&&(!status||x.status===status)&&(!q||(x.address+" "+x.domain+" "+x.target).toLowerCase().includes(q))).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).map(x=>({...x,displayDomain:domainToUnicode(String(x.domain||"")),displayAddress:String(x.alias||"")+"@"+domainToUnicode(String(x.domain||"")),targetMasked:x.target?String(x.target).slice(0,1)+"•••"+String(x.target).slice(String(x.target).lastIndexOf("@")):""})));
+        return send(res,200,{items,total:items.length,mailServiceReady:false,fullMailboxEnabled:false});
       }
-      if (req.method==="POST" && p==="/api/v1/managed") {
-        const b=await bodyJson(req), user=await auth(req,b), kind=String(b.kind||"tickets");
-        const allowed=new Set(["instances","tickets","monitors","mailRoutes","certificates","backups","domainActions","invites"]);
-        if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
-        const title=String(b.title||b.subject||b.domain||"").trim().slice(0,160);
-        if(!title)return send(res,400,{code:"TITLE_REQUIRED"});
-        const payload=(b.payload&&typeof b.payload==="object"?b.payload:{}), domain=String(b.domain||payload.domain||"").trim().toLowerCase();
-        if(!(kind==="instances"&&payload.service==="vps")){
-          const legacyItem={id:crypto.randomUUID(),userId:user.id,kind,title,domain,payload,status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
-          await mutate(s=>{s.managed ||= {};s.managed[kind] ||= {};s.managed[kind][legacyItem.id]=legacyItem;s.events.push({id:crypto.randomUUID(),userId:user.id,type:"managed_resource_created",resourceId:legacyItem.id,createdAt:legacyItem.createdAt});});
-          await queueNotice(user.id,"已收到申请："+title+"。可在我的页面查看处理状态。");
-          return send(res,201,{item:legacyItem,notice:"申请已提交，状态："+(legacyItem.status==="mock_queued"?"已提交":"处理中")+"。"});
-        }
-        if(kind==="instances"&&payload.service==="vps"){
-          if(!["vps","static_hosting","app_hosting","custom"].includes(String(payload.serviceType||"")))return send(res,400,{code:"INVALID_SERVICE_TYPE",message:"请选择服务类型。"});
-          if(!String(payload.region||"").trim())return send(res,400,{code:"REGION_REQUIRED",message:"请选择服务区域。"});
-          if(!String(payload.plan||"").trim())return send(res,400,{code:"PLAN_REQUIRED",message:"请选择套餐或填写自定义配置。"});
-          if(String(payload.details||"").length>500)return send(res,400,{code:"DETAILS_TOO_LONG",message:"需求说明最多 500 字。"});
-          if(domain){const linked=await read(st=>domainAsset(st,user.id,domain));if(!linked)return send(res,400,{code:"DOMAIN_NOT_OWNED",message:"关联域名不存在或不属于当前账号，请刷新后重新选择。"});if(!linked.giftable||(linked.expiresAt&&Date.parse(linked.expiresAt)<Date.now()))return send(res,400,{code:"DOMAIN_NOT_AVAILABLE",message:"该域名当前状态不可关联，请刷新列表后选择其他域名。"});}
-        }
+      if(req.method==="POST"&&p==="/api/v1/mail-routes"){
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").trim().toLowerCase(),alias=String(b.alias||"").trim().toLowerCase(),target=String(b.target||"").trim().toLowerCase();
+        if(!domain||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(alias)||alias.includes("..")||["admin","postmaster","root","abuse","webmaster","support","hostmaster","mailer-daemon"].includes(alias)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))return send(res,400,{code:"INVALID_MAIL_ROUTE",message:"请检查域名、邮箱前缀和转发目标。"});
+        const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||asset.giftable===false||asset.locked||!["active","registered"].includes(asset.status||"active")||(asset.expiresAt&&Date.parse(asset.expiresAt)<Date.now()))return send(res,400,{code:"DOMAIN_NOT_AVAILABLE",message:"该域名不存在、不可用或不属于当前账号。"});
         const idem=String(req.headers["idempotency-key"]||"").trim();
-        const item=await mutate(s=>{s.managed ||= {};s.managed[kind] ||= {};if(idem){s.managedKeys ||= {};const key=user.id+":"+kind+":"+idem;const prior=s.managedKeys[key];if(prior){const existing=s.managed[kind][prior];return existing?{...existing,replayed:true}:null;}}const now=new Date().toISOString();const x={id:crypto.randomUUID(),userId:user.id,kind,title,domain,payload,status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",createdAt:now,updatedAt:now};s.managed[kind][x.id]=x;if(idem){s.managedKeys ||= {};s.managedKeys[user.id+":"+kind+":"+idem]=x.id;}s.events.push({id:crypto.randomUUID(),userId:user.id,type:"managed_resource_created",resourceId:x.id,createdAt:now});return x;});
-        if(!item)return send(res,500,{code:"APPLICATION_CREATE_FAILED",message:"申请暂未提交，请稍后重试。"});
-        if(!item.replayed)await queueNotice(user.id,"已收到申请："+title+"。可在本平台查看处理状态。");
-        return send(res,item.replayed?200:201,{item,notice:"申请已提交，状态："+(item.status==="mock_queued"?"已提交":"待处理")+"。"});
+        const result=await mutate(st=>{st.managed ||= {};st.managed.mailRoutes ||= {};st.managedKeys ||= {};if(idem){const key=user.id+":mailRoutes:"+idem;if(st.managedKeys[key])return {...st.managed.mailRoutes[st.managedKeys[key]],replayed:true};}const existing=Object.values(st.managed.mailRoutes).find(x=>x.userId===user.id&&x.domain===domain&&x.alias===alias&&x.status!=="deleted");if(existing)return {conflict:true};const count=Object.values(st.managed.mailRoutes).filter(x=>x.userId===user.id&&x.status!=="deleted").length;if(count>=20)return {limit:true};const now=new Date().toISOString(),item={id:crypto.randomUUID(),userId:user.id,kind:"mailRoutes",domain,alias,address:alias+"@"+domain,target,mode:"forward",status:"pending_verification",dnsStatus:"verification_required",mailServiceReady:false,fullMailboxEnabled:false,expiresAt:asset.expiresAt||null,createdAt:now,updatedAt:now,fulfillment:"alias_config_pending"};st.managed.mailRoutes[item.id]=item;if(idem)st.managedKeys[user.id+":mailRoutes:"+idem]=item.id;return item;});
+        if(result.conflict)return send(res,409,{code:"MAIL_ALIAS_EXISTS",message:"该域名下的邮箱前缀已存在。"});if(result.limit)return send(res,409,{code:"MAIL_ROUTE_LIMIT",message:"每个账号最多保存 20 条邮箱别名。"});
+        return send(res,result.replayed?200:201,{item:{...result,target:undefined,targetMasked:target.slice(0,1)+"•••"+target.slice(target.lastIndexOf("@"))},notice:"转发配置已保存，当前待验证；邮件服务与自动解析尚未启用，不会显示为正常运行。",dns:{status:"verification_required",message:"需完成域名邮件解析验证；当前未执行 DNS 写入。"},fullMailboxEnabled:false});
       }
-      if(req.method==="POST"&&/^\/api\/v1\/managed\/[A-Za-z0-9-]+\/(cancel|retry)$/.test(p)){
-        const b=await bodyJson(req),user=await auth(req,b),parts=p.split("/"),id=parts[4],action=parts[5];
-        const result=await mutate(s=>{const x=s.managed?.instances?.[id];if(!x||x.userId!==user.id||x.payload?.service!=="vps")return {missing:true};if(action==="cancel"){if(!["mock_queued","queued_for_manual_delivery","submitted","needs_manual"].includes(x.status))return {conflict:true};x.status="cancelled";}else{if(!["failed","cancelled"].includes(x.status))return {conflict:true};x.status=provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery";x.updatedAt=new Date().toISOString();x.retryCount=(x.retryCount||0)+1;}x.updatedAt=new Date().toISOString();return x;});
-        if(result.missing)return send(res,404,{code:"APPLICATION_NOT_FOUND",message:"未找到该申请记录。"});if(result.conflict)return send(res,409,{code:"APPLICATION_STATE_CONFLICT",message:"当前状态暂不支持此操作。"});return send(res,200,{item:result});
+      if(/^\/api\/v1\/mail-routes\/[A-Za-z0-9-]+$/.test(p)&&(req.method==="PATCH"||req.method==="DELETE")){
+        const b=await bodyJson(req),user=await auth(req,b),id=p.split("/").pop();
+        const item=await mutate(st=>{const x=st.managed?.mailRoutes?.[id];if(!x||x.userId!==user.id)return null;if(req.method==="DELETE"){x.status="deleted";x.deletedAt=new Date().toISOString();}else if(b.status==="disabled")x.status="disabled";else if(b.status==="pending_verification")x.status="pending_verification";else if(b.target!==undefined){const target=String(b.target||"").trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))return {invalid:true};x.target=target;x.status="pending_verification";x.dnsStatus="verification_required";}else return {invalid:true};x.updatedAt=new Date().toISOString();return {...x,target:undefined};});
+        if(!item)return send(res,404,{code:"MAIL_ROUTE_NOT_FOUND"});if(item.invalid)return send(res,400,{code:"INVALID_MAIL_ROUTE_STATUS"});return send(res,200,{item});
       }
-      if (req.method==="PUT" && /^\/api\/v1\/managed\/[A-Za-z0-9-]+$/.test(p)) {
-        const b=await bodyJson(req), user=await auth(req,b), id=p.split("/").pop(), kind=String(b.kind||"");
-        const allowed=new Set(["instances","tickets","monitors","mailRoutes","certificates","backups","domainActions","invites"]);
-        if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
-        const item=await mutate(s=>{const x=s.managed?.[kind]?.[id];if(!x||x.userId!==user.id)return null;x.payload={...x.payload,...(b.payload||{})};if(b.title!==undefined)x.title=String(b.title).slice(0,160);x.updatedAt=new Date().toISOString();return x;});
-        return item?send(res,200,{item}):send(res,404,{code:"RESOURCE_NOT_FOUND"});
-      }
+      if((req.method==="GET"&&p==="/api/v1/managed")||(req.method==="POST"&&p==="/api/v1/managed")||(req.method==="PUT"&&/^\/api\/v1\/managed\/[A-Za-z0-9-]+$/.test(p))||(req.method==="POST"&&/^\/api\/v1\/managed\/[A-Za-z0-9-]+\/(cancel|retry)$/.test(p))){await auth(req,req.method==="GET"?{}:await bodyJson(req));return send(res,410,{code:"SERVICE_REMOVED",message:"该服务入口已停止提供。"});}
       if (req.method==="POST" && /^\/api\/v1\/orders\/[A-Za-z0-9-]+\/cancel$/.test(p)) {
         const b=await bodyJson(req), user=await auth(req,b), id=p.split("/")[4];
         const item=await mutate(s=>{const o=s.orders[id];if(!o||o.userId!==user.id)return null;if(!["quoted","failed","expired"].includes(o.status))return {conflict:true};o.status="cancelled";o.updatedAt=new Date().toISOString();delete s.domainLocks[o.domain];return o;});
@@ -872,10 +848,10 @@ function createApiServer(options = {}) {
           const item=domainAsset(st,user.id,String(x.domain||""))||x,info=remote.find(y=>String(y.domain||y.name||"").toLowerCase()===String(x.domain||"").toLowerCase())||null;
           const statuses=(info&&(info.eppStatuses||info.statuses)||[]).map(v=>String(typeof v==="string"?v:v.status||v.name||""));
           const remoteLocked=Boolean(info&&(info.isLocked||info.transferLock)||statuses.some(v=>/clientTransferProhibited|transfer.?prohibited/i.test(v)));
-          const expiry=(info&&(info.expiresAt||info.expirationDate||info.expires))||item.expiresAt||null,expired=Boolean(expiry&&Date.parse(expiry)<Date.now()),restricted=statuses.some(v=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(v))||expired;
+          const expiry=(info&&(info.expiresAt||info.expirationDate||info.expires))||item.expiresAt||null,expiryMs=expiry?(typeof expiry==="number"?expiry:Date.parse(expiry)):null,expired=Boolean(expiryMs&&expiryMs<Date.now()),restricted=statuses.some(v=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(v))||expired;
           const locked=Boolean(item.locked||remoteLocked),status=expired?"expired":restricted?"restricted":item.status;
           const giftable=item.giftable&&!locked&&!restricted;
-          return {...item,displayDomain:domainToUnicode(String(item.domain||"")),status,locked,giftable,reason:locked?"域名转移锁已开启":expired?"域名已到期":restricted?"域名当前状态受限":item.reason||"" ,expiresAt:expiry,daysRemaining:expiry?Math.ceil((Date.parse(expiry)-Date.now())/86400000):null};
+          return {...item,displayDomain:domainToUnicode(String(item.domain||"")),status,locked,giftable,reason:locked?"域名转移锁已开启":expired?"域名已到期":restricted?"域名当前状态受限":item.reason||"" ,expiresAt:expiry,daysRemaining:expiryMs?Math.ceil((expiryMs-Date.now())/86400000):null};
         }));
         return send(res,200,{domains:assets,total:assets.length});
       }
@@ -1019,30 +995,14 @@ function createApiServer(options = {}) {
         if(provider.mode!=="REAL"||typeof provider.getDomainAuthCode!=="function"||typeof provider.getDomainInfo!=="function")return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});
         try{const info=(await provider.getDomainInfo(domain)).data||{},statuses=(info.eppStatuses||info.statuses||[]).map(x=>String(typeof x==="string"?x:x.status||x.name||""));const locked=Boolean(info.isLocked||info.transferLock||statuses.some(x=>/clientTransferProhibited|transfer.?prohibited/i.test(x))),expiry=info.expiresAt||info.expirationDate||info.expires,expired=Boolean(expiry&&Date.parse(expiry)<Date.now()),restricted=statuses.some(x=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(x));if(locked||expired||restricted)return send(res,409,{code:"DOMAIN_NOT_TRANSFERABLE",message:locked?"请先解除域名转移锁后再申请。":"当前域名状态暂不满足转出条件。"});const authData=(await provider.getDomainAuthCode(domain)).data||{};const code=String(authData.authCode||authData.code||"");if(!code)return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});const record={id:crypto.randomUUID(),userId:user.id,domain,maskedAuthCode:code.length>8?code.slice(0,3)+"••••"+code.slice(-3):"••••••",status:"transfer_code_issued",createdAt:new Date().toISOString(),expiresAt:authData.expires||authData.expiresAt||null};await mutate(st=>{st.domainTransferRecords||={};st.domainTransferRecords[record.id]=record;});return send(res,200,{item:record,authCode:code,expiresAt:record.expiresAt});}catch(error){if(Number(error.status)===401||Number(error.status)===403||Number(error.status)===404||Number(error.status)>=500)return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});}
       }
-      if (req.method==="POST" && /^\/api\/v1\/domains\/[^/]+\/actions$/.test(p)) {
-        const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]);
-        if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
-        const action=String(b.action||"");
-        const allowed=new Set(["renew","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain"]);
-        if(!allowed.has(action))return send(res,400,{code:"INVALID_DOMAIN_ACTION"});
-        if(action==="dns_propagation") {
-          const records=provider.mode==="MOCK"?await read(s=>s.dns[domain]||[]):(await provider.listDnsRecords(domain,500,0)).data.items||[];
-          const result={id:crypto.randomUUID(),userId:user.id,kind:"domainActions",title:domain+" DNS 检测",domain,action,status:"mock_checked",payload:{recordCount:records.length,checkedAt:new Date().toISOString()},createdAt:new Date().toISOString()};
-          await mutate(s=>{s.managed ||= {};s.managed.domainActions ||= {};s.managed.domainActions[result.id]=result;});
-          return send(res,200,{item:result});
-        }
-        const item={id:crypto.randomUUID(),userId:user.id,kind:"domainActions",title:domain+" · "+action,domain,action,status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",payload:b.payload||{},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
-        await mutate(s=>{s.managed ||= {};s.managed.domainActions ||= {};s.managed.domainActions[item.id]=item;});
-        await queueNotice(user.id,"域名服务申请已受理："+domain+"。可在我的页面查询状态。");
-        return send(res,202,{item,notice:"申请已进入内部处理队列；当前未执行外部变更。"});
-      }
-      if (req.method==="POST" && p==="/api/v1/notifications/test") {
-        const b=await bodyJson(req), user=await auth(req,b);
+      if(req.method==="POST"&&/^\/api\/v1\/domains\/[^/]+\/actions$/.test(p)){await auth(req,await bodyJson(req));return send(res,410,{code:"SERVICE_REMOVED",message:"该申请入口已停止提供。"});}
+
+      if (req.method==="POST" && p==="/api/v1/notifications/test") {        const b=await bodyJson(req), user=await auth(req,b);
         await queueNotice(user.id,"QT DNS 通知通道测试成功。");
         return send(res,202,{queued:true});
       }
       if (req.method==="GET" && p==="/api/v1/notifications") {
-        const user=await auth(req,{}), items=await read(s=>s.notifications.filter(x=>x.userId===user.id).map(({id,text,status,attempts,createdAt})=>({id,text,status,attempts,createdAt})));
+        const user=await auth(req,{}), items=await read(s=>s.notifications.filter(x=>x.userId===user.id&&!/(?:VPS|VPN|托管|代理)/i.test(String(x.text||""))).map(({id,text,status,attempts,createdAt})=>({id,text,status,attempts,createdAt})));
         return send(res,200,{items,total:items.length});
       }
       return send(res,404,{code:"NOT_FOUND"});

@@ -15,9 +15,9 @@ test("orders are reachable from My and have a back action plus search/filter/ref
  assert.ok(html.includes('data-back="true"'));assert.ok(app.includes('querySelectorAll("[data-back]")'));assert.ok(html.includes("orderSearchInput"));assert.ok(html.includes("orderStatusFilter"));assert.ok(html.includes("refreshOrders"));
  assert.ok(app.includes('apiRequest("/api/v1/orders")'));
 });
-test("all nine shortcut cards open independent service views",()=>{
- for(const id of ["subdomains","purchase","transfer","gift","vps","vpn","dns","orders","points"])assert.ok(html.includes('data-service="'+id+'"'));
- for(const id of ["subdomains","purchase","transfer","gift","vps","vpn","points"])assert.ok(app.includes(id+':{title:'));
+test("eight automation shortcut cards open independent service views",()=>{
+ for(const id of ["subdomains","purchase","transfer","gift","mail","dns","orders","points"])assert.ok(html.includes('data-service="'+id+'"'));
+ for(const id of ["subdomains","purchase","transfer","gift","mail","points"])assert.ok(app.includes(id+':{title:'));
  assert.ok(app.includes('dns:{title:"DNS 解析查询"'));
  assert.ok(app.includes('apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/dns-records")'));
  assert.ok(app.includes('form.elements.filter'));
@@ -25,9 +25,9 @@ test("all nine shortcut cards open independent service views",()=>{
  assert.ok(app.includes('if(key==="orders"){const from=navigationStack'));
  assert.ok(app.includes("function openService(key)"));
 });
-test("all nine shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
+test("eight shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
  const block=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf('</div>',html.indexOf('<div class="shortcut-grid"'))+6);
- const ids=["subdomains","purchase","transfer","gift","vps","vpn","dns","orders","points"];
+ const ids=["subdomains","purchase","transfer","gift","mail","dns","orders","points"];
  for(const id of ids){
   const start=block.indexOf('data-service="'+id+'"');
   assert.notEqual(start,-1,"missing shortcut card "+id);
@@ -37,17 +37,17 @@ test("all nine shortcut cards use accessible local inline SVG icons and preserve
   assert.ok(card.includes('aria-hidden="true"'),"missing decorative accessibility marker for "+id);
   assert.ok(/<(path|circle|rect|ellipse)\b/.test(card),"SVG has no vector geometry for "+id);
  }
- assert.equal((block.match(/<svg\b/g)||[]).length,9);
+ assert.equal((block.match(/<svg\b/g)||[]).length,8);
  assert.equal((block.match(/<i>/g)||[]).length,0);
- assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,9);
+ assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,8);
  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
  assert.ok(css.includes(".shortcut-icon svg"));
  assert.ok(css.includes("-webkit-line-clamp: 2"));
  assert.ok(css.includes("@media(max-width:380px)"));
 });
 test("service views connect to their corresponding account APIs",()=>{
- for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/managed"])assert.ok(app.includes(endpoint));
- assert.ok(app.includes("X-Device-Id"));assert.ok(app.includes("qtdns-device-id"));assert.ok(app.includes("刷新申请记录"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("redeemService"));
+ for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/mail-routes"])assert.ok(app.includes(endpoint));
+ assert.ok(app.includes("X-Device-Id"));assert.ok(app.includes("qtdns-device-id"));assert.ok(app.includes("刷新域名列表")||app.includes("刷新"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("redeemService"));
 });
 test("customer-facing source contains no prohibited internal or provider language",()=>{
  const forbidden=["上游","模拟","内部账本","内部返现","管理员白名单","豁免","真实购买关闭","DNS写入关闭","暂无返现入账","实时服务提醒","官方服务"];
@@ -77,7 +77,7 @@ test("mobile navigation and service views support safe-area layout",()=>{
 });
 
 test("home and My show the legal safety footer without changing the four-tab navigation",()=>{
- const safety="本服务仅提供域名查询、二级域名领取、解析管理与相关技术申请服务，请勿用于违法违规用途。";
+ const safety="本服务提供域名查询、二级域名领取、解析管理与邮件转发配置，请勿用于违法违规用途。";
  assert.ok(html.includes(safety));
  assert.ok((html.match(/class="legal-footer/g)||[]).length>=2);
  assert.ok(html.includes('id="page-me"'));
@@ -295,8 +295,17 @@ test("domain gift asset cards render Unicode IDN, complete status and disabled r
  assert.ok(app.includes("giftDomainSearch")&&app.includes("giftDomainTypeFilter")&&app.includes("giftDomainStatusFilter")&&app.includes("giftRefreshDomains"));
  assert.ok(app.includes("加载失败，点击重试"));assert.ok(css.includes(".gift-domain-name")&&css.includes("overflow-wrap:anywhere"));
 });
-test("VPS hosting page includes selectable service types, plans, regions, periods and real application records",()=>{
- for(const phrase of ["hosting-workspace","data-host-type=","static_hosting","app_hosting","custom","入门型","标准型","进阶型","data-host-region","香港","新加坡","日本","美国","德国","Ubuntu","Debian","CentOS","Windows","Docker","data-host-tag","0/500","data-host-confirm","data-success-id","data-host-records","data-host-status","data-host-kind","data-host-refresh","data-host-action-dialog","data-action-yes","hosting-rules","aria-expanded","qingtian_boss"])assert.ok(app.includes(phrase),"missing VPS feature "+phrase);
- assert.ok(app.includes("/api/v1/domain-gifts/assets"));assert.ok(app.includes("/api/v1/managed?"));assert.ok(app.includes("/cancel"));assert.ok(app.includes("/retry"));
- assert.ok(css.includes(".hosting-workspace")&&css.includes(".hosting-dialog")&&css.includes("min-height:50px"));const section=app.slice(app.indexOf("hosting-workspace"),app.indexOf('}else if(key==="vpn")'));assert.equal((section.match(/<details>/g)||[]).length,5);assert.ok(section.includes("focusMissing")&&section.includes("missing()"));
+test("mail alias page is isolated, domain-owned and clearly distinguishes pending verification from active mail",()=>{
+ for(const phrase of ["域名邮箱 / 邮件转发","data-mail-refresh","data-mail-search","data-mail-status","pending_verification","mail-routes","mail-capability","完整邮箱收发暂未启用","MX、SPF、DKIM、DMARC","qingtian_boss"])assert.ok(app.includes(phrase)||html.includes(phrase),"missing mail feature "+phrase);
+ assert.ok(app.includes("/api/v1/domain-gifts/assets"));assert.ok(app.includes("/api/v1/mail-routes"));assert.ok(app.includes("mail-confirm-dialog"));
+ assert.equal(app.includes('key==="vps"'),false);assert.equal(app.includes('key==="vpn"'),false);
+ assert.ok(css.includes(".mail-workspace")&&css.includes(".mail-rules summary")&&css.includes("safe-area-inset-bottom"));
+});
+
+test("VPS and VPN entry points and customer-facing legacy queue are removed",()=>{
+ const source=html+"\n"+app;
+ assert.equal(source.includes('data-service="vps"'),false);assert.equal(source.includes('data-service="vpn"'),false);
+ assert.equal(source.includes("VPS / 托管"),false);assert.equal(source.includes("VPN / 代理"),false);
+ assert.equal(app.includes("托管、网络等尚未实时开通"),false);
+ assert.equal(html.includes('id="meToolsPanel"'),false);
 });

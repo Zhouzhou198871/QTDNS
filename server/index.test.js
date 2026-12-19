@@ -379,27 +379,15 @@ test("real purchase has no fixed per-order or daily USD caps while purchase swit
   assert.equal(submitted,2);
 });
 
-test("managed service requests persist in an internal queue and are isolated by user",async t=>{
+test("non-automated compute service applications are disabled",async t=>{
   const {request}=await setup(t);
-  const created=await request("/api/v1/managed",json("POST",{kind:"instances",title:"轻容器申请",domain:"example.com",payload:{plan:"small"}}));
-  assert.equal(created.status,201);
-  const item=(await created.json()).item;
-  assert.equal(item.status,"mock_queued");
-  assert.equal(item.fulfillment,"internal_queue");
-  const own=await request("/api/v1/managed?kind=instances");
-  assert.equal((await own.json()).total,1);
-  const other=await request("/api/v1/managed?kind=instances",{headers:{"x-test-user":"other-user"}});
-  assert.equal((await other.json()).total,0);
+  const created=await request("/api/v1/managed",json("POST",{kind:"instances",title:"legacy service request",payload:{service:"vps"}}));
+  assert.equal(created.status,410);assert.equal((await created.json()).code,"SERVICE_REMOVED");
 });
 
-test("domain operations create auditable internal tasks without pretending to change registrar state",async t=>{
-  const {request}=await setup(t);
-  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"renew",payload:{details:"renew request"}}));
-  assert.equal(r.status,202);
-  const item=(await r.json()).item;
-  assert.equal(item.status,"mock_queued");
-  assert.equal(item.fulfillment,"internal_queue");
-  assert.equal(item.action,"renew");
+test("legacy domain service-application route is disabled and cannot create manual queue entries",async t=>{
+ const {request}=await setup(t);
+ const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"renew",payload:{details:"request"}}));assert.equal(r.status,410);
 });
 
 test("MX and SRV records are accepted while invalid SRV records are rejected",async t=>{
@@ -412,12 +400,9 @@ test("MX and SRV records are accepted while invalid SRV records are rejected",as
   assert.equal(bad.status,400);
 });
 
-test("managed updates cannot mutate another user's resource",async t=>{
-  const {request}=await setup(t);
-  const created=await request("/api/v1/managed",json("POST",{kind:"tickets",title:"账号申诉"}));
-  const id=(await created.json()).item.id;
-  const denied=await request("/api/v1/managed/"+id,json("PUT",{kind:"tickets",payload:{status:"closed"}},{"x-test-user":"other-user"}));
-  assert.equal(denied.status,404);
+test("legacy managed update endpoints are disabled",async t=>{
+ const {request}=await setup(t);
+ const r=await request("/api/v1/managed/old-record",json("PUT",{kind:"tickets",payload:{status:"closed"}}));assert.equal(r.status,410);
 });
 
 
@@ -431,10 +416,9 @@ test("real-mode subdomain claims remain queued when DNS writes are disabled",asy
   const body=await r.json();assert.equal(body.dnsPending,true);assert.equal(body.dnsAutoCreated,false);assert.equal(body.claim.status,"pending_dns");
 });
 
-test("legacy generic domain action cannot bypass validated domain gifting",async t=>{
-  const {request}=await setup(t);
-  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"gift",payload:{recipient:"12345"}}));
-  assert.equal(r.status,400);
+test("legacy generic domain action endpoint cannot accept credentials or create records",async t=>{
+ const {request}=await setup(t);
+ const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"transfer_in",payload:{authCode:"PLAINTEXT-SECRET-123"}}));assert.equal(r.status,410);
 });
 
 test("admin whitelist bypasses membership and six free pools persist without becoming owned domains",async t=>{
@@ -493,7 +477,7 @@ test("ordinary account, order, DNS and internal-application endpoints do not cal
   assert.equal((await request("/api/v1/domains")).status,200);
   assert.equal((await request("/api/v1/orders")).status,200);
   assert.equal((await request("/api/v1/account/balance")).status,200);
-  const queued=await request("/api/v1/managed",json("POST",{kind:"instances",title:"VPN 代理申请"}));assert.equal(queued.status,201);
+  const queued=await request("/api/v1/managed",json("POST",{kind:"instances",title:"legacy request",payload:{service:"vpn"}}));assert.equal(queued.status,410);
   await server.locals.mutate(st=>{st.claims["owned.lynli.me"]={domain:"owned.lynli.me",userId:"user-1",status:"active"};});
   const dns=await request("/api/v1/domains/owned.lynli.me/dns-records",json("PUT",{items:[{type:"A",name:"@",address:"192.0.2.22",ttl:300}]}));assert.equal(dns.status,200);
   assert.equal(checks,0);
@@ -504,7 +488,7 @@ test("group verification failure does not block account reads or internal queues
   let checks=0;const {request}=await setup(t,{membershipCheck:async()=>{checks++;throw Object.assign(new Error("upstream unavailable"),{status:503});}});
   assert.equal((await request("/api/v1/account/overview")).status,200);
   assert.equal((await request("/api/v1/orders")).status,200);
-  assert.equal((await request("/api/v1/managed",json("POST",{kind:"tickets",title:"服务咨询"}))).status,201);
+  assert.equal((await request("/api/v1/managed",json("POST",{kind:"tickets",title:"服务咨询"}))).status,410);
   assert.equal((await request("/api/v1/orders/quote",json("POST",{domain:"blocked-by-membership.example",years:1}))).status,403);
   assert.equal(checks,1);
 });
@@ -787,8 +771,8 @@ test("domain transfer-in rejects free subdomain pools and malformed EPP codes",a
 test("legacy generic domain action cannot store transfer-in credentials in plaintext",async t=>{
  const {request}=await setup(t);
  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"transfer_in",payload:{authCode:"PLAINTEXT-SECRET-123"}}));
- assert.equal(r.status,400);
- assert.equal((await r.json()).code,"INVALID_DOMAIN_ACTION");
+ assert.equal(r.status,410);
+ assert.equal((await r.json()).code,"SERVICE_REMOVED");
 });
 
 test("Spaceship real transfer endpoints are wired and independently gated",async()=>{
@@ -935,22 +919,27 @@ test("real transfer worker skips legacy pending records that were not explicitly
  assert.equal(calls,0);assert.equal(saved.status,"pending_review");
 });
 
-test("VPS service applications validate input, persist idempotently, isolate users and support cancel/retry",async t=>{
+test("mail aliases are user-scoped, idempotent, domain-validated and never claim live delivery without mail infrastructure",async t=>{
  const {request,server}=await setup(t);
- await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"]={id:"idn-asset",userId:"user-1",domain:"xn--rss322a.xn--fiqs8s",status:"active",giftable:true,createdAt:new Date().toISOString()};});
- const assets=await request("/api/v1/domain-gifts/assets");const asset=(await assets.json()).domains.find(x=>x.domain==="xn--rss322a.xn--fiqs8s");assert.equal(asset.displayDomain,"晴天.中国");
- const body={kind:"instances",title:"云服务器 VPS申请",domain:"xn--rss322a.xn--fiqs8s",payload:{service:"vps",serviceType:"vps",plan:"入门型 · 1C / 2G",region:"香港",environment:"Ubuntu",period:1,details:"建站"}};
- const headers={"Idempotency-Key":"vps-application-idempotency-0001"};
- const created=await request("/api/v1/managed",json("POST",body,headers));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.fulfillment,"internal_queue");assert.equal(item.payload.region,"香港");
- const replay=await request("/api/v1/managed",json("POST",body,headers));assert.equal(replay.status,200);assert.equal((await replay.json()).item.id,item.id);
- const own=await request("/api/v1/managed?kind=instances&service=vps");assert.equal((await own.json()).items.length,1);
- const byQuery=await request("/api/v1/managed?kind=instances&service=vps&q=建站&status=submitted&serviceType=vps");assert.equal((await byQuery.json()).items.length,1);
- const byWrongType=await request("/api/v1/managed?kind=instances&service=vps&serviceType=static_hosting");assert.equal((await byWrongType.json()).items.length,0);
- const foreign=await request("/api/v1/managed?kind=instances&service=vps",{headers:{"x-test-user":"user-2"}});assert.equal((await foreign.json()).items.length,0);
- const invalid=await request("/api/v1/managed",json("POST",{...body,domain:"not-owned.example"},{"Idempotency-Key":"vps-invalid-domain-key-0001"}));assert.equal(invalid.status,400);
- await server.locals.mutate(st=>{st.claims["frozen.lynli.me"]={id:"frozen-vps-domain",userId:"user-1",domain:"frozen.lynli.me",status:"frozen",giftable:false};});
- const frozen=await request("/api/v1/managed",json("POST",{...body,domain:"frozen.lynli.me"},{"Idempotency-Key":"vps-frozen-domain-key-0001"}));assert.equal(frozen.status,400);assert.equal((await frozen.json()).code,"DOMAIN_NOT_AVAILABLE");
- const cancel=await request("/api/v1/managed/"+item.id+"/cancel",json("POST",{}));assert.equal(cancel.status,200);assert.equal((await cancel.json()).item.status,"cancelled");
- const retry=await request("/api/v1/managed/"+item.id+"/retry",json("POST",{}));assert.equal(retry.status,200);assert.equal((await retry.json()).item.status,"mock_queued");
- const otherCancel=await request("/api/v1/managed/"+item.id+"/cancel",{method:"POST",headers:{"x-test-user":"user-2"}});assert.equal(otherCancel.status,404);
+ await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"]={id:"idn-mail",userId:"user-1",domain:"xn--rss322a.xn--fiqs8s",status:"active",giftable:true,createdAt:new Date().toISOString()};});
+ const body={domain:"xn--rss322a.xn--fiqs8s",alias:"info",target:"owner@example.net"},headers={"Idempotency-Key":"mail-route-idempotency-00001"};
+ const created=await request("/api/v1/mail-routes",json("POST",body,headers));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.status,"pending_verification");assert.equal(item.fullMailboxEnabled,false);assert.equal(item.mailServiceReady,false);assert.equal(item.dnsStatus,"verification_required");
+ const replay=await request("/api/v1/mail-routes",json("POST",body,headers));assert.equal(replay.status,200);assert.equal((await replay.json()).item.id,item.id);
+ const own=await request("/api/v1/mail-routes");const ownData=await own.json();assert.equal(ownData.total,1);assert.equal(ownData.items[0].target,"owner@example.net");assert.equal(ownData.items[0].targetMasked,"o•••@example.net");
+ const foreign=await request("/api/v1/mail-routes",{headers:{"x-test-user":"user-2"}});assert.equal((await foreign.json()).total,0);
+ const update=await request("/api/v1/mail-routes/"+item.id,json("PATCH",{target:"new@example.org"}));assert.equal(update.status,200);assert.equal((await update.json()).item.status,"pending_verification");
+ const disable=await request("/api/v1/mail-routes/"+item.id,json("PATCH",{status:"disabled"}));assert.equal((await disable.json()).item.status,"disabled");
+ const enable=await request("/api/v1/mail-routes/"+item.id,json("PATCH",{status:"pending_verification"}));assert.equal((await enable.json()).item.status,"pending_verification");
+ const del=await request("/api/v1/mail-routes/"+item.id,json("DELETE",{}));assert.equal((await del.json()).item.status,"deleted");
+ const duplicate=await request("/api/v1/mail-routes",json("POST",body));assert.equal(duplicate.status,201);
+ await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"].status="frozen";st.claims["xn--rss322a.xn--fiqs8s"].giftable=false;});const frozenList=await request("/api/v1/mail-routes");assert.equal((await frozenList.json()).items.filter(x=>x.status!=="deleted").every(x=>x.status==="disabled"),true);
+});
+
+test("mail alias creation rejects frozen and unowned domains and reserved aliases",async t=>{
+ const {request,server}=await setup(t);
+ await server.locals.mutate(st=>{st.claims["frozen.lynli.me"]={id:"frozen-mail",userId:"user-1",domain:"frozen.lynli.me",status:"frozen",giftable:false};});
+ assert.equal((await request("/api/v1/mail-routes",json("POST",{domain:"frozen.lynli.me",alias:"info",target:"owner@example.net"}))).status,400);
+ assert.equal((await request("/api/v1/mail-routes",json("POST",{domain:"foreign.example",alias:"info",target:"owner@example.net"}))).status,400);
+ await server.locals.mutate(st=>{st.claims["ok.lynli.me"]={id:"ok-mail",userId:"user-1",domain:"ok.lynli.me",status:"active",giftable:true};});
+ const reserved=await request("/api/v1/mail-routes",json("POST",{domain:"ok.lynli.me",alias:"admin",target:"owner@example.net"}));assert.equal(reserved.status,400);
 });
