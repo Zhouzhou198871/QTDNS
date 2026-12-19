@@ -90,3 +90,63 @@ test("contextual reminders appear near search, claim, checkout and points action
  for(const phrase of ["购买前请确认域名拼写、后缀、年限与价格；以最终确认页为准。","二级域名归平台所有，用户享有约定期限内的使用权；退群或违规将按规则冻结或回收。","请通过真实用户参与，异常账号与刷量行为将取消奖励。"])assert.ok(html.includes(phrase));
  assert.ok(html.includes("提交前请再次核对域名、年限及订单金额。"));
 });
+
+test("dedicated subdomain page renders all six configured pools before asynchronous refresh",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
+ const pools=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+ for(const pool of pools)assert.ok(branch.includes(pool),"missing pool "+pool);
+ assert.ok(branch.indexOf('root.innerHTML=')<branch.indexOf('refreshPools();'));
+ assert.ok(branch.includes('class="subpage-pool-grid"'));
+ assert.ok(branch.includes('data-pool="${suffix}"'));
+ assert.ok(branch.includes('localStorage.getItem("qtdns-subdomain-pools-v1")'));
+ assert.ok(branch.includes('基础池加载失败，请点击“刷新列表”重试。'));
+});
+test("subdomain page uses selectable pool cards and live full-domain preview instead of a native pool select",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
+ assert.ok(branch.includes('claimPoolGrid'));
+ assert.ok(branch.includes('aria-pressed'));
+ assert.ok(branch.includes('claimDomainPreview'));
+ assert.ok(branch.includes('copyClaimPreview'));
+ assert.ok(branch.includes('my-project'));
+ assert.ok(css.includes('.subpage-pool-grid'));
+ assert.ok(css.includes('.subpage-domain-preview'));
+});
+test("subdomain live validation covers format, reserved and occupied states and explains disabled claim reasons",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
+ assert.ok(branch.includes('/api/v1/subdomains/check?'));
+ assert.ok(branch.includes('前缀格式不正确'));
+ assert.ok(branch.includes('保留词与占用状态'));
+ assert.ok(branch.includes('claimDisabledReason'));
+ assert.ok(branch.includes('当前暂无领取资格'));
+ assert.ok(branch.includes('正在实时校验前缀'));
+ assert.ok(branch.includes('claimSubmitting'));
+});
+test("subdomain records support search, status filtering, refresh, details and empty/error states",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
+ for(const id of ['claimRecordSearch','claimRecordFilter','refreshClaimRecords','claimRecordList'])assert.ok(branch.includes(id));
+ for(const status of ['active','frozen','reclaimed'])assert.ok(branch.includes(status));
+ assert.ok(branch.includes('还没有领取记录'));
+ assert.ok(branch.includes('领取记录暂时无法加载'));
+ assert.ok(branch.includes('查看详情'));
+});
+test("subdomain success actions and expandable rules are present",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
+ for(const id of ['claimSuccessDialog','claimSuccessDns','claimSuccessCopy','claimSuccessRecords'])assert.ok(branch.includes(id));
+ for(const rule of ['领取规则','期限与升级','积分权益','冻结与回收','使用规范','官方客服 qingtian_boss'])assert.ok(branch.includes(rule));
+ assert.ok(branch.includes('<details open>'));
+ assert.ok(branch.includes('300 积分可兑换 90 天'));
+ assert.ok(branch.includes('24 小时内恢复群成员身份可解冻'));
+});
+test("subdomain claim is submitted only after live validation and refreshes server records after a returned claim",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
+ assert.ok(branch.includes('if(claimSubmitting||claimButton.disabled)return'));
+ assert.ok(branch.includes('/api/v1/subdomains/token'));
+ assert.ok(branch.includes('/api/v1/subdomains/claims'));
+ assert.ok(branch.includes('if(!claim.domain)throw new Error'));
+ assert.ok(branch.includes('Promise.all([refreshClaims(),refreshAccount()])'));
+});
+test("home and domain entry points open the dedicated subdomain application page",()=>{
+ assert.ok(html.includes('id="openDedicatedSubdomainPage"'));
+ assert.ok(app.includes('addEventListener("click", () => openService("subdomains"))'));
+ assert.ok(app.includes('$("#openSubdomainDialog").addEventListener("click", () => openService("subdomains"))'));
+});
