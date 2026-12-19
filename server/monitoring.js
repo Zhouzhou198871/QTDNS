@@ -39,5 +39,3 @@ function createMonitorManager({stateFile='/var/lib/qtdns/qtdns-monitor-state.jso
  return {create,get,list,check,report,remove,update,runDue,all};
 }
 module.exports={createMonitorManager,normalizeTarget,privateIp,registrableDomain};
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
