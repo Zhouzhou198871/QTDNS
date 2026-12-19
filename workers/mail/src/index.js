@@ -58,7 +58,7 @@ async function handleApi(req,env,url){
   const b=await req.json().catch(()=>({})),from=String(b.from||'').trim().toLowerCase(),to=String(b.to||'').trim().toLowerCase(),subject=String(b.subject||''),text=String(b.text||''),html=String(b.html||'');
   const allowed=String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!allowed.includes(from.split('@')[1])||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)||!subject||(!text&&!html))return json({success:false,message:'发送内容或发件域名未通过验证'},400);
-  try{const result=await env.EMAIL.send({from,to,subject,text,html});return json({success:true,messageId:String(result.messageId||'')});}catch{return json({success:false,message:'发送未获确认'},502);}
+  try{const result=await env.EMAIL.send({from,to,subject,text,html}),messageId=String(result.messageId||'');if(!messageId)return json({success:false,message:'发送未获确认'},502);try{await env.MAIL_DB.prepare('INSERT INTO delivery_probes(id,recipient,sent_at,send_message_id) VALUES(?,?,?,?)').bind(crypto.randomUUID(),to,now(),messageId).run();}catch{}return json({success:true,messageId});}catch{return json({success:false,message:'发送未获确认'},502);}
  }
  if(url.pathname==='/quota'&&req.method==='GET'){
   const userRef=String(url.searchParams.get('userRef')||'');if(!userRef)return json({message:'账号参数无效'},400);
@@ -139,7 +139,7 @@ async function handleWebmail(req,env,url){
   const outgoingBytes=enc.encode(from+to+subject+text+html).byteLength+attachments.reduce((n,x)=>n+Math.floor(x.data.length*3/4),0);
   const usage=await env.MAIL_DB.prepare('SELECT COALESCE(SUM(size_bytes),0) AS n FROM messages WHERE mailbox_id=?').bind(user.id).first();
   if(Number(usage?.n||0)+outgoingBytes>Number(user.capacity_bytes||0))return json({code:'MAIL_QUOTA_EXCEEDED',message:'邮箱容量已满，请扩容后再发送。'},409);
-  try{const result=await env.EMAIL.send({from,to,subject,text,html,attachments:attachments.map(a=>({filename:a.filename||'attachment',contentType:a.contentType||'application/octet-stream',content:b64u(a.data)}))});const id=crypto.randomUUID();await env.MAIL_DB.prepare('INSERT INTO messages(id,mailbox_id,direction,sender,recipients,subject,text_body,received_at,size_bytes) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,user.id,'sent',from,JSON.stringify([to]),subject,text,now(),outgoingBytes).run();return json({success:true,messageId:result.messageId||id});}catch{return json({success:false,message:'邮件发送未获确认，请稍后重试'},502);}
+  try{const result=await env.EMAIL.send({from,to,subject,text,html,attachments:attachments.map(a=>({filename:a.filename||'attachment',contentType:a.contentType||'application/octet-stream',content:b64u(a.data)}))}),messageId=String(result.messageId||'');if(!messageId)return json({success:false,message:'邮件发送未获确认，请稍后重试'},502);const id=crypto.randomUUID();await env.MAIL_DB.prepare('INSERT INTO messages(id,mailbox_id,direction,sender,recipients,subject,text_body,received_at,size_bytes) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,user.id,'sent',from,JSON.stringify([to]),subject,text,now(),outgoingBytes).run();try{await env.MAIL_DB.prepare('INSERT INTO delivery_probes(id,recipient,sent_at,send_message_id) VALUES(?,?,?,?)').bind(crypto.randomUUID(),to,now(),messageId).run();}catch{}return json({success:true,messageId});}catch{return json({success:false,message:'邮件发送未获确认，请稍后重试'},502);}
  }
  return json({message:'请求路径不存在'},404);
 }
