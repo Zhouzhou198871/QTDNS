@@ -13,7 +13,7 @@ async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,emailProvider:options.emailProvider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",...options.env},
+    provider,emailProvider:options.emailProvider,sslStagingProvider:options.sslStagingProvider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),...options.env},
     authUser:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
@@ -35,6 +35,64 @@ async function createQuoted(request,domain="qtdns-test-001.com",key="idempotency
   assert.equal(r.status,201);
   return (await r.json()).order;
 }
+
+test("official group configuration exposes only the verified in-app invitation host",async t=>{
+ const {request}=await setup(t,{env:{SAFEW_GROUP_URL:"https://sfw.bar/+testInviteCode"}});
+ const r=await request("/api/v1/public/config"),d=await r.json();
+ assert.equal(r.status,200);assert.equal(d.officialGroupUrl,"https://sfw.bar/+testInviteCode");
+});
+test("official group configuration rejects external and malformed links",async t=>{
+ for(const value of ["https://example.com/group","javascript:alert(1)"]){
+  const {request}=await setup(t,{env:{SAFEW_GROUP_URL:value}});
+  const r=await request("/api/v1/public/config"),d=await r.json();
+  assert.equal(r.status,200);assert.equal(d.officialGroupUrl,"");
+ }
+});
+
+test("static site API deploys user-isolated HTML sites with real 20MB quota and version actions",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
+ const created=await request("/api/v1/sites",json("POST",{name:"controlled-test",html:"<!doctype html><title>controlled</title><h1>ready</h1>"}));
+ assert.equal(created.status,201);const data=await created.json();assert.equal(data.site.status,"deployed");assert.match(data.site.url,/\/current\/$/);
+ const own=await request("/api/v1/sites"),ownData=await own.json();assert.equal(ownData.items.length,1);assert.equal(ownData.quota.used,Buffer.byteLength("<!doctype html><title>controlled</title><h1>ready</h1>"));
+ const foreign=await request("/api/v1/sites",{headers:{"x-test-user":"user-2"}});assert.equal((await foreign.json()).items.length,0);
+ const redeploy=await request(`/api/v1/sites/${data.site.id}/deploy`,json("POST",{}));assert.equal(redeploy.status,200);
+ const latest=await request(`/api/v1/sites/${data.site.id}`),latestData=await latest.json();assert.equal(latestData.site.deployments.length,2);
+ const rollback=await request(`/api/v1/sites/${data.site.id}/rollback`,json("POST",{deploymentId:latestData.site.deployments[0].id}));assert.equal(rollback.status,200);
+ const deleted=await request(`/api/v1/sites/${data.site.id}`,{method:"DELETE"});assert.equal(deleted.status,200);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
+});
+test("static site API rejects over-quota content without creating a deployment",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-quota-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
+ const tooLarge="x".repeat(20*1024*1024+1);const r=await request("/api/v1/sites",json("POST",{html:tooLarge}));assert.equal(r.status,413);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
+});
+
+test("AI API proxies real provider responses, stores token usage and isolates user ledgers",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-ai-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const fetchImpl=async(url,opts)=>{assert.match(String(url),/chat\/completions$/);assert.equal(opts.headers.Authorization,"Bearer controlled-test-key");return new Response(JSON.stringify({choices:[{message:{content:"测试欢迎语已生成。"}}],usage:{prompt_tokens:12,completion_tokens:8,total_tokens:20}}),{status:200,headers:{"content-type":"application/json"}});};
+ const {request}=await setup(t,{env:{ENABLE_REAL_AI:"true",ZHIPU_API_KEY:"controlled-test-key",ZHIPU_API_BASE:"https://ai.example/v4",ZHIPU_MODEL:"test-model",AI_PRICE_PER_MILLION_TOKENS_USD:"0.5",QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"usage.json")},fetchImpl});
+ const call=await request("/api/v1/ai/chat",json("POST",{messages:[{role:"user",content:"写一句测试欢迎语"}]}));assert.equal(call.status,200);const result=await call.json();assert.equal(result.content,"测试欢迎语已生成。");assert.equal(result.usage.totalTokens,20);assert.equal(result.usage.costUsd,0.00001);
+ const usage=await request("/api/v1/ai/usage"),u=await usage.json();assert.equal(u.enabled,true);assert.equal(u.usage.usedTokens,20);assert.equal(u.usage.costUsd,0.00001);
+ const other=await request("/api/v1/ai/usage",{headers:{"x-test-user":"user-2"}});assert.equal((await other.json()).usage.usedTokens,0);
+});
+test("monitor API performs a real HTTP/DNS/TLS probe, persists report and deletes test data",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const fetchImpl=async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("{\"status\":\"ok\"}",{status:200,headers:{"content-type":"application/json"}});
+ const {request}=await setup(t,{env:{QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor.json")},fetchImpl});
+ const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",name:"平台健康检查",intervalMinutes:5}));assert.equal(created.status,201);const item=(await created.json()).item;
+ const checked=await request(`/api/v1/monitoring/${item.id}/check`,json("POST",{}));assert.equal(checked.status,200);const sample=(await checked.json()).sample;assert.equal(sample.httpStatus,200);assert.equal(sample.ok,true);assert.ok(sample.responseMs>=0);assert.ok(Array.isArray(sample.dns.NS));
+ const report=await request(`/api/v1/monitoring/${item.id}/report`),rd=await report.json();assert.equal(rd.samples.length,1);
+ const removed=await request(`/api/v1/monitoring/${item.id}`,{method:"DELETE"});assert.equal(removed.status,200);assert.equal((await (await request("/api/v1/monitoring")).json()).items.length,0);
+});
+
+test("isolated certificate staging route records test metadata without enabling production issuance",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-acme-staging-test-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));let called=0;
+ const sslStagingProvider={enabled:true,issue:async domain=>{called++;return {success:true,staging:true,domain,status:"issued",validTo:"2027-03-01T00:00:00.000Z",fingerprint256:"TEST-FINGERPRINT",issuer:"Staging CA",challengeType:"dns-01"};}};
+ const {request,server}=await setup(t,{sslStagingProvider,env:{QTDNS_ACME_STAGING_RESULT_FILE:path.join(dir,"staging.json"),ENABLE_REAL_SSL_ISSUANCE:"false"}});
+ await server.locals.mutate(st=>{st.managedDomains["dns.lynli.me"]={domain:"dns.lynli.me",userId:"user-1",status:"active"};});
+ const r=await request("/api/v1/ssl/staging-test",json("POST",{domain:"dns.lynli.me"}));assert.equal(r.status,200);const d=await r.json();assert.equal(d.result.staging,true);assert.equal(d.result.status,"issued");assert.equal(called,1);assert.equal(JSON.parse(await fs.readFile(path.join(dir,"staging.json"),"utf8")).challengeType,"dns-01");
+ const production=await request("/api/v1/ssl/certificates",json("POST",{domain:"dns.lynli.me"}));assert.equal(production.status,423);
+});
 test("public health response exposes no internal integration state",async t=>{
   const {request}=await setup(t);
   const r=await request("/health"),d=await r.json();
@@ -1076,11 +1134,13 @@ test("automation service pages return user-scoped real records and remain pendin
   st.mailQuotaReservations={"user-1:mail-quota:test":{id:"quota-1",userId:"user-1",kind:"capacity_upgrade",status:"committed",totalPoints:500,createdAt:"2026-12-03T00:00:00.000Z",updatedAt:"2026-12-03T00:00:00.000Z",capacityExpiresAt:"2027-01-02T00:00:00.000Z"}};
   st.pointsRedemptions.push({id:"points-1",userId:"user-1",productId:"domain-90",productName:"域名时长 · 90 天",pointsSpent:300,status:"succeeded",rewardSummary:"90 天域名领取资格已发放",createdAt:"2026-12-04T00:00:00.000Z"});
  });
+ const siteResponse=await request("/api/v1/sites",json("POST",{html:"<h1>actual site</h1>"})),siteItem=(await siteResponse.json()).site;
+ const monitorItem=await server.locals.monitorManager.create("user-1",{url:"https://dns.lynli.me/health",name:"monitor test",intervalMinutes:5});
  for(const key of ["ssl","sites","sending","monitoring"]){
-  const r=await request("/api/v1/automation/"+key),d=await r.json();assert.equal(r.status,200);assert.equal(d.ready,false);assert.equal(d.actionAvailable,false);assert.ok(Array.isArray(d.items));
+  const r=await request("/api/v1/automation/"+key),d=await r.json();assert.equal(r.status,200);assert.equal(d.ready,key==="sites"||key==="monitoring");assert.equal(d.actionAvailable,false);assert.ok(Array.isArray(d.items));
   if(key==="ssl")assert.deepEqual(d.items.map(x=>x.id),["cert-1"]);
-  if(key==="sites")assert.deepEqual(d.items.map(x=>x.id),["site-1"]);
-  if(key==="monitoring")assert.deepEqual(d.items.map(x=>x.id),["monitor-1"]);
+  if(key==="sites")assert.deepEqual(d.items.map(x=>x.id),[siteItem.id]);
+  if(key==="monitoring")assert.deepEqual(d.items.map(x=>x.id),[monitorItem.id]);
  }
  const orders=await (await request("/api/v1/orders")).json();
  assert.ok(orders.orders.some(x=>x.id==="cert-1"&&x.kind==="ssl"));
