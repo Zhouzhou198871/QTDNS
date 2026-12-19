@@ -1,4 +1,4 @@
-/* QT DNS asset build: 2026.12.19-mail-r8 */
+/* QT DNS asset build: 2026.12.19-mail-r9 */
 :root {
   color-scheme: light;
   --page: #f5f7fb;
@@ -994,7 +994,7 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 @media(max-width:390px){.mail-title-row{align-items:flex-start}.mail-capability-tag{font-size:10px}.mail-mode-tabs button{font-size:11px}.mail-record-tools{grid-template-columns:1fr 1fr}.mail-record-tools input{grid-column:1/-1}.mail-steps{font-size:9px}}
 .mail-inline-edit{display:flex;gap:7px;margin-top:10px}.mail-inline-edit input{flex:1;min-width:0;min-height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12px}
 .mail-field input[type=search]{min-height:42px}.mail-dns-row{margin:5px 0;padding:7px 9px;border-radius:8px;background:#fff;color:#66758a;font-size:10px;overflow-wrap:anywhere}
-/* Domain email onboarding r8 */
+/* Domain email onboarding r9 */
 .mail-hero-clean{gap:12px;padding:14px 16px;background:linear-gradient(145deg,#f7faff,#fff 72%)}
 .mail-hero-clean>p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
 .mail-onboarding{gap:13px}
