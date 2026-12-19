@@ -30,6 +30,7 @@ jobs:
           node --check server/index.js
           node --check server/email-provider.js
           node --check server/email-dns.js
+          node --check scripts/deploy-mail-infra.mjs
           npm ci --prefix workers/mail
           node --check workers/mail/src/index.js
           node --test workers/mail/src/index.test.js
