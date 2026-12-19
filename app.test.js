@@ -245,3 +245,17 @@ test("domain gift page keeps all user-facing labels white-label and excludes pro
  for(const word of ["Spaceship","上游","模拟环境","内部账本","白名单豁免","401"])assert.equal(branch.includes(word),false,"contains "+word);
  for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>qingtian_boss</b>","二级域名归平台所有，不支持转出到外部注册商"])assert.ok(branch.includes(phrase)||html.includes(phrase));
 });
+
+test("domain transfer page is a dedicated validated workflow with secure records and neutral service messaging",()=>{
+ for(const marker of ["transfer-steps","transferDomain","transferAuthCode","transferEligibility","transferConfirmDialog","transferSuccessDialog","transferRecordSearch","transferRecordFilter","transfer-rules","qingtian_boss"])assert.ok(app.includes(marker),"missing transfer workflow marker "+marker);
+ for(const endpoint of ["/api/v1/domain-transfers/in","/cancel","/retry"])assert.ok(app.includes(endpoint));
+ assert.ok(app.includes("new URL(\"http://\"+raw)"));
+ assert.ok(app.includes("xn--[a-z0-9-]{2,}"));
+ assert.ok(app.includes("xn--")===false || app.includes("toLowerCase"));
+ assert.ok(app.includes("暂不可读取实时条件与报价"));
+ assert.ok(app.includes("transferCodeToggle"));
+ assert.ok(css.includes(".transfer-page")&&css.includes(".transfer-dialog")&&css.includes("env(safe-area-inset-bottom)"));
+ assert.equal(app.includes('payload:{authCode:form.elements.authCode.value'),false);
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
