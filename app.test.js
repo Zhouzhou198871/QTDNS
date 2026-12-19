@@ -90,5 +90,3 @@ test("contextual reminders appear near search, claim, checkout and points action
  for(const phrase of ["购买前请确认域名拼写、后缀、年限与价格；以最终确认页为准。","二级域名归平台所有，用户享有约定期限内的使用权；退群或违规将按规则冻结或回收。","请通过真实用户参与，异常账号与刷量行为将取消奖励。"])assert.ok(html.includes(phrase));
  assert.ok(html.includes("提交前请再次核对域名、年限及订单金额。"));
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
