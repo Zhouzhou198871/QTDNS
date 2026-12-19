@@ -247,7 +247,7 @@ test("domain gift page keeps all user-facing labels white-label and excludes pro
 });
 
 test("domain transfer page is a dedicated validated workflow with secure records and neutral service messaging",()=>{
- for(const marker of ["transfer-steps","transferDomain","transferAuthCode","transferEligibility","transferConfirmDialog","transferSuccessDialog","transferRecordSearch","transferRecordFilter","transfer-rules","qingtian_boss"])assert.ok(app.includes(marker),"missing transfer workflow marker "+marker);
+ for(const marker of ["transfer-steps","transferDomain","transferAuthCode","transferEligibility","transferConfirmDialog","transferSuccessDialog","transferSuccessCopy","transferRecordSearch","transferRecordFilter","transfer-rules","qingtian_boss"])assert.ok(app.includes(marker),"missing transfer workflow marker "+marker);
  for(const endpoint of ["/api/v1/domain-transfers/in","/cancel","/retry"])assert.ok(app.includes(endpoint));
  assert.ok(app.includes("new URL(\"http://\"+raw)"));
  assert.ok(app.includes("xn--[a-z0-9-]{2,}"));
