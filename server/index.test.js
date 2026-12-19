@@ -314,8 +314,8 @@ test("provider failures are returned as white-label Chinese messages",async t=>{
   const r=await request("/api/v1/domains");
   const body=await r.json();
   assert.equal(r.status,200);
-  assert.equal(body.upstreamStatus,"unauthenticated");
-  assert.equal(body.upstreamMessage,"上游认证待完成");
+  assert.equal(body.serviceStatus,"temporarily_unavailable");
+  assert.equal(body.domains.length,0);
   assert.equal(body.domains.length,0);
   assert.doesNotMatch(JSON.stringify(body),/spaceship|private provider detail/i);
 });
@@ -460,7 +460,7 @@ test("account overview explicitly reports upstream 401 without blocking internal
   const provider={mode:"REAL",configured:true,selfTest:{httpStatus:401},listDomains:async()=>{throw Object.assign(new Error("unauthorized"),{status:401});}};
   const {request}=await setup(t,{provider});
   const r=await request("/api/v1/account/balance"),d=await r.json();
-  assert.equal(r.status,200);assert.equal(d.upstreamBalance.status,"unauthenticated");assert.equal(d.upstreamBalance.message,"上游未认证，暂不可读取余额");assert.equal(d.walletBalance,0);
+  assert.equal(r.status,200);assert.equal(d.upstreamBalance.status,"unauthenticated");assert.equal(d.upstreamBalance.message,"查询服务暂时不可用，请稍后重试。");assert.equal(d.walletBalance,0);
 });
 test("browse mode remains available but group benefit operations are server-blocked",async t=>{
   const {request}=await setup(t,{membershipCheck:async()=>({verified:false,status:"not_member",groups:[]})});
@@ -561,6 +561,6 @@ test("formal domain availability never reports fake availability when upstream r
   const {request}=await setup(t,{provider});
   const r=await request("/api/v1/domains/availability",json("POST",{domain:"real-check-example.com"}));
   const data=await r.json();
-  assert.equal(r.status,401);assert.equal(data.message,"上游认证未完成，暂不可查询。");assert.equal(data.available,undefined);
+  assert.equal(r.status,401);assert.equal(data.message,"查询服务暂时不可用，请稍后重试。");assert.equal(data.available,undefined);
   assert.equal(JSON.stringify(data).includes("raw upstream detail"),false);
 });
