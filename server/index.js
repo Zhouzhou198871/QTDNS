@@ -997,7 +997,8 @@ function createApiServer(options = {}) {
       }
       if(req.method==="POST"&&/^\/api\/v1\/domains\/[^/]+\/actions$/.test(p)){await auth(req,await bodyJson(req));return send(res,410,{code:"SERVICE_REMOVED",message:"该申请入口已停止提供。"});}
 
-      if (req.method==="POST" && p==="/api/v1/notifications/test") {        const b=await bodyJson(req), user=await auth(req,b);
+      if (req.method==="POST" && p==="/api/v1/notifications/test") {
+        const b=await bodyJson(req), user=await auth(req,b);
         await queueNotice(user.id,"QT DNS 通知通道测试成功。");
         return send(res,202,{queued:true});
       }

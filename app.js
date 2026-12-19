@@ -997,7 +997,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r1";
       await loadDomains().catch(()=>{});toast("领取申请已提交");return true;
     } catch(error) {statusElement.textContent=error.message||"领取未成功，请重试。";return false;}
     finally {button.textContent=oldText;button.disabled=false;}
-  }  let homeSubdomainCheckTimer=null,homeSubdomainCheckSequence=0;
+  }
+  let homeSubdomainCheckTimer=null,homeSubdomainCheckSequence=0;
   async function checkHomeSubdomain() {
     const prefix=$("#homeSubdomainPrefix").value.trim().toLowerCase(),suffix=$("#homeSubdomainSuffix").value,button=$("#homeSubdomainClaim"),status=$("#homeSubdomainStatus"),seq=++homeSubdomainCheckSequence;
     button.disabled=true;
