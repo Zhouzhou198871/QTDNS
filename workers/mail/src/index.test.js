@@ -176,3 +176,13 @@ test('authenticated mailbox dashboard shows inbox, sending, mailbox capacity and
  const env={MAIL_DB:{prepare(sql){return {bind(){return {first:async()=>sql.includes('JOIN mailboxes')?{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-1'}:null};}}}}};
  const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();assert.match(html,/收件箱/);assert.match(html,/写邮件/);assert.match(html,/我的邮箱/);assert.match(html,/别名与转发/);assert.match(html,/每个邮箱默认 1GB/);assert.match(html,/href="\/"/);
 });
+
+test('webmail mailbox lifecycle actions are tenant-scoped and delete associated data',async()=>{
+ const actions=[],deletedFiles=[];let currentStatus='active';
+ const env={MAIL_DB:{prepare(sql){return {bind(...args){if(sql.includes('JOIN mailboxes'))return {first:async()=>({id:'box-own',address:'own@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-own'})};if(sql.startsWith('SELECT id,user_ref,status FROM mailboxes'))return {first:async()=>args[0]==='box-own'?{id:'box-own',user_ref:'account-own',status:currentStatus}:{id:'box-other',user_ref:'account-other',status:'active'}};if(sql.startsWith('UPDATE mailboxes SET status'))return {run:async()=>{currentStatus=args[0].includes("'disabled'")?'disabled':'active';actions.push('status');return {meta:{changes:1}};}};if(sql.startsWith('SELECT object_key FROM attachments'))return {all:async()=>({results:[{object_key:'users/test/mail/file.bin'}]})};if(sql.startsWith('DELETE FROM'))return {run:async()=>{actions.push(sql.split(' ')[2]);return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}},MAIL_ATTACHMENTS:{delete:async key=>deletedFiles.push(key)}};
+ const req=(path)=>worker.fetch(new Request('https://mail.example.test'+path,{method:'POST',headers:{cookie:'qtdns_mail_session=session-token'}}),env);
+ const disabled=await req('/webmail/api/mailboxes/box-own/suspend');assert.equal(disabled.status,200);assert.equal((await disabled.json()).status,'disabled');
+ const enabled=await req('/webmail/api/mailboxes/box-own/resume');assert.equal(enabled.status,200);assert.equal((await enabled.json()).status,'active');
+ const denied=await req('/webmail/api/mailboxes/box-other/delete');assert.equal(denied.status,404);
+ const removed=await req('/webmail/api/mailboxes/box-own/delete');assert.equal(removed.status,200);assert.equal((await removed.json()).deleted,true);assert.deepEqual(deletedFiles,['users/test/mail/file.bin']);assert.ok(actions.includes('web_sessions')&&actions.includes('messages')&&actions.includes('mailboxes'));
+});
