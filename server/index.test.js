@@ -533,15 +533,18 @@ test("points redemption creates one durable entitlement and prevents duplicate d
   const token180=(await (await request("/api/v1/subdomains/token")).json()).claimToken;const c180=await request("/api/v1/subdomains/claims",json("POST",{domain:"redeem180.lynli.me",claimToken:token180},{"Idempotency-Key":"redeem-claim-180-idempotency"}));assert.equal((await c180.json()).claim.durationDays,180);
   const final=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(final.qualificationLedger.filter(x=>x.userId==="user-1"&&x.amount===-1).length,2);assert.equal(final.users["user-1"].claimCredits,1);
 });
-test("invite binding is permanent, active check-ins qualify referrals and 10/15/20 milestones award credits",async t=>{
-  const {request,dataFile}=await setup(t);
+test("invite binding is permanent, active check-ins qualify referrals after delay and 10/15/20 milestones award credits",async t=>{
+  const {request,dataFile,server}=await setup(t);
   for(let i=1;i<=20;i++){const id=String(20000+i);const bind=await request("/api/v1/invites/bind",json("POST",{code:"9001"},{"x-test-user":id,"x-forwarded-for":"198.51.100."+i,"x-device-id":"device-"+i}));assert.equal(bind.status,201);await doCheckin(request,id);}
+  let pending=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(Object.values(pending.inviteBindings).filter(x=>x.status==="pending_settlement").length,20);assert.equal(Object.values(pending.inviteBindings).filter(x=>x.status==="qualified").length,0);
+  await server.locals.mutate(st=>{for(const x of Object.values(st.inviteBindings))x.settleAfter=Date.now()-1000;});await server.locals.sweepInviteSettlements();
   const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(Object.values(data.inviteBindings).filter(x=>x.status==="qualified").length,20);assert.equal(data.users["9001"].claimCredits,12);
   const duplicate=await request("/api/v1/invites/bind",json("POST",{code:"9002"},{"x-test-user":"20001","x-forwarded-for":"203.0.113.1"}));assert.equal(duplicate.status,409);
 });
 test("five qualified referrals earn exactly five percent of settled downstream orders",async t=>{
   const {request,server,dataFile}=await setup(t);
   for(let i=1;i<=5;i++){const id=String(30000+i);await request("/api/v1/invites/bind",json("POST",{code:"9100"},{"x-test-user":id,"x-forwarded-for":"203.0.113."+i,"x-device-id":"cash-device-"+i}));await doCheckin(request,id);}
+  await server.locals.mutate(st=>{for(const x of Object.values(st.inviteBindings))x.settleAfter=Date.now()-1000;});await server.locals.sweepInviteSettlements();
   await server.locals.mutate(st=>{st.orders["paid-order"]={id:"paid-order",userId:"30001",domain:"paid.example",amount:100,paymentStatus:"settled",status:"succeeded"};});
   await server.locals.creditInviteCashback("paid-order");await server.locals.creditInviteCashback("paid-order");
   const data=JSON.parse(await fs.readFile(dataFile,"utf8"));const credits=data.walletLedger.filter(x=>x.userId==="9100");assert.equal(credits.length,1);assert.equal(credits[0].amount,5);
@@ -551,6 +554,29 @@ test("shared IP or device referrals are risk reviewed and do not qualify",async 
   await request("/api/v1/invites/bind",json("POST",{code:"9001"},{"x-test-user":"21001","x-forwarded-for":"198.51.100.1","x-device-id":"same-device"}));
   await request("/api/v1/invites/bind",json("POST",{code:"9001"},{"x-test-user":"21002","x-forwarded-for":"198.51.100.1","x-device-id":"same-device"}));
   await doCheckin(request,"21002");const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.inviteBindings["21002"].status,"risk_review");
+});
+test("invite daily cap blocks excess bindings and settlement revokes referrals that leave",async t=>{
+  const {request,dataFile,server}=await setup(t,{env:{QTDNS_INVITE_DAILY_LIMIT:"2"}});
+  for(let i=1;i<=2;i++){const id=String(41000+i);assert.equal((await request("/api/v1/invites/bind",json("POST",{code:"9200"},{"x-test-user":id,"x-forwarded-for":"192.0.2."+i,"x-device-id":"daily-"+i}))).status,201);}
+  const capped=await request("/api/v1/invites/bind",json("POST",{code:"9200"},{"x-test-user":"41003","x-forwarded-for":"192.0.2.3","x-device-id":"daily-3"}));assert.equal(capped.status,429);
+  await doCheckin(request,"41001");await server.locals.mutate(st=>{st.inviteBindings["41001"].settleAfter=Date.now()-1000;});
+  await server.locals.handleBotUpdate({chat_member:{chat:{id:10000981331},new_chat_member:{user:{id:41001,is_bot:false},status:"left"}}});
+  const state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(state.inviteBindings["41001"].status,"revoked");
+});
+test("bot referrals are risk reviewed and settled rewards reverse on membership loss",async t=>{
+  const {request,dataFile,server}=await setup(t);
+  await server.locals.handleBotUpdate({chat_member:{chat:{id:10000981331},new_chat_member:{user:{id:51001,is_bot:true},status:"member"}}});
+  const bot=await request("/api/v1/invites/bind",json("POST",{code:"9300"},{"x-test-user":"51001","x-forwarded-for":"198.51.100.51","x-device-id":"bot-device"}));
+  assert.equal(bot.status,201);
+  let state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(state.inviteBindings["51001"].status,"risk_review");
+  for(let i=1;i<=5;i++){const id=String(52000+i);await request("/api/v1/invites/bind",json("POST",{code:"9400"},{"x-test-user":id,"x-forwarded-for":"203.0.113."+i,"x-device-id":"rollback-"+i}));await doCheckin(request,id);}
+  await server.locals.mutate(st=>{for(const x of Object.values(st.inviteBindings))if(x.inviterId==="9400")x.settleAfter=Date.now()-1000;st.orders["cashback-reversal-test"]={id:"cashback-reversal-test",userId:"52001",amount:100,currency:"USD",paymentStatus:"settled"};});
+  await server.locals.sweepInviteSettlements();await server.locals.creditInviteCashback("cashback-reversal-test");
+  await server.locals.handleBotUpdate({chat_member:{chat:{id:10000981331},new_chat_member:{user:{id:52001,is_bot:false},status:"left"}}});
+  state=JSON.parse(await fs.readFile(dataFile,"utf8"));
+  assert.equal(state.inviteBindings["52001"].status,"revoked");
+  assert.equal(state.walletLedger.filter(x=>x.userId==="9400").reduce((n,x)=>n+x.amount,0),0);
+  assert.equal(state.walletLedger.filter(x=>x.reason==="invite_cashback_reversal").length,1);
 });
 test("membership sweep upgrades domain tenure and freezes then reclaims after 24 hours",async t=>{
   let verified=true;const fetchImpl=async()=>new Response(JSON.stringify({ok:true,result:{message_id:1}}),{status:200});
@@ -576,3 +602,5 @@ test("formal domain availability never reports fake availability when upstream r
   assert.equal(r.status,401);assert.equal(data.message,"查询服务暂不可用，请稍后重试。");assert.equal(data.available,undefined);
   assert.equal(JSON.stringify(data).includes("raw upstream detail"),false);
 });
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

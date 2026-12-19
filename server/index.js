@@ -17,7 +17,7 @@ const RESERVED = new Set(["www","api","admin","root","support","help","mail","ft
 const DNS_TYPES = new Set(["A","AAAA","CNAME","TXT","MX","SRV"]);
 const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 
-function localBusinessDay() { return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }
+function localBusinessDay(date=new Date()) { return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(date); }
 function send(res, status, body) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
   res.end(JSON.stringify(body));
@@ -192,18 +192,31 @@ function createApiServer(options = {}) {
     s.pointsLedger.push({id:crypto.randomUUID(),key,userId:String(userId),amount:Number(amount),reason,createdAt:new Date().toISOString()});
     return true;
   }
+  const inviteDailyLimit=Math.max(1,Number(env.QTDNS_INVITE_DAILY_LIMIT||20));
+  const inviteSettlementMs=Math.max(60000,Number(env.QTDNS_INVITE_SETTLEMENT_MS||86400000));
+  const inviteMilestones=[{n:5,credits:0},{n:10,credits:2},{n:15,credits:4},{n:20,credits:6}];
   async function rewardInvite(s, inviteeId) {
     const binding=s.inviteBindings[String(inviteeId)]; if(!binding || binding.status!=="qualified") return;
     const inviter=String(binding.inviterId), count=Object.values(s.inviteBindings).filter(x=>x.inviterId===inviter&&x.status==="qualified").length;
-    const milestones=[{n:5,credits:0},{n:10,credits:2},{n:15,credits:4},{n:20,credits:6}];
-    for(const m of milestones){const key=inviter+":invite_milestone:"+m.n;if(count>=m.n&&!s.inviteRewards[key]){s.inviteRewards[key]={userId:inviter,type:"claim_credits",amount:m.credits,createdAt:new Date().toISOString()};if(m.credits)awardQualification(s,inviter,m.credits,"invite_milestone_"+m.n,key);}}
+    for(const m of inviteMilestones){const key=inviter+":invite_milestone:"+m.n,old=s.inviteRewards[key];if(count>=m.n&&(!old||old.status==="revoked")){s.inviteRewards[key]={userId:inviter,type:"claim_credits",amount:m.credits,status:"active",createdAt:new Date().toISOString()};if(m.credits)awardQualification(s,inviter,m.credits,"invite_milestone_"+m.n,key+":grant:"+count+":"+inviteeId);}}
+  }
+  function revokeInviteRewards(s, inviteeId, reason) {
+    const binding=s.inviteBindings[String(inviteeId)];if(!binding||binding.status==="revoked")return;
+    const inviter=String(binding.inviterId);binding.status="revoked";binding.revokedAt=new Date().toISOString();binding.revokeReason=reason;
+    const count=Object.values(s.inviteBindings).filter(x=>x.inviterId===inviter&&x.status==="qualified").length;
+    for(const m of inviteMilestones){if(count>=m.n)continue;const key=inviter+":invite_milestone:"+m.n,reward=s.inviteRewards[key];if(!reward||reward.status==="revoked")continue;reward.status="revoked";reward.revokedAt=new Date().toISOString();if(m.credits)awardQualification(s,inviter,-m.credits,"invite_milestone_reversal",key+":revoke:"+inviteeId);}
+    if(count<5){for(const [key,reward] of Object.entries(s.inviteRewards||{})){if(reward.userId!==inviter||reward.type!=="cashback"||reward.status==="revoked")continue;const credit=(s.walletLedger||[]).find(x=>x.key===key);if(credit){const orderId=String(reward.orderId||key.slice("cashback:".length)),reverseKey="cashback-reversal:"+orderId;if(!s.walletLedger.some(x=>x.key===reverseKey))s.walletLedger.push({id:crypto.randomUUID(),key:reverseKey,userId:inviter,amount:-Math.abs(Number(credit.amount||0)),currency:credit.currency,reason:"invite_cashback_reversal",orderId,createdAt:new Date().toISOString()});}reward.status="revoked";reward.revokedAt=new Date().toISOString();}}
+  }
+  async function sweepInviteSettlements() {
+    const now=Date.now(),pending=await read(st=>Object.values(st.inviteBindings).filter(x=>x.status==="pending_settlement"&&Number(x.settleAfter||Infinity)<=now).map(x=>x.inviteeId));
+    for(const inviteeId of pending){let m;try{m=await membership(inviteeId);}catch{continue;}await mutate(st=>{const b=st.inviteBindings[String(inviteeId)];if(!b||b.status!=="pending_settlement")return;const profile=st.users[String(inviteeId)]||{};if(!m.verified||profile.isBot||b.riskFlags?.length){revokeInviteRewards(st,inviteeId,!m.verified?"membership_not_active_at_settlement":profile.isBot?"bot_account":"risk_flag");return;}b.status="qualified";b.settledAt=new Date().toISOString();rewardInvite(st,inviteeId);});}
   }
   async function handleBotUpdate(update) {
     const memberUpdate=update && (update.chat_member || update.my_chat_member);
     if(memberUpdate && memberUpdate.chat && memberUpdate.new_chat_member && groups.some(g=>String(g.id)===String(memberUpdate.chat.id))) {
       const uid=String(memberUpdate.new_chat_member.user?.id||memberUpdate.from?.id||"");
       const status=String(memberUpdate.new_chat_member.status||"");
-      if(uid && ["left","kicked"].includes(status)) await mutate(st=>{for(const claim of Object.values(st.claims)){if(claim.userId===uid&&claim.status!=="reclaimed"){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date().toISOString();claim.freezeReason="group_left";claim.updatedAt=new Date().toISOString();}}const invite=st.inviteBindings[uid];if(invite&&invite.status==="pending"){invite.status="risk_review";invite.riskFlags=[...(invite.riskFlags||[]),"left_before_qualification"];}});
+      if(uid) await mutate(st=>{st.users[uid] ||= {userId:uid};st.users[uid].isBot=Boolean(memberUpdate.new_chat_member.user?.is_bot);st.users[uid].lastGroupStatus=status;const invite=st.inviteBindings[uid];if(st.users[uid].isBot&&invite&&["pending","pending_settlement","qualified"].includes(invite.status))revokeInviteRewards(st,uid,"bot_account");if(["left","kicked"].includes(status)){for(const claim of Object.values(st.claims)){if(claim.userId===uid&&claim.status!=="reclaimed"){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date().toISOString();claim.freezeReason="group_left";claim.updatedAt=new Date().toISOString();}}if(invite&&["pending","pending_settlement","qualified"].includes(invite.status))revokeInviteRewards(st,uid,"left_before_or_after_settlement");}});
       if(uid && ["member","administrator","creator"].includes(status)) await mutate(st=>{for(const claim of Object.values(st.claims)){if(claim.userId===uid&&claim.status==="frozen"&&Date.now()-Date.parse(claim.frozenAt||new Date().toISOString())<86400000){claim.status=claim.dnsStatus==="queued"?"pending_dns":"active";claim.unfrozenAt=new Date().toISOString();delete claim.frozenAt;claim.updatedAt=new Date().toISOString();}}});
     }
     const msg=update && (update.message || update.edited_message); if(!msg || !msg.from || !msg.chat) return;
@@ -220,7 +233,7 @@ function createApiServer(options = {}) {
       await awardPoints(st,userId,10,"group_daily_checkin",key);
       const u=st.users[userId];u.points=st.pointsLedger.filter(x=>x.userId===userId).reduce((n,x)=>n+x.amount,0);
       if(!u.firstQualificationAt){u.firstQualificationAt=new Date().toISOString();awardQualification(st,userId,1,"first_group_checkin","first-checkin:"+userId);}
-      const invite=st.inviteBindings[userId];if(invite&&invite.status==="pending"){invite.status="qualified";invite.qualifiedAt=new Date().toISOString();await rewardInvite(st,userId);}
+      const invite=st.inviteBindings[userId];if(invite&&invite.status==="pending"&&!msg.from.is_bot){invite.status="pending_settlement";invite.qualifiedAt=new Date().toISOString();invite.settleAfter=Date.now()+inviteSettlementMs;invite.validAction="first_group_checkin";}
       st.notifications.push({id:crypto.randomUUID(),userId,text:"群内签到成功，获得 10 积分。",status:"queued",attempts:0,createdAt:new Date().toISOString()});
     });
     if(checkedIn && botToken){try{await (options.fetchImpl||fetch)(apiBase+"/bot"+botToken+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chatId,text:"签到成功，用户 "+userId+" 获得 10 积分。"}),signal:AbortSignal.timeout(10000)});}catch{}}
@@ -290,6 +303,8 @@ function createApiServer(options = {}) {
   if(recoveryWorker&&recoveryWorker.unref)recoveryWorker.unref();
   const membershipWorker=options.disableWorker?null:setInterval(()=>sweepClaimMembership().catch(()=>{}),30000);
   if(membershipWorker&&membershipWorker.unref)membershipWorker.unref();
+  const inviteWorker=options.disableWorker?null:setInterval(()=>sweepInviteSettlements().catch(()=>{}),60000);
+  if(inviteWorker&&inviteWorker.unref)inviteWorker.unref();
   if (provider.mode === "REAL") {
     provider.selfTest = { status:provider.configured?"running":"credentials_missing", contacts:"not_checked", checkedAt:new Date().toISOString() };
     if (provider.configured) provider.listDomains(1,0).then(async () => {
@@ -381,7 +396,7 @@ function createApiServer(options = {}) {
         const scopedKey=user.id+":"+key;const result=await mutate(st=>{st.users[user.id] ||= {userId:user.id,claimCredits:0};if(st.pointsLedger.some(x=>x.key===scopedKey))return {replayed:true};const balance=st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0);if(balance<cost)return {insufficient:true,balance};st.pointsLedger.push({id:crypto.randomUUID(),key:scopedKey,userId:user.id,amount:-cost,reason:"redeem_"+days+"_days",createdAt:new Date().toISOString()});const entitlement={id:crypto.randomUUID(),userId:user.id,days,createdAt:new Date().toISOString(),source:"points_redemption"};(st.users[user.id].entitlements ||= []).push(entitlement);awardQualification(st,user.id,1,"points_redemption_"+days,scopedKey);return {entitlement,balance:balance-cost,claimCredits:qualificationBalance(st,user.id)};});if(result.insufficient)return send(res,409,{code:"INSUFFICIENT_POINTS",balance:result.balance});return send(res,result.replayed?200:201,result);
       }
       if (req.method==="POST" && p==="/api/v1/invites/bind") {
-        const b=await bodyJson(req),user=await auth(req,b),gate=await requireMembership(user);if(gate)return send(res,403,gate);const inviterId=String(b.code||"").trim();if(!/^\d{4,20}$/.test(inviterId)||inviterId===user.id)return send(res,400,{code:"INVALID_INVITE_CODE"});const ip=String(req.headers["x-forwarded-for"]||req.socket.remoteAddress||"").split(",")[0].trim(),device=String(req.headers["x-device-id"]||"").slice(0,128);const result=await mutate(st=>{if(st.inviteBindings[user.id])return st.inviteBindings[user.id].inviterId===inviterId?{...st.inviteBindings[user.id],replayed:true}:{conflict:true};const sameIp=Object.values(st.inviteBindings).some(x=>x.inviterId===inviterId&&x.ip===ip&&ip);const sameDevice=device&&Object.values(st.inviteBindings).some(x=>x.inviterId===inviterId&&x.device===device);const item={inviteeId:user.id,inviterId,status:(sameIp||sameDevice)?"risk_review":"pending",riskFlags:[...(sameIp?["shared_ip"]:[]),...(sameDevice?["shared_device"]:[])],ip,device,createdAt:new Date().toISOString()};st.inviteBindings[user.id]=item;return item;});if(result.conflict)return send(res,409,{code:"INVITE_ALREADY_BOUND"});return send(res,201,{binding:result});
+        const b=await bodyJson(req),user=await auth(req,b),gate=await requireMembership(user);if(gate)return send(res,403,gate);const inviterId=String(b.code||"").trim();if(!/^\d{4,20}$/.test(inviterId)||inviterId===user.id)return send(res,400,{code:"INVALID_INVITE_CODE"});const ip=String(req.headers["x-forwarded-for"]||req.socket.remoteAddress||"").split(",")[0].trim(),device=String(req.headers["x-device-id"]||"").slice(0,128);const result=await mutate(st=>{if(st.inviteBindings[user.id])return st.inviteBindings[user.id].inviterId===inviterId?{...st.inviteBindings[user.id],replayed:true}:{conflict:true};const today=localBusinessDay(),daily=Object.values(st.inviteBindings).filter(x=>x.inviterId===inviterId&&localBusinessDay(new Date(x.createdAt||0))===today).length;if(daily>=inviteDailyLimit)return {dailyLimit:true};const sameIp=Object.values(st.inviteBindings).some(x=>x.ip===ip&&ip&&x.inviteeId!==user.id),sameDevice=Boolean(device&&Object.values(st.inviteBindings).some(x=>x.device===device&&x.inviteeId!==user.id)),mutual=Object.values(st.inviteBindings).some(x=>x.inviterId===user.id&&x.inviteeId===inviterId),isBot=Boolean(st.users[user.id]?.isBot||user.isBot);const flags=[...(sameIp?["shared_ip"]:[]),...(sameDevice?["shared_device"]:[]),...(mutual?["mutual_invite"]:[]),...(isBot?["bot_account"]:[])];const item={inviteeId:user.id,inviterId,status:flags.length?"risk_review":"pending",riskFlags:flags,ip,device,createdAt:new Date().toISOString()};st.inviteBindings[user.id]=item;return item;});if(result.conflict)return send(res,409,{code:"INVITE_ALREADY_BOUND"});if(result.dailyLimit)return send(res,429,{code:"INVITE_DAILY_LIMIT",limit:inviteDailyLimit});return send(res,201,{binding:result});
       }
       if (req.method==="POST" && p==="/api/v1/bot/webhook") {
         const secret=String(webhookSecret||"");if(!secret||req.headers["x-telegram-bot-api-secret-token"]!==secret){req.resume();return send(res,401,{code:"WEBHOOK_UNAUTHORIZED"});}const update=await bodyJson(req);await handleBotUpdate(update);return send(res,200,{ok:true});
@@ -726,8 +741,8 @@ function createApiServer(options = {}) {
     }
   }
   const server=http.createServer((req,res)=>{route(req,res).catch(()=>send(res,500,{code:"INTERNAL_ERROR"}));});
-  server.on("close",()=>{if(worker)clearInterval(worker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);});
-  server.locals={provider,notifyWorker,recoverPendingOrders,sweepClaimMembership,handleBotUpdate,creditInviteCashback,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile};
+  server.on("close",()=>{if(worker)clearInterval(worker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);});
+  server.locals={provider,notifyWorker,recoverPendingOrders,sweepClaimMembership,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile};
   return server;
 }
 if(require.main===module){
@@ -736,3 +751,5 @@ if(require.main===module){
   createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
 }
 module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
