@@ -469,5 +469,5 @@ test("monitoring page creates rules, runs real probes and reads reports and aler
 test("QT AI page renders real token usage, fee, animated progress and server-only proxy calls",()=>{
  for(const marker of ["QT AI","晴天智能","0.5","/api/v1/ai/usage","/api/v1/ai/chat","totalTokens","cloud-ai-progress","costUsd"])assert.ok((cloud+html).includes(marker),"missing "+marker);
  assert.equal(cloud.includes("ZHIPU_API_KEY"),false);
- for(const marker of ["剩余 Token","当前额度","刷新用量","cloud-ai-quota-track","cloud-ai-record-row"])assert.ok(cloud.includes(marker),"missing "+marker);
+ for(const marker of ["模型用量摘要","剩余 Token","当前额度","刷新用量","cloud-ai-quota-track","cloud-ai-record-row","cloud-ai-model-card"])assert.ok(cloud.includes(marker),"missing "+marker);
 });
