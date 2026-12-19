@@ -4,6 +4,10 @@ const fs=require("node:fs");
 const html=fs.readFileSync("index.html","utf8");
 const app=fs.readFileSync("app.js","utf8");
 const css=fs.readFileSync("styles.css","utf8");
+const ssl=fs.readFileSync("ssl-console.js","utf8");
+const sslCss=fs.readFileSync("ssl-console.css","utf8");
+const config=fs.readFileSync("config.js","utf8");
+const server=fs.readFileSync("server/index.js","utf8");
 test("bottom navigation contains exactly four product tabs",()=>{
  const tabs=[...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]);
  assert.deepEqual(tabs,["home","domains","records","me"]);
@@ -285,7 +289,7 @@ test("domain transfer interactions use enabled native controls and accessible 44
 });
 test("customer-facing UI source contains none of the prohibited provider or implementation wording",()=>{
  const forbidden=["官方接口","官方转入请求","注册商","注册局","上游","Spaceship","Namecheap","模拟环境","内部账本","白名单豁免","401"];
- const source=html+"\n"+app+"\n"+css;
+ const source=html+"\n"+app+"\n"+css+"\n"+ssl+"\n"+sslCss;
  for(const word of forbidden)assert.equal(source.includes(word),false,"customer UI contains "+word);
 });
 
@@ -359,7 +363,7 @@ test("VPS and VPN entry points and customer-facing legacy queue are removed",()=
 
 
 test("full customer-facing assets pass the strict QT DNS white-label wording scan",()=>{
- const source=html+"\n"+app+"\n"+css;
+ const source=html+"\n"+app+"\n"+css+"\n"+ssl+"\n"+sslCss;
  const forbidden=["Cloudflare","DNSHE","Spaceship","Resend","CloudMail","cf-mail","Mox","Mailcow","Worker","上游","注册商","注册局","接口","401"];
  for(const word of forbidden)assert.equal(source.includes(word),false,"public asset contains "+word);
 });
@@ -401,7 +405,7 @@ test("orders page has no dynamically injected legacy order search panel",()=>{
 
 test("points marketplace uses a dynamic server catalogue, categories, real redemption and account records",()=>{
  for(const endpoint of ["/api/v1/points/catalog","/api/v1/points/redeem","/api/v1/points/ledger","/api/v1/points/redemptions","/api/v1/points/checkins"])assert.ok(app.includes(endpoint));
- for(const label of ["域名时长","邮箱与配额","复制签到指令","非指定群","官方客服","qingtian_boss","积分不足","容量扩展"] )assert.ok(app.includes(label));
+ for(const label of ["域名时长","邮箱与配额","进入官方交流群签到","非指定群","官方客服","qingtian_boss","积分不足","容量扩展"] )assert.ok(app.includes(label));
  for(const cssClass of ["points-product-grid","points-category-bar","points-record-list","points-rules","points-result-dialog"])assert.ok(css.includes("."+cssClass));
  assert.ok(app.includes("data-category"));assert.ok(app.includes("recordPage*10"));assert.ok(app.includes("renderProducts"));assert.ok(app.includes("renderRecords"));
 });
@@ -410,4 +414,26 @@ test("points records have type and status filters, success result actions and 44
  assert.ok(app.includes('aria-label":"记录类型筛选"'));assert.ok(app.includes('aria-label":"记录状态筛选"'));
  for(const label of ["查看记录","去我的域名","查看配额"])assert.ok(app.includes(label));
  assert.ok(css.includes(".points-rules summary{display:flex;min-height:48px"));
+});
+
+test("check-in opens the configured official group and no longer copies a command",()=>{
+ assert.ok(html.includes('id="officialCheckinLink"'));
+ assert.ok(html.includes('data-official-group-link'));
+ assert.ok(config.includes('QTDNS_OFFICIAL_GROUP_URL'));
+ assert.ok(server.includes('/api/v1/public/config'));
+ assert.equal(html.includes('copyCheckinCommand'),false);
+ assert.equal(app.includes('copyCheckinCommand'),false);
+ assert.equal(app.includes('writeText("/checkin")'),false);
+ assert.ok(app.includes('以群内机器人记录为准'));
+});
+test("SSL console exposes a disabled real-state workflow, searchable records and neutral diagnostics",()=>{
+ for(const marker of ['ssl-metric-grid','sslIssuedCount','sslPendingCount','sslExpiringCount','sslRenewCount','sslApplyDisabled','sslPreviewFlow','sslDomainSelect','sslTypeSelect','sslValidationSelect','sslStatusFilter','sslDetailDialog','sslDiagnose','sslRules'])assert.ok(ssl.includes(marker),"missing "+marker);
+ assert.ok(ssl.includes('/api/v1/automation/ssl'));
+ assert.ok(ssl.includes('/api/v1/domains'));
+ assert.ok(ssl.includes('证书服务筹备中'));
+ assert.ok(ssl.includes('未执行 HTTPS、TLS 或 DNS 检测'));
+ assert.ok(ssl.includes('证书摘要'));
+ assert.ok(sslCss.includes('.ssl-metric-grid'));
+ assert.ok(sslCss.includes('.ssl-rules summary'));
+ assert.ok(sslCss.includes('min-height:44px'));
 });

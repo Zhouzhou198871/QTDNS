@@ -519,6 +519,10 @@ function createApiServer(options = {}) {
     const u=new URL(req.url,"http://localhost"), p=u.pathname;
     try {
       if(p==="/mail"||p.startsWith("/mail/"))return await proxyWorkerMail(req,res);
+      if(req.method==="GET"&&p==="/api/v1/public/config"){
+        let officialGroupUrl="";try{const parsed=new URL(String(env.QTDNS_OFFICIAL_GROUP_URL||GROUPS.find(x=>x.key==="qingtian")?.url||""));if(parsed.protocol==="https:")officialGroupUrl=parsed.toString();}catch{}
+        return send(res,200,{officialGroupUrl});
+      }
       if (req.method==="GET" && p==="/health") {
         return send(res,200,{status:"ok"});
       }
@@ -875,7 +879,7 @@ function createApiServer(options = {}) {
           rows=await read(s=>Object.values(s.emailSendRecords||s.mailSendRecords||{}).filter(x=>x.userId===user.id));
         }
         if(key==="monitoring"){ready=String(env.ENABLE_REAL_MONITORING||"false")==="true"&&typeof provider.runMonitorCheck==="function";notice=ready?"巡检服务已就绪。":"自动巡检与通知规则暂未开启。";rows=await read(s=>Object.values(s.managed?.monitors||{}).filter(x=>x.userId===user.id));}
-        const items=rows.map(x=>({id:String(x.id||""),domain:String(x.domain||""),resource:String(x.resource||x.hostname||""),name:String(x.name||""),status:String(x.status||"pending"),summary:({active:"服务运行正常。",succeeded:"服务已完成。",deployed:"站点已发布。",failed:"服务未完成，请检查设置后重试。",expired:"服务已到期。",processing:"服务正在处理中。",pending:"等待处理。",pending_verification:"等待验证。",pending_dns:"等待配置确认。"}[String(x.status||"").toLowerCase()]||"记录状态以本平台最新结果为准。"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,expiresAt:x.expiresAt||x.renewAt||null,lastCheckedAt:x.lastCheckedAt||null}));
+        const items=rows.map(x=>({id:String(x.id||""),domain:String(x.domain||""),resource:String(x.resource||x.hostname||""),name:String(x.name||""),status:String(x.status||"pending"),summary:({active:"服务运行正常。",succeeded:"服务已完成。",deployed:"站点已发布。",failed:"服务未完成，请检查设置后重试。",expired:"服务已到期。",processing:"服务正在处理中。",pending:"等待处理。",pending_verification:"等待验证。",pending_dns:"等待配置确认。"}[String(x.status||"").toLowerCase()]||"记录状态以本平台最新结果为准。"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,expiresAt:x.expiresAt||x.renewAt||null,lastCheckedAt:x.lastCheckedAt||null,certificateType:String(x.certificateType||x.type||""),autoRenew:x.autoRenew===true,validationMethod:String(x.validationMethod||""),issuedAt:x.issuedAt||null,fingerprint:String(x.fingerprint||""),dnsTxtStatus:String(x.dnsTxtStatus||""),httpsStatus:String(x.httpsStatus||""),timeline:Array.isArray(x.timeline)?x.timeline.slice(0,20).map(e=>({label:String((e&&e.label)||(e&&e.status)||""),at:e&&e.at||null})):[]}));
         return send(res,200,{service:key,ready,actionAvailable:key==="sending"&&ready&&emailProvider.ready===true,notice,sendingDomain:key==="sending"?String(env.MAIL_FROM_DOMAIN||""):"",items,total:items.length});
       }
       if(req.method==="POST"&&p==="/api/v1/automation/sending/test"){
