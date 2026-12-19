@@ -1,10 +1,12 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
+const vm=require("node:vm");
 const html=fs.readFileSync("index.html","utf8");
 const app=fs.readFileSync("app.js","utf8");
 const css=fs.readFileSync("styles.css","utf8");
 const ssl=fs.readFileSync("ssl-console.js","utf8");
+const cloud=fs.readFileSync("cloud-console.js","utf8");
 const sslCss=fs.readFileSync("ssl-console.css","utf8");
 const config=fs.readFileSync("config.js","utf8");
 const server=fs.readFileSync("server/index.js","utf8");
@@ -418,13 +420,25 @@ test("points records have type and status filters, success result actions and 44
 
 test("check-in opens the configured official group and no longer copies a command",()=>{
  assert.ok(html.includes('id="officialCheckinLink"'));
- assert.ok(html.includes('data-official-group-link'));
+ assert.ok(html.includes('type="button" id="officialCheckinLink"'));
+ assert.equal(html.includes('data-official-group-link'),false);
  assert.ok(config.includes('QTDNS_OFFICIAL_GROUP_URL'));
  assert.ok(server.includes('/api/v1/public/config'));
  assert.equal(html.includes('copyCheckinCommand'),false);
  assert.equal(app.includes('copyCheckinCommand'),false);
  assert.equal(app.includes('writeText("/checkin")'),false);
  assert.ok(app.includes('以群内机器人记录为准'));
+ assert.ok(app.includes('openSafeWLink(url)'));
+ assert.ok(app.includes('sfw\\.bar'));
+ assert.equal(app.includes('t\\.me'),false);
+ assert.equal(app.includes('openLink('),false);
+ assert.equal(config.includes('t.me'),false);
+});
+
+test("SafeW check-in click uses the verified in-app invitation URL and never calls an external opener",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let opened="",requested="",external=0,prevented=false;
+ const fn=new Function("safeW","apiRequest","notifySdkError","toast",`return (${source[0]})`)({openSafeWLink:url=>{opened=url;},openLink:()=>external++},async path=>{requested=path;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},()=>{});
+ await fn({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(requested,"/api/v1/public/config");assert.equal(opened,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(external,0);
 });
 test("SSL console exposes a disabled real-state workflow, searchable records and neutral diagnostics",()=>{
  for(const marker of ['ssl-metric-grid','sslIssuedCount','sslPendingCount','sslExpiringCount','sslRenewCount','sslApplyDisabled','sslPreviewFlow','sslDomainSelect','sslTypeSelect','sslValidationSelect','sslStatusFilter','sslDetailDialog','sslDiagnose','sslRules'])assert.ok(ssl.includes(marker),"missing "+marker);
@@ -436,4 +450,16 @@ test("SSL console exposes a disabled real-state workflow, searchable records and
  assert.ok(sslCss.includes('.ssl-metric-grid'));
  assert.ok(sslCss.includes('.ssl-rules summary'));
  assert.ok(sslCss.includes('min-height:44px'));
+});
+
+test("static site page has live upload, repository import, quota, version and delete interactions",()=>{
+ for(const marker of ["/api/v1/sites","/api/v1/sites/import","archiveBase64","创建并发布站点","公开仓库地址","20MB","重新部署","回滚到此版本","删除","cloud-quota-track"])assert.ok(cloud.includes(marker),"missing "+marker);
+ assert.ok(cloud.includes("创建并发布站点"));
+});
+test("monitoring page creates rules, runs real probes and reads reports and alert delivery",()=>{
+ for(const marker of ["/api/v1/monitoring","立即检测","报告详情","/report","/check","告警记录","HTTP","TLS","DNS","deliveryStatus"])assert.ok(cloud.includes(marker),"missing "+marker);
+});
+test("QT AI page renders real token usage, fee, animated progress and server-only proxy calls",()=>{
+ for(const marker of ["QT AI","晴天智能","0.5","/api/v1/ai/usage","/api/v1/ai/chat","totalTokens","cloud-ai-progress","costUsd"])assert.ok((cloud+html).includes(marker),"missing "+marker);
+ assert.equal(cloud.includes("ZHIPU_API_KEY"),false);
 });
