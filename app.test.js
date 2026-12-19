@@ -327,6 +327,7 @@ test("mailbox onboarding gates real creation and reveals only returned one-time 
  assert.ok(branch.includes('provider.mailboxEnabled'));
  assert.ok(branch.includes('data-mail-accept'));
  assert.ok(branch.includes('create.disabled=!ok'));
+ assert.ok(branch.includes('该邮箱地址已存在')&&branch.includes('该转发地址已存在'));
  assert.ok(branch.includes('confirmAction("确认开通域名邮箱"'));
  assert.ok(branch.includes('r.oneTimePassword'));
  assert.ok(branch.includes('location.href=r.url'));
