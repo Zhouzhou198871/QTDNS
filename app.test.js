@@ -243,7 +243,7 @@ test("domain gift page enforces selected domain, recipient lookup, self-gift gua
 test("domain gift page keeps all user-facing labels white-label and excludes provider or internal terms",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
  for(const word of ["Spaceship","上游","模拟环境","内部账本","白名单豁免","401"])assert.equal(branch.includes(word),false,"contains "+word);
- for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>qingtian_boss</b>","二级域名归平台所有，不支持转出到外部注册商"])assert.ok(branch.includes(phrase)||html.includes(phrase));
+ for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>qingtian_boss</b>","二级域名归平台所有，不支持转出到其他平台"])assert.ok(branch.includes(phrase)||html.includes(phrase));
 });
 
 test("domain transfer page is a dedicated validated workflow with secure records and neutral service messaging",()=>{
@@ -252,11 +252,38 @@ test("domain transfer page is a dedicated validated workflow with secure records
  assert.ok(app.includes("new URL(\"http://\"+raw)"));
  assert.ok(app.includes("xn--[a-z0-9-]{2,}"));
  assert.ok(app.includes("xn--")===false || app.includes("toLowerCase"));
- assert.ok(app.includes("当前暂不可读取实时转入报价"));
+ assert.ok(app.includes("暂时无法查询转入条件，可提交申请后由系统复核。"));
  assert.ok(app.includes("/api/v1/domain-transfers/in/quote"));
- assert.ok(app.includes("粘贴新的 EPP 转移码"));
- assert.ok(app.includes("官方转入请求不接收自选年限参数"));
+ assert.ok(app.includes("新的转移码（选填）"));
+ assert.ok(app.includes("转入默认按 1 年周期办理，具体到期时间以提交结果和系统显示为准。"));
  assert.ok(app.includes("transferCodeToggle"));
  assert.ok(css.includes(".transfer-page")&&css.includes(".transfer-dialog")&&css.includes("env(safe-area-inset-bottom)"));
  assert.equal(app.includes('payload:{authCode:form.elements.authCode.value'),false);
+});
+
+test("domain transfer interactions use enabled native controls and accessible 44px disclosure targets",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="transfer"){'),app.indexOf('}else if(key==="gift-legacy-disabled"){'));
+ assert.match(branch,/<select id="transferYears" aria-label="选择转入年限">/);
+ assert.doesNotMatch(branch,/<select id="transferYears" disabled/);
+ assert.match(branch,/<details class="transfer-condition-details">/);
+ assert.match(branch,/<details class="transfer-rule-item">/);
+ assert.match(branch,/<button id="transferSubmitReason"[^>]*type="button"/);
+ assert.match(branch,/detail\.addEventListener\("toggle"/);
+ assert.match(branch,/copy\.addEventListener\("click"/);
+ assert.match(branch,/transferCancelYes.*addEventListener\("click"/);
+ assert.match(branch,/transferRetryYes.*addEventListener\("click"/);
+ assert.match(branch,/transferSuccessCopy.*addEventListener\("click"/);
+ assert.match(branch,/page\.querySelectorAll\("\.transfer-page details"\)/);
+ assert.match(branch,/transferSubmitReason.*addEventListener\("click"/);
+ assert.match(branch,/transferCodeToggle.*addEventListener\("click"/);
+ assert.match(branch,/data-clear.*addEventListener\("click"/);
+ assert.match(css,/\.transfer-rules summary[^}]*min-height:48px/);
+ assert.match(css,/\.transfer-input-wrap button\{min-height:40px;min-width:44px/);
+ assert.match(css,/\.transfer-record-actions>button[^}]*min-height:44px/);
+ assert.match(css,/env\(safe-area-inset-bottom\)/);
+});
+test("customer-facing UI source contains none of the prohibited provider or implementation wording",()=>{
+ const forbidden=["官方接口","官方转入请求","注册商","注册局","上游","Spaceship","Namecheap","模拟环境","内部账本","白名单豁免","401"];
+ const source=html+"\n"+app+"\n"+css;
+ for(const word of forbidden)assert.equal(source.includes(word),false,"customer UI contains "+word);
 });
