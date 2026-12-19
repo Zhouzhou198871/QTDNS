@@ -293,6 +293,68 @@ function createApiServer(options = {}) {
       await mutate(st=>{for(const claim of Object.values(st.claims)){if(claim.userId!==userId||claim.status==="reclaimed")continue;const last=Date.parse(claim.lastMembershipCheck||claim.createdAt||new Date(now).toISOString());if(claim.status!=="frozen")claim.activeSeconds=Number(claim.activeSeconds||0)+Math.min(300,Math.max(0,(now-last)/1000));claim.lastMembershipCheck=new Date(now).toISOString();if(!m.verified){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date(now).toISOString();claim.freezeReason="membership_lost";claim.updatedAt=new Date(now).toISOString();if(now-Date.parse(claim.frozenAt)>=86400000){claim.status="reclaimed";claim.reclaimedAt=new Date(now).toISOString();st.reclaimedClaims.push({...claim});delete st.claims[claim.domain];st.notifications.push({id:crypto.randomUUID(),userId,text:"群成员资格未在 24 小时内恢复，二级域名已回收并释放："+claim.domain,status:"queued",attempts:0,createdAt:new Date(now).toISOString()});}}else if(claim.status==="frozen"){if(now-Date.parse(claim.frozenAt||now)<86400000){claim.status=claim.dnsStatus==="queued"?"pending_dns":"active";claim.unfrozenAt=new Date(now).toISOString();delete claim.frozenAt;claim.updatedAt=new Date(now).toISOString();}else{claim.status="reclaimed";claim.reclaimedAt=new Date(now).toISOString();st.reclaimedClaims.push({...claim});delete st.claims[claim.domain];continue;}}if(claim.status!=="frozen"){const days=Number(claim.activeSeconds||0)/86400;const target=days>=30?90:days>=7?60:30;if(target>Number(claim.durationDays||30)){claim.durationDays=target;claim.upgradeLevel=target;claim.expiresAt=now+target*86400000;claim.updatedAt=new Date(now).toISOString();st.notifications.push({id:crypto.randomUUID(),userId,text:"域名有效期已升级为 "+target+" 天："+claim.domain,status:"queued",attempts:0,createdAt:new Date(now).toISOString()});}}}});
     }
   }
+  function transferEncryptionKey() {
+    const secret=String(env.QTDNS_TRANSFER_ENCRYPTION_SECRET||env.QTDNS_WEBHOOK_SECRET||webhookSecret||botToken||"");
+    if(!secret)throw Object.assign(new Error("TRANSFER_STORAGE_UNAVAILABLE"),{status:503});
+    return crypto.createHash("sha256").update("qtdns-domain-transfer-v1:").update(secret).digest();
+  }
+  function decryptTransferCode(record) {
+    const decipher=crypto.createDecipheriv("aes-256-gcm",transferEncryptionKey(),Buffer.from(record.authCodeIv,"base64"));
+    decipher.setAuthTag(Buffer.from(record.authCodeTag,"base64"));
+    return Buffer.concat([decipher.update(Buffer.from(record.authCodeCiphertext,"base64")),decipher.final()]).toString("utf8");
+  }
+  const realTransferEnabled=String(env.ENABLE_REAL_TRANSFER||"false")==="true"&&provider.mode==="REAL"&&provider.transferEnabled===true;
+  async function processDomainTransfers() {
+    if(!realTransferEnabled||typeof provider.requestDomainTransfer!=="function"||typeof provider.getDomainTransfer!=="function"||typeof provider.getAsyncOperation!=="function")return;
+    const now=Date.now();
+    const submitting=await read(st=>Object.values(st.domainTransferRecords||{}).filter(x=>x.direction==="in"&&x.status==="pending_review"&&!x.operationId&&Number(x.nextAttemptAt||0)<=now).slice(0,3));
+    for(const snapshot of submitting) {
+      const claimed=await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.status!=="pending_review"||x.operationId)return false;x.status="submitting";x.fulfillment="provider_submission";x.submissionStartedAt=new Date().toISOString();x.updatedAt=new Date().toISOString();return true;});
+      if(!claimed)continue;
+      let providerRequestStarted=false;
+      try {
+        const contacts=await provider.getDefaultContacts();
+        const authCode=decryptTransferCode(snapshot);
+        providerRequestStarted=true;
+        const submitted=await provider.requestDomainTransfer(snapshot.domain,{autoRenew:false,privacyProtection:{level:"high",userConsent:true},contacts,authCode});
+        const operationId=String(submitted.operationId||"");
+        if(!operationId)throw Object.assign(new Error("TRANSFER_OPERATION_ID_MISSING"),{status:502});
+        await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.status!=="submitting")return;x.operationId=operationId;x.status="transferring";x.fulfillment="provider_async";x.providerAcceptedAt=new Date().toISOString();x.nextPollAt=Date.now()+60000;x.updatedAt=new Date().toISOString();delete x.failReason;});
+      } catch(error) {
+        const status=Number(error.status)||0;
+        if(status===401||status===403||status===429||status>=500)console.warn("[domain-transfer] provider request unavailable",{status,recordId:snapshot.id,code:String(error.message||"REQUEST_FAILED").slice(0,48)});
+        await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.status!=="submitting")return;if(providerRequestStarted&&(status>=500||!status)){x.status="transferring";x.fulfillment="provider_submission_unknown";x.failReason="提交结果正在核对，系统将查询注册商状态，不会重复发起。";x.nextPollAt=Date.now()+60000;}else if(error.message==="CONTACT_DETAILS_REQUIRED"||error.message==="CONTACT_CREATE_FAILED"){x.status="failed";x.fulfillment="contact_configuration_required";x.failReason="当前联系人资料未完成配置，请联系客服补全资料后重新提交。";x.failedAt=new Date().toISOString();}else if(status===401||status===403||status===429||status>=500||!status){x.status="pending_review";x.fulfillment="provider_retry";x.failReason="当前暂不可读取办理状态，系统将在稍后重试。";x.nextAttemptAt=Date.now()+300000;}else{x.status="failed";x.fulfillment="provider_rejected";x.failReason="注册商未接受该申请，请核对转移码与域名条件后重提。";x.failedAt=new Date().toISOString();}x.updatedAt=new Date().toISOString();});
+      }
+    }
+    const polling=await read(st=>Object.values(st.domainTransferRecords||{}).filter(x=>x.direction==="in"&&x.status==="transferring"&&Number(x.nextPollAt||0)<=now).slice(0,3));
+    for(const snapshot of polling) {
+      try {
+        const operation=snapshot.operationId?await provider.getAsyncOperation(snapshot.operationId):null;
+        let transfer;
+        try{transfer=await provider.getDomainTransfer(snapshot.domain);}
+        catch(error){
+          if(operation&&String(operation.data?.status||"").toLowerCase()==="failed"){
+            await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.status!=="transferring")return;x.status="failed";x.failedAt=new Date().toISOString();x.failReason="注册商未能完成转入，请检查原注册商状态和转移码后重提。";x.updatedAt=new Date().toISOString();x.nextPollAt=null;});
+            continue;
+          }
+          throw error;
+        }
+        const asyncStatus=String(operation?.data?.status||"pending").toLowerCase();
+        const transferStatus=String(transfer.data?.status||"pending").toLowerCase();
+        let status="transferring",failReason=null;
+        if((operation&&asyncStatus==="failed")||transferStatus==="failed"){status="failed";failReason="注册商未能完成转入，请检查原注册商状态和转移码后重提。";}
+        else if(["completed","success"].includes(transferStatus)){status="completed";}
+        else if(["cancelled","canceled"].includes(transferStatus)){status="cancelled";}
+        await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.operationId!==snapshot.operationId||x.status!=="transferring")return;x.status=status;x.updatedAt=new Date().toISOString();x.nextPollAt=status==="transferring"?Date.now()+60000:null;if(status==="completed"){x.completedAt=new Date().toISOString();x.failReason=null;}else if(status==="failed"){x.failedAt=new Date().toISOString();x.failReason=failReason;}else if(status==="cancelled"){x.cancelledAt=new Date().toISOString();x.failReason=null;}});
+      } catch(error) {
+        const status=Number(error.status)||0;
+        if(status===401||status===403||status===429||status>=500)console.warn("[domain-transfer] status poll unavailable",{status,recordId:snapshot.id,code:String(error.message||"REQUEST_FAILED").slice(0,48)});
+        await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.operationId!==snapshot.operationId||x.status!=="transferring")return;x.nextPollAt=Date.now()+(status===401||status===403?300000:60000);x.updatedAt=new Date().toISOString();});
+      }
+    }
+  }
+  const transferWorker=options.disableWorker?null:setInterval(()=>processDomainTransfers().catch(()=>{}),10000);
+  if(transferWorker&&transferWorker.unref)transferWorker.unref();
   async function recoverPendingOrders() {
     const pending=await read(s=>Object.values(s.orders).filter(o=>["charging","payment_confirmed","awaiting_confirmation","processing"].includes(o.status)).slice(0,20));
     for(const order of pending) {
@@ -868,7 +930,7 @@ function createApiServer(options = {}) {
         const code=String(b.authCode||"").trim();
         if(code.length<6||code.length>256||!/^[\x21-\x7e]+$/.test(code))return send(res,400,{code:"INVALID_TRANSFER_CODE",message:"转移码格式不正确，请检查后重试。"});
         const years=Number(b.years||1);
-        if(![1,2,3,5,10].includes(years))return send(res,400,{code:"INVALID_TRANSFER_YEARS",message:"请选择有效的转入年限。"});
+        if(years!==1)return send(res,400,{code:"INVALID_TRANSFER_YEARS",message:"请选择有效的转入年限。"});
         const details=String(b.details||"").trim().slice(0,500);
         const idem=String(req.headers["idempotency-key"]||"").trim().slice(0,128);
         const secret=String(env.QTDNS_TRANSFER_ENCRYPTION_SECRET||env.QTDNS_WEBHOOK_SECRET||webhookSecret||botToken||"");
@@ -877,14 +939,26 @@ function createApiServer(options = {}) {
         const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv("aes-256-gcm",key,iv);
         const encrypted=Buffer.concat([cipher.update(code,"utf8"),cipher.final()]);
         const createdAt=new Date().toISOString();
-        const record={id:crypto.randomUUID(),userId:String(user.id),direction:"in",domain,years,details,maskedAuthCode:code.length>8?code.slice(0,2)+"••••"+code.slice(-2):"••••••",authCodeCiphertext:encrypted.toString("base64"),authCodeIv:iv.toString("base64"),authCodeTag:cipher.getAuthTag().toString("base64"),status:"pending_review",fulfillment:"internal_queue",idempotencyKey:idem||null,createdAt,updatedAt:createdAt,estimatedCompletion:"通常需等待数天，具体以原注册商处理为准"};
+        const record={id:crypto.randomUUID(),userId:String(user.id),direction:"in",domain,years,details,maskedAuthCode:code.length>8?code.slice(0,2)+"••••"+code.slice(-2):"••••••",authCodeCiphertext:encrypted.toString("base64"),authCodeIv:iv.toString("base64"),authCodeTag:cipher.getAuthTag().toString("base64"),status:"pending_review",fulfillment:realTransferEnabled?"provider_queue":"provider_disabled",idempotencyKey:idem||null,createdAt,updatedAt:createdAt,estimatedCompletion:"通常需等待数天，具体以原注册商处理为准"};
         const result=await mutate(st=>{
           st.domainTransferRecords||={};
           if(idem){const old=Object.values(st.domainTransferRecords).find(x=>x.userId===String(user.id)&&x.direction==="in"&&x.idempotencyKey===idem);if(old)return {item:old,duplicate:true};}
+          const active=Object.values(st.domainTransferRecords).find(x=>x.direction==="in"&&x.domain===domain&&["pending_review","submitting","transferring"].includes(x.status));
+          if(active)return {active:true};
           st.domainTransferRecords[record.id]=record;return {item:record,duplicate:false};
         });
+        if(result.active)return send(res,409,{code:"TRANSFER_ALREADY_IN_PROGRESS",message:"该域名已有转入申请正在处理中，请在申请记录中查看进度。"});
         const item=result.item;
-        return send(res,result.duplicate?200:202,{item:{id:item.id,domain:item.domain,years:item.years,maskedAuthCode:item.maskedAuthCode,status:item.status,createdAt:item.createdAt,updatedAt:item.updatedAt,estimatedCompletion:item.estimatedCompletion},notice:"申请已提交，当前状态为待处理；完成时间以服务端后续更新为准。"});
+        return send(res,result.duplicate?200:202,{item:{id:item.id,domain:item.domain,years:item.years,maskedAuthCode:item.maskedAuthCode,status:item.status,createdAt:item.createdAt,updatedAt:item.updatedAt,estimatedCompletion:item.estimatedCompletion},notice:realTransferEnabled?"申请已受理，系统正在向注册商提交并自动同步状态。":"申请已安全保存；自动转入办理当前未开启，暂不向注册商提交。"});
+      }
+      if(p==="/api/v1/domain-transfers/in/quote"&&req.method==="GET"){
+        await auth(req,{});
+        const raw=String(u.searchParams.get("domain")||"").trim(),domain=domainToASCII(raw).toLowerCase();
+        if(!domain||!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_TRANSFER_DOMAIN",message:"域名格式不正确。"});
+        const pools=await enabledPoolSuffixes();if(pools.some(suffix=>domain.endsWith(suffix)))return send(res,400,{code:"SECONDARY_DOMAIN_NOT_SUPPORTED",message:"仅支持正式顶级域名转入。"});
+        if(provider.mode!=="REAL"||typeof provider.getTransferPrice!=="function")return send(res,503,{code:"TRANSFER_QUOTE_UNAVAILABLE",message:"当前暂不可读取实时转入报价。"});
+        try{const quote=await provider.getTransferPrice(domain);return send(res,200,{domain,quote:{amount:quote.amount,currency:quote.currency,years:quote.years||1,priceClass:quote.priceClass||"standard"}});}
+        catch(error){const status=Number(error.status)||0;if(status===401||status===403||status===429||status>=500)console.warn("[domain-transfer] quote unavailable",{status,domain,code:String(error.message||"REQUEST_FAILED").slice(0,48)});return send(res,503,{code:"TRANSFER_QUOTE_UNAVAILABLE",message:"当前暂不可读取实时转入报价，请稍后重试。"});}
       }
       if(p==="/api/v1/domain-transfers/in"&&req.method==="GET"){
         const user=await auth(req,{}),q=String(u.searchParams.get("q")||"").trim().toLowerCase(),status=String(u.searchParams.get("status")||"");
@@ -900,14 +974,15 @@ function createApiServer(options = {}) {
           return send(res,200,{item:{id:item.id,domain:item.domain,years:item.years,maskedAuthCode:item.maskedAuthCode,status:item.status,createdAt:item.createdAt,updatedAt:item.updatedAt,estimatedCompletion:item.estimatedCompletion,failReason:item.failReason||null}});
         }
         if(req.method==="POST"&&action==="cancel"){
-          const changed=await mutate(st=>{const item=st.domainTransferRecords?.[id];if(!item||item.direction!=="in"||item.userId!==String(user.id))return "missing";if(!["pending_review","queued_for_manual_delivery","transferring"].includes(item.status))return "closed";item.status="cancelled";item.updatedAt=new Date().toISOString();return "ok";});
+          const changed=await mutate(st=>{const item=st.domainTransferRecords?.[id];if(!item||item.direction!=="in"||item.userId!==String(user.id))return "missing";if(item.status!=="pending_review"||item.operationId)return "closed";item.status="cancelled";item.updatedAt=new Date().toISOString();return "ok";});
           if(changed==="missing")return send(res,404,{code:"TRANSFER_NOT_FOUND",message:"未找到该申请记录。"});
           if(changed==="closed")return send(res,409,{code:"TRANSFER_NOT_CANCELLABLE",message:"当前申请状态不可撤销。"});
           return send(res,200,{cancelled:true});
         }
         if(req.method==="POST"&&action==="retry"){
-          const next=await mutate(st=>{const old=st.domainTransferRecords?.[id];if(!old||old.direction!=="in"||old.userId!==String(user.id))return {error:"missing"};if(!["failed","cancelled"].includes(old.status)||!old.authCodeCiphertext)return {error:"closed"};const item={...old,id:crypto.randomUUID(),status:"pending_review",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),idempotencyKey:null,failReason:null};st.domainTransferRecords[item.id]=item;return {item};});
+          const next=await mutate(st=>{const old=st.domainTransferRecords?.[id];if(!old||old.direction!=="in"||old.userId!==String(user.id))return {error:"missing"};if(!["failed","cancelled"].includes(old.status)||!old.authCodeCiphertext)return {error:"closed"};const active=Object.values(st.domainTransferRecords||{}).find(x=>x.direction==="in"&&x.domain===old.domain&&["pending_review","submitting","transferring"].includes(x.status));if(active)return {error:"active"};const item={...old,id:crypto.randomUUID(),status:"pending_review",fulfillment:realTransferEnabled?"provider_queue":"provider_disabled",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),idempotencyKey:null,failReason:null};delete item.operationId;delete item.nextPollAt;delete item.nextAttemptAt;delete item.submissionStartedAt;st.domainTransferRecords[item.id]=item;return {item};});
           if(next.error==="missing")return send(res,404,{code:"TRANSFER_NOT_FOUND",message:"未找到该申请记录。"});
+          if(next.error==="active")return send(res,409,{code:"TRANSFER_ALREADY_IN_PROGRESS",message:"该域名已有申请正在处理中。"});
           if(next.error)return send(res,409,{code:"TRANSFER_NOT_RETRYABLE",message:"当前申请暂不可重新提交，请重新填写转移码。"});
           const x=next.item;return send(res,202,{item:{id:x.id,domain:x.domain,years:x.years,maskedAuthCode:x.maskedAuthCode,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt},notice:"已重新提交，当前状态为待处理。"});
         }
@@ -953,8 +1028,8 @@ function createApiServer(options = {}) {
     }
   }
   const server=http.createServer((req,res)=>{route(req,res).catch(()=>send(res,500,{code:"INTERNAL_ERROR"}));});
-  server.on("close",()=>{if(worker)clearInterval(worker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);});
-  server.locals={provider,notifyWorker,recoverPendingOrders,sweepClaimMembership,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile};
+  server.on("close",()=>{if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);});
+  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile};
   return server;
 }
 if(require.main===module){
