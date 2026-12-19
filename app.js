@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.19-cloud-console-r4 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r4";
+/* QT DNS asset build: 2026.12.19-cloud-console-r5 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r5";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "sending", "monitoring", "ai"];
@@ -199,7 +199,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r4";
   $("#redeem90")?.addEventListener("click",e=>redeemPoints(90,e.currentTarget));
   $("#redeem180")?.addEventListener("click",e=>redeemPoints(180,e.currentTarget));
   $("#copyInviteCode")?.addEventListener("click",async()=>{if(!inviteCode){await loadBenefits();}if(!inviteCode){toast("暂时无法读取邀请编号");return;}try{await navigator.clipboard.writeText(inviteCode);toast("邀请编号已复制");}catch{toast("复制失败，请稍后重试");}});
-  async function openOfficialGroup(event){event?.preventDefault?.();if(!safeW||typeof safeW.openSafeWLink!=="function"){toast("请从本平台客户端进入官方群入口；当前客户端未提供群内导航能力。");return;}try{const config=await apiRequest("/api/v1/public/config"),url=String(config.officialGroupUrl||"").trim();if(!/^https:\/\/sfw\.bar\/\+[A-Za-z0-9_-]+$/i.test(url)){toast("官方群入口暂不可用，请联系官方客服 qingtian_boss。");return;}safeW.openSafeWLink(url);}catch(error){notifySdkError("group navigation",error);toast("官方群入口暂不可用，请稍后重试。");}}
+  async function openOfficialGroup(event){event?.preventDefault?.();if(!safeW||typeof safeW.openSafeWLink!=="function"){toast("当前客户端未提供群导航能力。请在 SafeW 内搜索官方客服 qingtian_boss，发送“官方群入口”获取平台内邀请。");return;}try{const config=await apiRequest("/api/v1/public/config"),url=String(config.officialGroupUrl||"").trim();if(!/^https:\/\/sfw\.bar\/\+[A-Za-z0-9_-]+$/i.test(url)){toast("官方群入口暂不可用，请联系官方客服 qingtian_boss。");return;}safeW.openSafeWLink(url);}catch(error){notifySdkError("group navigation",error);toast("官方群入口暂不可用，请稍后重试。");}}
   $("#officialCheckinLink")?.addEventListener("click",openOfficialGroup);
   
   $("#bindInvite")?.addEventListener("click",async()=>{const button=$("#bindInvite"),code=$("#inviteBindCode").value.trim();if(!/^\d{4,20}$/.test(code)){$("#benefitsStatus").textContent="邀请编号需为 4–20 位数字。";return;}button.disabled=true;button.textContent="绑定中…";try{const result=await apiRequest("/api/v1/invites/bind",{method:"POST",body:{code}});$("#benefitsStatus").textContent=result.binding?.status==="risk_review"?"邀请关系已记录，因风控规则进入人工复核。":"邀请关系已永久绑定；完成群内签到后计入有效邀请。";$("#inviteBindCode").value="";}catch(error){$("#benefitsStatus").textContent=error.message||"邀请绑定失败。";}finally{button.disabled=false;button.textContent="绑定邀请关系";}});
@@ -1629,3 +1629,5 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r4";
   if (initialPage === "me") { /* panels are initialized above */ }
   // SafeW identity and group membership are verified together at initial launch.
 })();
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
