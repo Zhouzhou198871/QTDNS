@@ -499,6 +499,7 @@
       recordsButton.addEventListener("click", () => {
         $("#recordDomain").value = item.domain;
         updateRecordDomainHint();
+        $("#recordStatus").textContent = item.managementMode ? "该域名属于外部二级域名；当前为外部解析 / 人工队列，本系统未接管其 DNS，线上记录不会伪装成已同步。" : "已选择域名；点击刷新以读取实际 DNS 记录。";
         showTab("records");
       });
       actions.append(recordsButton);
