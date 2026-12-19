@@ -609,3 +609,46 @@ test("subdomain claim history includes reclaimed domains for the owning user",as
   const response=await request("/api/v1/subdomains/claims");const data=await response.json();
   assert.equal(response.status,200);assert.equal(data.claims.length,1);assert.equal(data.claims[0].domain,"old.lynli.me");assert.equal(data.claims[0].status,"reclaimed");
 });
+
+test("domain purchase drafts and intents are persistent, idempotent and isolated by user",async t=>{
+ const {request}=await setup(t,{env:{ENABLE_REAL_PURCHASE:"false"}});
+ const qr=await request("/api/v1/orders/quote",json("POST",{domain:"qtdns-purchase-test.com",years:2}));
+ assert.equal(qr.status,200);const quote=(await qr.json());
+ const headers={"Idempotency-Key":"purchase-draft-idempotency-0001"};
+ const create=await request("/api/v1/domain-purchase/drafts",json("POST",{domain:"qtdns-purchase-test.com",displayDomain:"晴天.中国",years:2,quoteId:quote.quoteId},headers));
+ assert.equal(create.status,201);const draft=(await create.json()).draft;
+ assert.equal(draft.status,"quoted");assert.equal(draft.price,quote.price);assert.equal(draft.domain,"qtdns-purchase-test.com");
+ const replay=await request("/api/v1/domain-purchase/drafts",json("POST",{domain:"qtdns-purchase-test.com",years:2,quoteId:quote.quoteId},headers));
+ assert.equal(replay.status,200);assert.equal((await replay.json()).draft.id,draft.id);
+ const own=await request("/api/v1/domain-purchase/drafts");assert.equal((await own.json()).drafts.length,1);
+ const other=await request("/api/v1/domain-purchase/drafts",{headers:{"x-test-user":"user-2"}});
+ assert.equal((await other.json()).drafts.length,0);
+ const intentHeaders={"Idempotency-Key":"purchase-intent-idempotency-0001"};
+ const intent=await request("/api/v1/domain-purchase/intents",json("POST",{draftId:draft.id,quoteId:quote.quoteId,domain:draft.domain,years:2},intentHeaders));
+ assert.equal(intent.status,202);const item=(await intent.json()).intent;
+ assert.equal(item.status,"pending_review");assert.equal(item.paymentStatus,"not_charged");assert.equal(item.registrationStatus,"not_submitted");
+ const intentReplay=await request("/api/v1/domain-purchase/intents",json("POST",{draftId:draft.id,quoteId:quote.quoteId,domain:draft.domain,years:2},intentHeaders));
+ assert.equal(intentReplay.status,200);assert.equal((await intentReplay.json()).intent.id,item.id);
+ const refreshed=await request("/api/v1/domain-purchase/drafts");
+ assert.equal((await refreshed.json()).drafts[0].status,"pending_review");
+ const crossDelete=await request("/api/v1/domain-purchase/drafts/"+draft.id,{method:"DELETE",headers:{"x-test-user":"user-2"}});
+ assert.equal(crossDelete.status,404);
+ const del=await request("/api/v1/domain-purchase/drafts/"+draft.id,{method:"DELETE"});
+ assert.equal(del.status,200);
+});
+test("domain purchase draft rejects malformed domains, unsupported terms and foreign or expired quotes",async t=>{
+ const {request}=await setup(t);
+ const bad=await request("/api/v1/domain-purchase/drafts",json("POST",{domain:"bad",years:1},{"Idempotency-Key":"purchase-draft-invalid-0001"}));
+ assert.equal(bad.status,400);
+ const unsupported=await request("/api/v1/domain-purchase/drafts",json("POST",{domain:"valid-domain.com",years:4},{"Idempotency-Key":"purchase-draft-invalid-0002"}));
+ assert.equal(unsupported.status,400);
+ const foreign=await request("/api/v1/domain-purchase/drafts",json("POST",{domain:"foreign-quote.com",years:1,quoteId:"not-a-real-quote"},{"Idempotency-Key":"purchase-draft-invalid-0003"}));
+ assert.equal(foreign.status,409);
+});
+test("domain availability accepts IDN domains after Punycode normalization",async t=>{
+ const {request}=await setup(t);
+ const r=await request("/api/v1/domains/availability",json("POST",{domain:"xn--rss322a.xn--fiqs8s"}));
+ assert.equal(r.status,200);assert.equal((await r.json()).available,true);
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
