@@ -602,5 +602,3 @@ test("formal domain availability never reports fake availability when upstream r
   assert.equal(r.status,401);assert.equal(data.message,"查询服务暂不可用，请稍后重试。");assert.equal(data.available,undefined);
   assert.equal(JSON.stringify(data).includes("raw upstream detail"),false);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
