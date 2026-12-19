@@ -69,8 +69,7 @@
     $("#homeUserId").textContent = safeNumericId;
     $("#profileName").textContent = displayName || safeUser.username || "聊天账号用户";
     $("#profileId").textContent = `账号编号：${safeNumericId}`;
-    $("#homeIdentityState").textContent = "身份已读取";
-    $("#homeMiniappState").textContent = safeW && safeW.initData ? "已连接 · 待验证" : "已读取身份";
+    $("#homeMiniappState").textContent = safeW && safeW.initData ? "等待服务端身份确认" : "未登录";
     if (safeUser.photo_url || safeUser.photoUrl) {
       $("#homeUserAvatar").src = safeUser.photo_url || safeUser.photoUrl;
       $("#profileAvatar").src = safeUser.photo_url || safeUser.photoUrl;
@@ -86,7 +85,6 @@
     $("#profileId").textContent = "请从机器人聊天入口进入小程序";
     $("#boundState").textContent = "等待绑定";
     $("#homeMiniappState").textContent = "未绑定";
-    $("#homeIdentityState").textContent = "等待机器人身份";
   }
 
   function renderMembership(membership) {
@@ -101,12 +99,22 @@
     document.body.classList.toggle("membership-pending", false);
     document.body.classList.toggle("membership-verified", ready);
     document.body.classList.remove("membership-restricted");
-    $("#membershipCheckMessage").textContent = ready
-      ? "两项社群资格均已核验通过，正在为你开放小程序。"
-      : "请加入未通过的群组，然后点击重新核验。";
-    $("#followGateStatus").textContent = ready ? "两项群成员资格已由服务器核验通过。" : "等待服务器核验两个群组成员资格。";
+    const admin=Boolean(membership&&membership.adminWhitelist);
+    $("#membershipCheckMessage").textContent = admin ? "管理员白名单：无需社群核验。" : ready ? "两项社群资格均已核验通过。" : "请加入未通过的群组，然后点击重新核验。";
+    $("#followGateStatus").textContent = admin ? "管理员白名单已由服务端确认。" : ready ? "两项群成员资格已由服务器核验通过。" : "等待服务器核验两个群组成员资格。";
   }
 
+  async function loadAccountLimits() {
+    const balance=$("#balance"), state=$("#accountState");
+    if(!safeW||!safeW.initData){balance.textContent="暂不可读取";state.textContent="请从小程序入口登录后读取服务端额度";return;}
+    state.textContent="正在读取服务端内部限额…";
+    try {
+      const data=await apiRequest("/api/v1/account/limits");
+      balance.textContent="$"+Number(data.dailyUserRemaining||0).toFixed(2);
+      state.textContent="今日个人剩余额度 $"+Number(data.dailyUserRemaining||0).toFixed(2)+" / $"+Number(data.dailyUserLimit||0).toFixed(2)+" · 单笔上限 $"+Number(data.singleOrderLimit||0).toFixed(2)+" · 已用 $"+Number(data.dailyUserUsed||0).toFixed(2);
+    } catch(error) { balance.textContent="暂不可用";state.textContent=error.message||"服务端额度暂不可用"; }
+  }
+  loadAccountLimits();
   async function runMembershipCheck() {
     if (!safeW || !safeW.initData) {
       $("#membershipCheckMessage").textContent = "请从 @QTDNSbot 的小程序入口打开，才能安全识别账号。";
@@ -119,15 +127,15 @@
       if (!data.authenticated) throw new Error(data.message || "身份验证失败");
       renderMembership(data.membership);
       $("#accountState").textContent = "账号已验证";
-      $("#homeIdentityState").textContent = "服务端已验证";
+      loadAccountLimits();
       $("#accountSecurityText").textContent = "身份凭证有效，群成员状态由服务器实时核验。";
       $("#boundState").textContent = "已绑定并登录";
-      $("#homeMiniappState").textContent = data.membership && data.membership.verified ? "已通过社群核验" : "等待社群核验";
+      $("#homeMiniappState").textContent = data.membership && data.membership.adminWhitelist ? "管理员白名单" : data.membership && data.membership.verified ? "已通过社群核验" : "等待社群核验";
       if (data.user && data.user.name) $("#profileName").textContent = data.user.name;
     } catch (error) {
       document.body.classList.remove("membership-pending", "membership-restricted");
       $("#membershipCheckMessage").textContent = error.message || "身份核验暂不可用；页面仍可浏览，涉及账号的操作会由服务端单独验证。";
-      $("#accountState").textContent = "身份/社群核验未完成";
+      $("#accountState").textContent = "账户额度暂不可读取；身份验证未完成";
     } finally {
       $("#retryMembershipCheck").disabled = false;
     }
@@ -429,44 +437,6 @@
   });
   renderRecentSearches();
 
-  $("#checkServiceHealth").addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    if (!apiBase) {
-      $("#healthCheckStatus").textContent = "服务接口尚未配置；尚未发起连接请求。";
-      return;
-    }
-    button.disabled = true;
-    $("#healthCheckStatus").textContent = "正在检查 API 服务……";
-    try {
-      const health = await apiRequest("/health");
-      if (health.status !== "ok") throw new Error("健康检查未返回正常状态。");
-      if (!health.integrations || typeof health.integrations !== "object" || Array.isArray(health.integrations)) {
-        throw new Error("健康检查未返回集成状态。");
-      }
-      const integrationEntries = Object.entries(health.integrations);
-      if (integrationEntries.length === 0) throw new Error("健康检查中的集成状态为空。");
-      const names = {
-        safeWAuth: "SafeW 身份",
-        domainProvider: "域名服务",
-        domains: "域名管理",
-        orders: "订单",
-        subdomains: "二级域名",
-      };
-      const healthyStates = new Set(["ready", "connected", "active", "available", "transactional", "worker_enabled", "enabled"]);
-      const pending = integrationEntries
-        .filter(([, state]) => !healthyStates.has(String(state)))
-        .map(([name]) => names[name] || name);
-      $("#healthCheckStatus").textContent = pending.length
-        ? `API 服务可达；待接入：${pending.join("、")}。`
-        : "API 服务可达；未发现待接入项目。";
-      $("#homeDomainServiceState").textContent = pending.length ? "业务集成待接入" : "API 已连接";
-    } catch (error) {
-      $("#healthCheckStatus").textContent = `连接检查失败：${error.message}`;
-      $("#homeDomainServiceState").textContent = "暂不可用";
-    } finally {
-      button.disabled = false;
-    }
-  });
 
   function invalidateCurrentSearch() {
     searchSequence += 1;
@@ -514,11 +484,12 @@
       domain.textContent = item.domain;
       const state = document.createElement("span");
       state.className = "service-badge";
-      state.textContent = String(item.status || "状态未知");
+      const statusLabels={preconfigured_external:"管理员预置 · 外部资产",active:"正常",expired:"已到期",pending_dns:"解析待处理"};
+      state.textContent = statusLabels[item.status] || String(item.status || "状态未知");
       heading.append(domain, state);
       const meta = document.createElement("p");
       meta.className = "commerce-card-summary";
-      meta.textContent = item.expiresAt ? `到期时间：${String(item.expiresAt)}` : "到期信息暂不可用";
+      meta.textContent = item.managementMode ? "外部解析 / 人工队列 · 未同步上游托管状态 · 未验证注册商控制权" : item.expiresAt ? `到期时间：${String(item.expiresAt)}` : "到期信息暂不可用";
       const actions = document.createElement("div");
       actions.className = "commerce-card-actions";
       const recordsButton = document.createElement("button");
@@ -531,7 +502,7 @@
         showTab("records");
       });
       actions.append(recordsButton);
-      const detail=document.createElement("details");const summary=document.createElement("summary");summary.textContent="域名详情";const info=document.createElement("p");info.textContent="域名："+item.domain+" · 状态："+String(item.status||"未知")+" · 到期："+String(item.expiresAt||"暂无数据");detail.append(summary,info);actions.append(detail);
+      const detail=document.createElement("details");const summary=document.createElement("summary");summary.textContent="域名详情";const info=document.createElement("p");info.textContent="域名："+item.domain+" · 状态："+(item.managementMode?"管理员预置 · 外部解析人工队列":String(item.status||"未知"))+" · "+(item.ownershipVerified===false?"注册商控制权未验证":"到期："+String(item.expiresAt||"暂无数据"));detail.append(summary,info);actions.append(detail);
       for(const [label,action] of [["续费申请","renew"],["NS申请","nameservers"],["域名锁","domain_lock"],["隐私保护","whois_privacy"]]){
         const button=document.createElement("button");button.type="button";button.className="text-button";button.textContent=label;
         button.addEventListener("click",async()=>{button.disabled=true;try{const result=await apiRequest("/api/v1/domains/"+encodeURIComponent(item.domain)+"/actions",{method:"POST",body:{action,payload:{source:"domain_asset"}}});toast(result.notice||"已进入内部处理队列");}catch(e){toast(e.message||"申请未提交");}finally{button.disabled=false;}});
@@ -559,11 +530,11 @@
         return { ...item, domain };
       });
       renderDomainAssets();
-      $("#homeDomainServiceState").textContent = "服务端已响应";
+      if(data.upstreamStatus==="unauthenticated")$("#domainCount").textContent=serverDomains.length+" 个内部资产；上游认证待完成";
+      else if(data.upstreamStatus!=="authenticated")$("#domainCount").textContent=serverDomains.length+" 个内部资产；上游暂不可用";
     } catch (error) {
       $("#domainCount").textContent = `同步失败：${error.message}`;
       renderEmptyCommerceList("#domainList", "域名列表暂不可用", "同步失败不会影响已有域名；稍后可重试。");
-      $("#homeDomainServiceState").textContent = "暂不可用";
     }
   }
 
@@ -765,11 +736,38 @@
       : `已检查格式：${domain}。未查询线上可用性，也未获取价格。`;
 
     if (!apiBase) {
-      $("#addDomainToCart").disabled = false;
+      $("#addDomainToCart").disabled = true;
       return;
     }
 
     try {
+      if(!name.includes(".") && $("#domainSuffix").value===".lynli.me"){
+        currentSearch={domain,years,available:false,internalClaimable:true};
+        $("#searchResultStatus").textContent="内部二级域名候选："+domain+"。这是领取流程，不是正式域名购买。";
+        $("#searchMessage").textContent="点击下方按钮进入二级域名领取，最终以服务端前缀校验为准。";
+        $("#addDomainToCart").textContent="前往领取";
+        $("#addDomainToCart").disabled=false;return;
+      }
+      $("#addDomainToCart").textContent="加入待购清单";
+      const localSearch=await apiRequest("/api/v1/subdomains/search?q="+encodeURIComponent(name));
+      const localItems=Array.isArray(localSearch.items)?localSearch.items:[];
+      const exactLocal=localItems.find(item=>String(item.domain||"").toLowerCase()===domain);
+      if(exactLocal || (localItems.length && !name.includes("."))){
+        if(sequence!==searchSequence)return;
+        const matches=exactLocal?[exactLocal]:localItems;
+        const picker=document.createElement("select");picker.id="internalDomainMatch";picker.setAttribute("aria-label","选择匹配的内部二级域名");
+        for(const item of matches)picker.add(new Option(item.domain,item.domain));
+        const resultBox=$("#domainSearchResult"), oldPicker=$("#internalDomainMatch");if(oldPicker)oldPicker.remove();
+        $("#searchResultDomain").textContent=matches[0].domain;
+        resultBox.insertBefore(picker,$("#searchResultStatus"));
+        const selected=()=>matches.find(x=>x.domain===picker.value)||matches[0];
+        currentSearch={domain:selected().domain,years,available:false,internal:true};
+        picker.addEventListener("change",()=>{currentSearch.domain=picker.value;$("#searchResultDomain").textContent=picker.value;});
+        $("#searchResultStatus").textContent="匹配到 "+matches.length+" 个内部二级域名资产；外部解析 / 人工队列，不属于正式域名购买。";
+        $("#searchMessage").textContent="选择域名后可打开“我的域名”查看详情和管理。";
+        $("#addDomainToCart").textContent="查看我的域名";
+        $("#addDomainToCart").disabled=false;return;
+      }
       const result = await apiRequest("/api/v1/domains/availability", {
         method: "POST",
         body: { domain, years },
@@ -792,7 +790,7 @@
         } catch (quoteError) { price=" 报价暂不可用："+(quoteError.message||"请稍后重试")+"。"; }
         $("#searchResultStatus").textContent = `服务端报告该域名可注册；这不是购买确认。${price}`;
         $("#searchMessage").textContent = "可用性查询完成，加入清单仍不会购买域名。";
-        $("#addDomainToCart").disabled = false;
+        $("#addDomainToCart").disabled = !currentSearch.quoteId;
       } else {
         $("#searchResultStatus").textContent = "服务端报告该域名当前不可注册。";
         $("#searchMessage").textContent = "域名不可注册，请尝试其他名称或后缀。";
@@ -801,14 +799,16 @@
     } catch (error) {
       if (sequence !== searchSequence) return;
       currentSearch.available = null;
-      $("#searchResultStatus").textContent = `线上查询未完成：${error.message} 未确认可用性或价格。`;
-      $("#searchMessage").textContent = "查询服务不可用；可以保存本地购买意向，但不可据此下单。";
-      $("#addDomainToCart").disabled = false;
+      $("#searchResultStatus").textContent = "上游认证未完成/暂不可查询："+error.message+"；未确认可用性或价格。";
+      $("#searchMessage").textContent = "未取得真实上游查询结果；不能将此域名标记为可购买。";
+      $("#addDomainToCart").disabled = true;
     }
   });
 
   $("#addDomainToCart").addEventListener("click", () => {
-    if (!currentSearch || currentSearch.available === false) return;
+    if(currentSearch&&currentSearch.internalClaimable){showTab("domains");$("#openSubdomainDialog").click();return;}
+    if(currentSearch&&currentSearch.internal){showTab("domains");if(typeof domainAssetSearch!=="undefined"){domainAssetSearch.value=currentSearch.domain;domainAssetSearch.dispatchEvent(new Event("input"));}return;}
+    if (!currentSearch || currentSearch.available !== true || !currentSearch.quoteId) return;
     if (purchaseCart.some((item) => item.domain === currentSearch.domain)) {
       $("#cartStatus").textContent = `${currentSearch.domain} 已在待购清单中。`;
       return;
@@ -816,7 +816,7 @@
     purchaseCart.push({
       domain: currentSearch.domain,
       years: currentSearch.years,
-      availability: currentSearch.available === true ? "服务端报告可用，尚未购买" : "未核验",
+      availability: "已取得服务端真实可用性与报价，尚未购买", quoteId: currentSearch.quoteId, price: currentSearch.price, currency: currentSearch.currency,
     });
     renderPurchaseCart();
     $("#cartStatus").textContent = "已加入本地待购清单；未创建订单、未提交服务端、未扣款。";
@@ -1239,7 +1239,6 @@
 
   renderRecordDrafts();
 
-  $("#homeDomainServiceState").textContent = apiBase ? "等待服务端验证" : "服务接口尚未配置";
   renderSubdomainIntents();
   if (initialPage === "domains") loadDomains();
   if (initialPage === "orders") loadOrders();
@@ -1315,3 +1314,5 @@
   if (initialPage === "me") { /* panels are initialized above */ }
   // SafeW identity and group membership are verified together at initial launch.
 })();
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

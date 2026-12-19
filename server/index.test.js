@@ -13,8 +13,8 @@ async function setup(t,options={}) {
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
     provider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",...options.env},
-    authUser:req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test"}),
-    membershipCheck:async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]}),
+    authUser:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
+    membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
   });
   await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
@@ -22,7 +22,7 @@ async function setup(t,options={}) {
   const base="http://127.0.0.1:"+server.address().port;
   const headers={"content-type":"application/json","x-test-user":"user-1"};
   const request=(url,opts={})=>fetch(base+url,{...opts,headers:{...headers,...opts.headers}});
-  return {request,provider,server,base};
+  return {request,provider,server,base,dataFile:path.join(dir,"state.json")};
 }
 const json=(method,body,extra={})=>({method,headers:{"content-type":"application/json",...extra},body:JSON.stringify(body)});
 async function createQuoted(request,domain="qtdns-test-001.com",key="idempotency-key-00000001") {
@@ -306,9 +306,10 @@ test("provider failures are returned as white-label Chinese messages",async t=>{
   const {request}=await setup(t,{provider,fetchImpl});
   const r=await request("/api/v1/domains");
   const body=await r.json();
-  assert.equal(r.status,401);
-  assert.equal(body.code,"SERVICE_AUTH_UNAVAILABLE");
-  assert.match(body.message,/域名服务暂时无法验证/);
+  assert.equal(r.status,200);
+  assert.equal(body.upstreamStatus,"unauthenticated");
+  assert.equal(body.upstreamMessage,"上游认证待完成");
+  assert.equal(body.domains.length,0);
   assert.doesNotMatch(JSON.stringify(body),/spaceship|private provider detail/i);
 });
 
@@ -408,3 +409,28 @@ test("gift action creates a server-side approval task",async t=>{
   const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"gift",payload:{recipient:"12345"}}));
   assert.equal(r.status,202);const item=(await r.json()).item;assert.equal(item.action,"gift");assert.equal(item.status,"mock_queued");
 });
+
+test("admin whitelist bypasses group membership and persists six preconfigured external domains idempotently",async t=>{
+  const {SpaceshipProvider}=require("./spaceship");
+  const fetchImpl=async()=>new Response(JSON.stringify({message:"private upstream error"}),{status:401});
+  const provider=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},fetchImpl);
+  const {request,dataFile}=await setup(t,{provider,fetchImpl,authUser:()=>({id:"14051706",name:"晴天",username:"nannan555"}),membershipCheck:async()=>{throw new Error("membership should not be called");}});
+  const auth=await request("/api/safew/auth",json("POST",{initData:"test"}));
+  assert.equal(auth.status,200);assert.equal((await auth.json()).membership.adminWhitelist,true);
+  const domains=await request("/api/v1/domains"),body=await domains.json();
+  assert.equal(domains.status,200);assert.equal(body.domains.length,6);assert.equal(body.upstreamStatus,"unauthenticated");assert.equal(body.upstreamMessage,"上游认证待完成");
+  const expected=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+  assert.deepEqual(body.domains.map(x=>x.domain).sort(),expected.sort());
+  assert.ok(body.domains.every(x=>x.userId==="14051706"&&x.dnsStatus==="external_manual_queue"&&x.ownershipVerified===false));
+  const again=await request("/api/v1/domains");assert.equal((await again.json()).domains.length,6);
+  const claims=await request("/api/v1/subdomains/claims");assert.equal((await claims.json()).claims.length,6);
+  const search=await request("/api/v1/subdomains/search?q=shuji");assert.equal((await search.json()).items[0].domain,"shuji.cc.cd");
+  const persisted=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(Object.keys(persisted.managedDomains).length,6);
+});
+test("account limits show real internal caps and usage, not an upstream balance",async t=>{
+  const {request}=await setup(t,{env:{SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_USER_DAILY_LIMIT_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25"}});
+  const r=await request("/api/v1/account/limits"),d=await r.json();
+  assert.equal(r.status,200);assert.equal(d.basis,"internal_order_limits");assert.equal(d.singleOrderLimit,10);assert.equal(d.dailyUserLimit,10);assert.equal(d.dailyUserRemaining,10);assert.equal(d.upstreamBalance.status,"not_available");
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

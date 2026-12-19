@@ -11,6 +11,8 @@ const GROUPS = [
   { id: 10000964761, key:"loveso", name: "爱搜万能搜索神器", url: "https://sfw.bar/loveso" },
   { id: 10000981331, key:"qingtian", name: "DNS免费领取交流群", url: "https://sfw.bar/DNSJLQ" }
 ];
+const ADMIN_ID = "14051706";
+const ADMIN_DOMAINS = ["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
 const RESERVED = new Set(["www","api","admin","root","support","help","mail","ftp","smtp","ns1","ns2","test","demo","localhost","qtdns","spaceship","billing","status","cdn"]);
 const DNS_TYPES = new Set(["A","AAAA","CNAME","TXT","MX","SRV"]);
 const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
@@ -53,7 +55,7 @@ function normalizeSuffix(s) {
 }
 function publicProviderError(error) {
   const status=Number(error&&error.status)||0;
-  if(status===401)return {code:"SERVICE_AUTH_UNAVAILABLE",message:"域名服务暂时无法验证，请稍后重试。"};
+  if(status===401)return {code:"SERVICE_AUTH_UNAVAILABLE",message:"上游认证未完成，暂不可查询。"};
   if(status===403)return {code:"SERVICE_PERMISSION_UNAVAILABLE",message:"当前服务权限暂不可用，请稍后重试。"};
   if(status===404)return {code:"RESOURCE_NOT_FOUND",message:"未找到对应资源，请刷新后重试。"};
   if(status===409)return {code:"RESOURCE_CONFLICT",message:"当前资源状态已变化，请刷新后重试。"};
@@ -80,7 +82,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, notifications: [], events: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
+  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -99,7 +101,15 @@ function createApiServer(options = {}) {
     if (loaded) return;
     try { state = { ...defaultState(), ...JSON.parse(await fs.readFile(dataFile,"utf8")) }; }
     catch (e) { if (e.code !== "ENOENT") throw e; }
-    loaded = true;
+    state.managedDomains ||= {}; state.claims ||= {};
+    let seeded=false;
+    for (const domain of ADMIN_DOMAINS) if (!state.managedDomains[domain]) {
+      const item={id:"preseed-"+domain,domain,userId:ADMIN_ID,username:"nannan555",status:"preconfigured_external",dnsStatus:"external_manual_queue",managementMode:"external_dns_manual_queue",source:"admin_preseed",ownershipVerified:false,createdAt:new Date().toISOString()};
+      state.managedDomains[domain]=item;
+      if (!state.claims[domain]) state.claims[domain]={id:item.id,domain,userId:ADMIN_ID,status:"preconfigured_external",dnsStatus:"external_manual_queue",source:"admin_preseed",createdAt:item.createdAt};
+      seeded=true;
+    }
+    loaded=true; if(seeded) await persist();
   }
   async function persist() {
     await fs.mkdir(path.dirname(dataFile), { recursive: true });
@@ -137,6 +147,7 @@ function createApiServer(options = {}) {
     const initData = req.headers["x-safew-init-data"] || (body && body.initData) || "";
     const user = typeof options.authUser === "function" ? await options.authUser(req, body) : (options.authUser || verifyInitData(initData, botToken));
     if (!user) throw Object.assign(new Error("SAFEW_INIT_DATA_INVALID"), { status:401 });
+    if (String(user.id) === ADMIN_ID) { user.isAdmin=true; user.membership={verified:true,adminWhitelist:true,groups:[]}; return user; }
     const m = await membership(user.id);
     if (m === true || (m && m.verified)) { user.membership = m === true ? {verified:true,groups:[]} : m; return user; }
     throw Object.assign(new Error("MEMBERSHIP_REQUIRED"), { status:403 });
@@ -223,20 +234,40 @@ function createApiServer(options = {}) {
     try {
       if (req.method==="GET" && p==="/health") {
         const mode=provider.mode || (provider instanceof MockSpaceshipProvider ? "MOCK" : "REAL");
-        return send(res,200,{status:"ok",mode,integrations:{safeWAuth:"active",membershipCheck:botToken||options.authUser?"active":"not_configured",domainProvider:provider.configured===false?"credentials_missing":"ready",domains:"available",orders:"transactional",dns:"available",notifications:botToken?"worker_enabled":"worker_not_configured"},realPurchaseEnabled:String(env.ENABLE_REAL_PURCHASE||"false")==="true",realDnsWriteEnabled:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true",payment:paymentProvider.mode,domainServiceCheck:provider.selfTest||null});
+        const probe=provider.selfTest||{}, upstreamState=probe.status==="passed"?"authenticated":probe.httpStatus===401?"unauthenticated":probe.status==="credentials_missing"?"credentials_missing":"not_verified";
+        return send(res,200,{status:"ok",mode,integrations:{safeWAuth:botToken?"configured":"not_configured",membershipCheck:botToken||options.authUser?"server_checked_on_request":"not_configured",domainProvider:upstreamState,domains:upstreamState,orders:"local_transactional",dns:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true"?"write_enabled":"write_disabled",notifications:botToken?"worker_enabled":"worker_not_configured"},realPurchaseEnabled:String(env.ENABLE_REAL_PURCHASE||"false")==="true",realDnsWriteEnabled:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true",payment:paymentProvider.mode,domainServiceCheck:provider.selfTest||null});
       }
       if (req.method==="GET" && p==="/api/v1/subdomains/options") return send(res,200,{suffixes});
+      if (req.method==="GET" && p==="/api/v1/account/limits") {
+        const user=await auth(req,{}), today=new Date().toISOString().slice(0,10);
+        const limits=await read(st=>{
+          const active=o=>o.currency==="USD"&&["processing","awaiting_confirmation","succeeded"].includes(o.status)&&String(o.createdAt||"").slice(0,10)===today;
+          const all=Object.values(st.orders).filter(active).reduce((n,o)=>n+Number(o.amount||0),0);
+          const own=Object.values(st.orders).filter(o=>o.userId===user.id&&active(o)).reduce((n,o)=>n+Number(o.amount||0),0);
+          const userLimit=Number(env.SPACESHIP_USER_DAILY_LIMIT_USD||10), globalLimit=Number(env.SPACESHIP_DAILY_LIMIT_USD||25), orderLimit=Number(env.SPACESHIP_MAX_ORDER_USD||10);
+          return {currency:"USD",basis:"internal_order_limits",singleOrderLimit:orderLimit,dailyUserLimit:userLimit,dailyUserUsed:Number(own.toFixed(2)),dailyUserRemaining:Number(Math.max(0,userLimit-own).toFixed(2)),dailyGlobalLimit:globalLimit,dailyGlobalUsed:Number(all.toFixed(2)),dailyGlobalRemaining:Number(Math.max(0,globalLimit-all).toFixed(2)),upstreamBalance:{status:"not_available",message:"未配置可验证的上游余额接口"}};
+        });
+        return send(res,200,{accountType:"额度与限额（非上游余额）",...limits});
+      }
+      if (req.method==="GET" && p==="/api/v1/subdomains/search") {
+        const user=await auth(req,{}), q=String(u.searchParams.get("q")||"").trim().toLowerCase();
+        if(!q)return send(res,200,{items:[],claimableSuffixes:suffixes});
+        const items=await read(st=>Object.values(st.managedDomains||{}).filter(x=>(String(user.id)===ADMIN_ID||x.userId===user.id)&&(x.domain.includes(q)||x.domain.split(".")[0].startsWith(q))));
+        return send(res,200,{items,claimableSuffixes:suffixes,query:q});
+      }
       if (req.method==="POST" && p==="/api/safew/auth") {
         const b=await bodyJson(req), user=await auth(req,b);
         return send(res,200,{authenticated:true,user:{id:user.id,name:user.name,username:user.username},membership:user.membership||{verified:true,groups:[]}});
       }
       if (req.method==="GET" && p==="/api/v1/domains") {
         const user=await auth(req,{});
-        const take=Math.min(100,Math.max(1,Number(u.searchParams.get("take")||20)));
-        const skip=Math.max(0,Number(u.searchParams.get("skip")||0));
-        const result=await provider.listDomains(take,skip);
-        const data=result.data||{};
-        return send(res,200,{domains:data.items||data.domains||[],total:Number(data.total||0)});
+        const take=Math.min(100,Math.max(1,Number(u.searchParams.get("take")||100))), skip=Math.max(0,Number(u.searchParams.get("skip")||0));
+        const own=await read(st=>Object.values(st.managedDomains||{}).filter(x=>String(user.id)===ADMIN_ID||x.userId===user.id));
+        let upstream=[],upstreamStatus="not_checked";
+        try { const result=await provider.listDomains(take,skip), data=result.data||{}; upstream=data.items||data.domains||[]; upstreamStatus="authenticated"; }
+        catch(error){upstreamStatus=Number(error.status)===401?"unauthenticated":"unavailable";}
+        const merged=new Map(); for(const item of [...upstream,...own]){const key=String(item.domain||item.name||"").toLowerCase();if(key)merged.set(key,{...item,domain:key});}
+        return send(res,200,{domains:[...merged.values()],total:merged.size,upstreamStatus,upstreamMessage:upstreamStatus==="unauthenticated"?"上游认证待完成":upstreamStatus==="authenticated"?"上游查询已完成":"上游暂不可用"});
       }
       if (req.method==="POST" && p.startsWith("/api/v1/domains/") && p!=="/api/v1/domains/availability" && p.split("/").length===5) {
         const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]).toLowerCase();
@@ -253,9 +284,11 @@ function createApiServer(options = {}) {
         }catch(error){const safe=publicProviderError(error);return send(res,Number(error.status)||502,safe);}
       }
       if (req.method==="POST" && p==="/api/v1/domains/availability") {
-        const b=await bodyJson(req); await auth(req,b);
+        const b=await bodyJson(req), user=await auth(req,b);
         const domain=String(b.domain||"").trim().toLowerCase().replace(/\.$/,"");
         if (!DOMAIN_RE.test(domain)) return send(res,400,{code:"INVALID_DOMAIN"});
+        const internal=await read(st=>st.managedDomains?.[domain]||null);
+        if(internal&&(String(user.id)===ADMIN_ID||internal.userId===String(user.id)))return send(res,200,{domain,type:"secondary_domain",available:false,ownershipVerified:false,status:internal.status,dnsStatus:internal.dnsStatus,managementMode:internal.managementMode,message:"这是已预置的外部二级域名资产，不属于正式域名购买。"});
         const result=await provider.checkAvailability([domain]);
         const item=(result.data.domains||[]).find(x=>String(x.domain).toLowerCase()===domain);
         if (!item) return send(res,502,{code:"INVALID_PROVIDER_RESPONSE"});
@@ -552,3 +585,5 @@ if(require.main===module){
   createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
 }
 module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

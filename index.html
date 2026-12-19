@@ -25,19 +25,10 @@
 <main>
 <section class="page active" id="page-home" aria-hidden="false">
 <section class="welcome-panel" aria-label="用户主菜单"><div class="welcome-copy"><div class="eyebrow">晴天域礼 · 域名服务</div><h1>欢迎回来，<span id="welcomeName">朋友</span></h1><p>很高兴再次见到你，开启你的域名管理之旅。</p></div><div class="welcome-user"><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div class="welcome-user-details"><div class="user-line"><span class="user-label">昵称</span><b id="homeUserNickname">等待识别</b></div><div class="user-line"><span class="user-label">用户名</span><b id="homeUserUsername">未获取</b></div><div class="user-line"><span class="user-label">数字 ID</span><b id="homeUserId">未获取</b></div></div><span class="miniapp-state" id="homeMiniappState">未绑定</span></div></section>
-<div class="balance-card"><div><small>账户余额</small><strong id="balance">--</strong><span id="accountState">等待安全账户验证</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
-<section class="home-status" aria-label="服务接入状态">
-<div class="home-status-heading"><h2>服务状态</h2><span>接入情况</span></div>
-<div class="home-status-grid">
-<div><small>身份认证</small><b id="homeIdentityState">等待机器人身份</b></div>
-<div><small>域名服务</small><b id="homeDomainServiceState">等待服务端</b></div>
-<div><small>域名解析</small><b>服务端已接入</b></div>
-</div>
-<div class="health-check-row"><span id="healthCheckStatus" role="status" aria-live="polite">服务端连接尚未检查。</span><button class="text-button" type="button" id="checkServiceHealth">检查连接</button></div>
-</section>
+<div class="balance-card"><div><small>账户可用额度（内部限额，非上游余额）</small><strong id="balance">正在读取…</strong><span id="accountState">读取服务端限额中</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
 <div class="search-panel">
 <label for="domainInput">查询并准备购买域名</label>
-<form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button type="submit" id="searchButton">查询</button></form>
+<form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option><option>.lynli.me</option></select><button type="submit" id="searchButton">查询</button></form>
 <div class="search-options"><label for="domainYears">注册年限</label><select id="domainYears"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 <div id="searchMessage" class="hint" role="status" aria-live="polite">可用性和注册价格由晴天域礼服务实时返回。</div>
 <div class="search-result" id="domainSearchResult" hidden><div><span class="result-label">查询结果</span><b id="searchResultDomain"></b></div><p id="searchResultStatus" role="status" aria-live="polite"></p><button type="button" id="addDomainToCart" disabled>加入待购清单</button></div>
@@ -145,5 +136,7 @@
 <footer class="official-footer">晴天域礼官方服务 · 官方客服：<a href="https://t.me/qingtian_boss" target="_blank" rel="noopener noreferrer">qingtian_boss</a></footer>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=3"></script>
-<script src="./app.js?v=17"></script>
+<script src="./app.js?v=18"></script>
 </body></html>
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

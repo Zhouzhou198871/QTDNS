@@ -36,6 +36,14 @@ test("domain, order, DNS and account queue actions expose live filters and serve
   assert.match(app, /managedQueueList/);
 });
 
-test("health indicator recognizes active and available service states", () => {
-  assert.match(app, /healthyStates = new Set\(\["ready", "connected", "active", "available", "transactional", "worker_enabled", "enabled"\]\)/);
+test("homepage does not render a service-status false-positive card and uses server account limits", () => {
+  assert.doesNotMatch(html, /服务状态|接入情况|未发现待接入项目|检查连接|服务端已接入/);
+  assert.match(html, /账户可用额度（内部限额，非上游余额）/);
+  assert.match(app, /apiRequest\("\/api\/v1\/account\/limits"\)/);
+  assert.match(app, /dailyUserRemaining/);
+  assert.match(app, /apiRequest\("\/api\/v1\/subdomains\/search\?q=/);
+  assert.match(app, /internalDomainMatch/);
+  assert.doesNotMatch(app, /未发现待接入项目|API 已连接|服务端已接入/);
 });
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
