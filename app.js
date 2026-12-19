@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.19-transfer-r4 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r4";
+/* QT DNS asset build: 2026.12.19-transfer-r5 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r5";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service"];
