@@ -89,6 +89,8 @@ class SpaceshipProvider {
     return {registrant:verified[0],admin:verified[1]||verified[0],tech:verified[2]||verified[0],billing:verified[3]||verified[0]};
   }
   listDomains(take=20,skip=0){return this.request("GET","/domains?take="+take+"&skip="+skip);}
+  getDomainInfo(domain){return this.request("GET","/domains/"+encodeURIComponent(domain));}
+  getDomainAuthCode(domain){return this.request("GET","/domains/"+encodeURIComponent(domain)+"/transfer/auth-code");}
   getAsyncOperation(id){if(!/^[A-Za-z0-9]{1,36}$/.test(id))throw Object.assign(new Error("INVALID_OPERATION_ID"),{status:400});return this.request("GET","/async-operations/"+encodeURIComponent(id));}
   async registerDomain(domain,payload){
     if(!this.registrationEnabled)throw Object.assign(new Error("REAL_PURCHASE_DISABLED"),{status:423});
