@@ -57,5 +57,3 @@ async function renderAI(root,lastAnswer="",lastPrompt="",lastUsage=null){
 window.QTDNSRenderAutomation=(k,root)=>{if(!root)return;if(k==="sites")return renderSites(root);if(k==="monitoring")return renderMonitoring(root);if(k==="ai")return renderAI(root);root.replaceChildren(empty("服务暂不可用","请稍后刷新页面。"));};
 window.QTDNSReloadAutomation=k=>window.QTDNSRenderAutomation(k,document.getElementById(k+"Content"));
 })();
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
