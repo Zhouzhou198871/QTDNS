@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const net = require("node:net");
+const { domainToASCII } = require("node:url");
 const { SpaceshipProvider, MockSpaceshipProvider, createProvider } = require("./spaceship");
 const { createPaymentProvider } = require("./payment");
 
@@ -856,6 +857,63 @@ function createApiServer(options = {}) {
       if(req.method==="POST"&&p==="/api/v1/domain-gifts/links/revoke"){
         const b=await bodyJson(req),user=await auth(req,b),id=String(b.id||"");const ok=await mutate(st=>{const item=st.domainGiftLinks?.[id];if(!item||item.ownerId!==user.id||item.status!=="active")return false;item.status="revoked";item.revokedAt=new Date().toISOString();return true;});return ok?send(res,200,{revoked:true}):send(res,404,{code:"GIFT_LINK_NOT_FOUND"});
       }
+
+      if(p==="/api/v1/domain-transfers/in"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b);
+        const raw=String(b.domain||"").trim().replace(/^https?:\/\//i,"").replace(/^www\./i,"").split(/[/?#]/)[0].replace(/\.$/,"");
+        const domain=domainToASCII(raw).toLowerCase();
+        if(!domain||!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_TRANSFER_DOMAIN",message:"域名格式不正确，请输入完整正式域名。"});
+        const pools=await enabledPoolSuffixes();
+        if(pools.some(suffix=>domain.endsWith(suffix)))return send(res,400,{code:"SECONDARY_DOMAIN_NOT_SUPPORTED",message:"仅支持正式顶级域名转入。"});
+        const code=String(b.authCode||"").trim();
+        if(code.length<6||code.length>256||!/^[\x21-\x7e]+$/.test(code))return send(res,400,{code:"INVALID_TRANSFER_CODE",message:"转移码格式不正确，请检查后重试。"});
+        const years=Number(b.years||1);
+        if(![1,2,3,5,10].includes(years))return send(res,400,{code:"INVALID_TRANSFER_YEARS",message:"请选择有效的转入年限。"});
+        const details=String(b.details||"").trim().slice(0,500);
+        const idem=String(req.headers["idempotency-key"]||"").trim().slice(0,128);
+        const secret=String(env.QTDNS_TRANSFER_ENCRYPTION_SECRET||env.QTDNS_WEBHOOK_SECRET||webhookSecret||botToken||"");
+        if(!secret)return send(res,503,{code:"TRANSFER_STORAGE_UNAVAILABLE",message:"当前暂无法安全受理，请稍后重试。"});
+        const key=crypto.createHash("sha256").update("qtdns-domain-transfer-v1:").update(secret).digest();
+        const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv("aes-256-gcm",key,iv);
+        const encrypted=Buffer.concat([cipher.update(code,"utf8"),cipher.final()]);
+        const createdAt=new Date().toISOString();
+        const record={id:crypto.randomUUID(),userId:String(user.id),direction:"in",domain,years,details,maskedAuthCode:code.length>8?code.slice(0,2)+"••••"+code.slice(-2):"••••••",authCodeCiphertext:encrypted.toString("base64"),authCodeIv:iv.toString("base64"),authCodeTag:cipher.getAuthTag().toString("base64"),status:"pending_review",fulfillment:"internal_queue",idempotencyKey:idem||null,createdAt,updatedAt:createdAt,estimatedCompletion:"通常需等待数天，具体以原注册商处理为准"};
+        const result=await mutate(st=>{
+          st.domainTransferRecords||={};
+          if(idem){const old=Object.values(st.domainTransferRecords).find(x=>x.userId===String(user.id)&&x.direction==="in"&&x.idempotencyKey===idem);if(old)return {item:old,duplicate:true};}
+          st.domainTransferRecords[record.id]=record;return {item:record,duplicate:false};
+        });
+        const item=result.item;
+        return send(res,result.duplicate?200:202,{item:{id:item.id,domain:item.domain,years:item.years,maskedAuthCode:item.maskedAuthCode,status:item.status,createdAt:item.createdAt,updatedAt:item.updatedAt,estimatedCompletion:item.estimatedCompletion},notice:"申请已提交，当前状态为待处理；完成时间以服务端后续更新为准。"});
+      }
+      if(p==="/api/v1/domain-transfers/in"&&req.method==="GET"){
+        const user=await auth(req,{}),q=String(u.searchParams.get("q")||"").trim().toLowerCase(),status=String(u.searchParams.get("status")||"");
+        const items=await read(st=>Object.values(st.domainTransferRecords||{}).filter(x=>x.direction==="in"&&x.userId===String(user.id)).filter(x=>(!status||x.status===status)&&(!q||(x.domain+" "+x.id).toLowerCase().includes(q))).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).map(x=>({id:x.id,domain:x.domain,years:x.years,details:x.details,maskedAuthCode:x.maskedAuthCode,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt,estimatedCompletion:x.estimatedCompletion,failReason:x.failReason||null})));
+        return send(res,200,{items,total:items.length});
+      }
+      const transferMatch=p.match(/^\/api\/v1\/domain-transfers\/in\/([a-f0-9-]+)(?:\/(cancel|retry))?$/i);
+      if(transferMatch){
+        const user=await auth(req,{}),id=transferMatch[1],action=transferMatch[2]||"detail";
+        if(req.method==="GET"&&action==="detail"){
+          const item=await read(st=>st.domainTransferRecords?.[id]);
+          if(!item||item.direction!=="in"||item.userId!==String(user.id))return send(res,404,{code:"TRANSFER_NOT_FOUND",message:"未找到该申请记录。"});
+          return send(res,200,{item:{id:item.id,domain:item.domain,years:item.years,maskedAuthCode:item.maskedAuthCode,status:item.status,createdAt:item.createdAt,updatedAt:item.updatedAt,estimatedCompletion:item.estimatedCompletion,failReason:item.failReason||null}});
+        }
+        if(req.method==="POST"&&action==="cancel"){
+          const changed=await mutate(st=>{const item=st.domainTransferRecords?.[id];if(!item||item.direction!=="in"||item.userId!==String(user.id))return "missing";if(!["pending_review","queued_for_manual_delivery","transferring"].includes(item.status))return "closed";item.status="cancelled";item.updatedAt=new Date().toISOString();return "ok";});
+          if(changed==="missing")return send(res,404,{code:"TRANSFER_NOT_FOUND",message:"未找到该申请记录。"});
+          if(changed==="closed")return send(res,409,{code:"TRANSFER_NOT_CANCELLABLE",message:"当前申请状态不可撤销。"});
+          return send(res,200,{cancelled:true});
+        }
+        if(req.method==="POST"&&action==="retry"){
+          const next=await mutate(st=>{const old=st.domainTransferRecords?.[id];if(!old||old.direction!=="in"||old.userId!==String(user.id))return {error:"missing"};if(!["failed","cancelled"].includes(old.status)||!old.authCodeCiphertext)return {error:"closed"};const item={...old,id:crypto.randomUUID(),status:"pending_review",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),idempotencyKey:null,failReason:null};st.domainTransferRecords[item.id]=item;return {item};});
+          if(next.error==="missing")return send(res,404,{code:"TRANSFER_NOT_FOUND",message:"未找到该申请记录。"});
+          if(next.error)return send(res,409,{code:"TRANSFER_NOT_RETRYABLE",message:"当前申请暂不可重新提交，请重新填写转移码。"});
+          const x=next.item;return send(res,202,{item:{id:x.id,domain:x.domain,years:x.years,maskedAuthCode:x.maskedAuthCode,status:x.status,createdAt:x.createdAt,updatedAt:x.updatedAt},notice:"已重新提交，当前状态为待处理。"});
+        }
+        return send(res,405,{code:"METHOD_NOT_ALLOWED"});
+      }
+
       if(req.method==="POST"&&p==="/api/v1/domain-transfers/auth-code"){
         const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").trim().toLowerCase();if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
         const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||asset.type!=="formal")return send(res,403,{code:"FORMAL_DOMAIN_REQUIRED",message:"仅本人名下的正式域名支持此操作。"});if(!asset.giftable)return send(res,409,{code:"DOMAIN_NOT_TRANSFERABLE",message:asset.reason||"域名当前不可转出。"});
@@ -866,7 +924,7 @@ function createApiServer(options = {}) {
         const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]);
         if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
         const action=String(b.action||"");
-        const allowed=new Set(["renew","transfer_in","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain"]);
+        const allowed=new Set(["renew","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain"]);
         if(!allowed.has(action))return send(res,400,{code:"INVALID_DOMAIN_ACTION"});
         if(action==="dns_propagation") {
           const records=provider.mode==="MOCK"?await read(s=>s.dns[domain]||[]):(await provider.listDnsRecords(domain,500,0)).data.items||[];
@@ -905,3 +963,5 @@ if(require.main===module){
   createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
 }
 module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
