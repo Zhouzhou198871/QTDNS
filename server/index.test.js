@@ -895,3 +895,17 @@ test("transfer EPP code validation follows the official 1-50 printable character
  const short=await request("/api/v1/domain-transfers/in",json("POST",{domain:"shortcode.example",authCode:"x",years:1}));assert.equal(short.status,202);
  const long=await request("/api/v1/domain-transfers/in",json("POST",{domain:"longcode.example",authCode:"x".repeat(51),years:1}));assert.equal(long.status,400);assert.equal((await long.json()).code,"INVALID_TRANSFER_CODE");
 });
+
+test("transfer contact selection reuses verified configured IDs before creating anything",async()=>{
+ const ids={registrant:"a".repeat(27),admin:"b".repeat(27),tech:"c".repeat(27),billing:"d".repeat(27)},calls=[];
+ const env={SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"};for(const [role,id] of Object.entries(ids))env["SPACESHIP_CONTACT_"+role.toUpperCase()]=id;
+ const {SpaceshipProvider}=require("./spaceship");
+ const p=new SpaceshipProvider(env,async(url,options)=>{calls.push(url);if(url.includes("/contacts/"))return new Response(JSON.stringify({contactId:url.split("/").pop()}),{status:200,headers:{"content-type":"application/json"}});if(url.includes("/domains?"))return new Response(JSON.stringify({items:[],total:0}),{status:200,headers:{"content-type":"application/json"}});throw new Error("unexpected write");});
+ assert.deepEqual(await p.getDefaultContacts(),ids);assert.equal(calls.filter(x=>x.includes("/contacts/")).length,4);assert.equal(calls.some(x=>x.endsWith("/contacts")),false);
+});
+
+test("transfer contact preparation fails safely when neither saved contact IDs nor contact profile exists",async()=>{
+ const {SpaceshipProvider}=require("./spaceship");
+ const p=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async(url)=>{if(url.includes("/domains?"))return new Response(JSON.stringify({items:[],total:0}),{status:200,headers:{"content-type":"application/json"}});throw new Error("unexpected");});
+ await assert.rejects(()=>p.getDefaultContacts(),e=>e.message==="CONTACT_DETAILS_REQUIRED");
+});
