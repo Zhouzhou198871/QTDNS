@@ -39,5 +39,3 @@ test("site project metadata is persisted and requested custom domains stay expli
  const m=await manager(t),result=await m.createFromHtml("u1",{name:"品牌页",html:"<h1>ok</h1>",config:{siteType:"landing",template:"business",domain:"www.example.com",entryFile:"index.html"}});
  assert.equal(result.site.config.siteType,"landing");assert.equal(result.site.config.template,"business");assert.equal(result.site.domainBinding.domain,"www.example.com");assert.equal(result.site.domainBinding.status,"pending");
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
