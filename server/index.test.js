@@ -8,12 +8,13 @@ const crypto=require("node:crypto");
 const {createApiServer}=require("./index");
 const {MockSpaceshipProvider}=require("./spaceship");
 const {EmailProvider}=require("./email-provider");
+const {createMailService}=require("./mail-service");
 
 async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,emailProvider:options.emailProvider,sslStagingProvider:options.sslStagingProvider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),...options.env},
+    provider,emailProvider:options.emailProvider,mailService:options.mailService,sslStagingProvider:options.sslStagingProvider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),...options.env},
     authUser:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
@@ -56,7 +57,7 @@ test("official group configuration rejects external and malformed links",async t
  }
 });
 
-test("static site API deploys user-isolated HTML sites with real 20MB quota and version actions",async t=>{
+test("static site API deploys user-isolated HTML sites with real 50MB quota and version actions",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
  const created=await request("/api/v1/sites",json("POST",{name:"controlled-test",html:"<!doctype html><title>controlled</title><h1>ready</h1>"}));
@@ -82,14 +83,14 @@ test("site domain verification stays pending until owned-domain DNS and HTTPS co
 test("static site API rejects over-quota content without creating a deployment",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-quota-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
- const tooLarge="x".repeat(20*1024*1024+1);const r=await request("/api/v1/sites",json("POST",{html:tooLarge}));assert.equal(r.status,413);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
+ const tooLarge="x".repeat(50*1024*1024+1);const r=await request("/api/v1/sites",json("POST",{html:tooLarge}));assert.equal(r.status,413);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
 });
 
 test("AI API proxies real provider responses, stores token usage and isolates user ledgers",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-ai-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const fetchImpl=async(url,opts)=>{assert.match(String(url),/chat\/completions$/);assert.equal(opts.headers.Authorization,"Bearer controlled-test-key");return new Response(JSON.stringify({choices:[{message:{content:"测试欢迎语已生成。"}}],usage:{prompt_tokens:12,completion_tokens:8,total_tokens:20}}),{status:200,headers:{"content-type":"application/json"}});};
  const {request}=await setup(t,{env:{ENABLE_REAL_AI:"true",ZHIPU_API_KEY:"controlled-test-key",ZHIPU_API_BASE:"https://ai.example/v4",ZHIPU_MODEL:"test-model",AI_PRICE_PER_MILLION_TOKENS_USD:"0.5",QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"usage.json")},fetchImpl});
- const call=await request("/api/v1/ai/chat",json("POST",{messages:[{role:"user",content:"写一句测试欢迎语"}]}));assert.equal(call.status,200);const result=await call.json();assert.equal(result.content,"测试欢迎语已生成。");assert.equal(result.usage.totalTokens,20);assert.equal(result.usage.costUsd,0.00001);
+ const call=await request("/api/v1/ai/chat",json("POST",{messages:[{role:"user",content:"写一句测试欢迎语"}]},{"Idempotency-Key":"ai-api-test-idempotency-0001"}));assert.equal(call.status,200);const result=await call.json();assert.equal(result.content,"测试欢迎语已生成。");assert.equal(result.usage.totalTokens,20);assert.equal(result.usage.costUsd,0.00001);
  const usage=await request("/api/v1/ai/usage"),u=await usage.json();assert.equal(u.enabled,true);assert.equal(u.usage.usedTokens,20);assert.equal(u.usage.costUsd,0.00001);
  const other=await request("/api/v1/ai/usage",{headers:{"x-test-user":"user-2"}});assert.equal((await other.json()).usage.usedTokens,0);
 });
@@ -1235,4 +1236,40 @@ test("points product stock and per-user limits are enforced atomically",async t=
  const first=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"limit-domain-90-redeem-001"}));assert.equal(first.status,201);
  const second=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"limit-domain-90-redeem-002"}));assert.equal(second.status,409);
  const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));assert.equal(data.pointsProducts.find(x=>x.id==="domain-90").stock,0);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1"&&x.reason==="points_redeem:domain-90").length,1);
+});
+test("static-site dashboard APIs expose capabilities, upload real HTML and scope deployment history",async t=>{
+ const {request}=await setup(t);
+ const cap=await request("/api/v1/sites/capabilities"),capData=await cap.json();
+ assert.equal(cap.status,200);assert.equal(capData.upload.enabled,true);assert.equal(capData.upload.maxSingleFileBytes,50*1024*1024);assert.equal(capData.upload.maxArchiveBytes,50*1024*1024);assert.equal(capData.upload.maxExpandedBytes,50*1024*1024);assert.equal(capData.upload.maxFiles,1000);assert.equal(capData.ai.enabled,false);
+ const unavailable=await request("/api/v1/sites/ai/generate",json("POST",{prompt:"生成一个作品集"},{"Idempotency-Key":"site-ai-generate-0001"}));
+ assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).code,"AI_NOT_CONFIGURED");
+ const uploaded=await request("/api/v1/sites/upload",json("POST",{name:"上传站点",fileName:"index.html",html:"<!doctype html><html><body><h1>Upload</h1></body></html>"}));
+ assert.equal(uploaded.status,201);const result=await uploaded.json();assert.equal(result.site.source,"upload");
+ const visit=await request("/api/v1/sites/"+result.site.id+"/visit");assert.equal(visit.status,200);assert.match(visit.headers.get("content-type"),/image\/gif/);const listed=await request("/api/v1/sites"),listedData=await listed.json();assert.equal(listedData.items[0].visitStats.todayPV,1);assert.equal(listedData.items[0].visitStats.todayUV,1);
+ const history=await request("/api/v1/sites/"+result.site.id+"/deployments");assert.equal(history.status,200);assert.equal((await history.json()).deployments.length,1);
+ const other=await request("/api/v1/sites/"+result.site.id+"/deployments",{headers:{"x-test-user":"user-2"}});
+ assert.equal(other.status,404);
+});
+
+
+test("self-hosted mail API exposes authenticated quota, enforces send idempotency and issues no free API key",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-mail-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ let ownershipToken="";const dnsLookup={resolve4:async()=>["209.33.161.100"],resolveTxt:async name=>name==="_qtdns-mail-verify.example.com"?(ownershipToken?[[ownershipToken]]:[]):name==="lynli.me"||name==="example.com"?[["v=spf1 include:spf.qiye.aliyun.com ip4:209.33.161.100 -all"]]:name==="mail._domainkey.lynli.me"||name==="mail._domainkey.example.com"?[["v=DKIM1; k=rsa; p=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="]]:name==="_dmarc.lynli.me"||name==="_dmarc.example.com"?[["v=DMARC1; p=none;"]]:[],reverse:async()=>["mail.lynli.me"]};
+ const publicKeyFile=path.join(dir,"mail.txt");await fs.writeFile(publicKeyFile,'p=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=');let sends=0;
+ const mailService=createMailService({stateFile:path.join(dir,"mail-state.json"),publicKeyFile,dnsLookup,egressProbe:async()=>true,localSmtpProbe:async()=>true,smtpSend:async()=>{sends++;return {queueId:"QMAIL123",accepted:["recipient@example.com"],rejected:[]};}});
+ const {request}=await setup(t,{mailService});
+ const status=await request("/api/v1/mail/status"),snapshot=await status.json();assert.equal(status.status,200);assert.equal(snapshot.plan.id,"free");assert.equal(snapshot.quota.dailyLimit,100);assert.equal(snapshot.ready,true);assert.equal(snapshot.sendReady,true);
+ const key="mail-api-idempotency-0001",payload={from:"noreply@lynli.me",to:"recipient@example.com",subject:"hello",text:"body"};
+ const first=await request("/api/v1/mail/send",json("POST",payload,{"Idempotency-Key":key}));assert.equal(first.status,200);assert.equal((await first.json()).record.queueId,"QMAIL123");
+ const second=await request("/api/v1/mail/send",json("POST",payload,{"Idempotency-Key":key}));assert.equal(second.status,200);assert.equal((await second.json()).replayed,true);assert.equal(sends,1);
+ const apiKey=await request("/api/v1/mail/api-keys",json("POST",{}));assert.equal(apiKey.status,403);assert.equal((await apiKey.json()).code,"MAIL_API_KEY_PLAN_REQUIRED");
+ await mailService.setPlan("user-1","basic");
+ const bound=await request("/api/v1/mail/domains",json("POST",{domain:"example.com"}));assert.equal(bound.status,201);const boundItem=(await bound.json()).item;assert.equal(boundItem.status,"ownership_pending");assert.equal(boundItem.txtName,"_qtdns-mail-verify");ownershipToken=boundItem.txtValue;
+ const pending=await request("/api/v1/mail/domains/verify",json("POST",{domain:"example.com"}));assert.equal(pending.status,200);assert.equal((await pending.json()).item.ownershipVerified,true);
+ const domains=await request("/api/v1/mail/domains"),domainItems=(await domains.json()).items;assert.equal(domainItems[0].status,"verified");assert.equal(domainItems[0].requiredRecords.length,4);
+ const customSend=await request("/api/v1/mail/send",json("POST",{...payload,from:"notice@example.com"},{"Idempotency-Key":"mail-api-custom-domain-001"}));assert.equal(customSend.status,200);assert.equal((await customSend.json()).record.accepted,true);
+ const issued=await mailService.issueApiKey("user-1");
+ const bearerStatus=await request("/api/v1/mail/status",{headers:{Authorization:"Bearer "+issued.key}});assert.equal(bearerStatus.status,200);assert.equal((await bearerStatus.json()).plan.id,"basic");
+ const bearerSend=await request("/api/v1/mail/send",json("POST",{...payload},{Authorization:"Bearer "+issued.key,"Idempotency-Key":"mail-api-bearer-idempotency-01"}));assert.equal(bearerSend.status,200);assert.equal((await bearerSend.json()).record.accepted,true);
+ const testSend=await request("/api/v1/mail/test",json("POST",{...payload,subject:"test"},{"Idempotency-Key":"mail-api-test-idempotency-001"}));assert.equal(testSend.status,200);assert.equal((await testSend.json()).test,true);assert.equal(sends,4);
 });

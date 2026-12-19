@@ -1,0 +1,38 @@
+{
+  "free": {
+    "id": "free",
+    "name": "免费体验版",
+    "daily": 100,
+    "monthly": 1000,
+    "api": false,
+    "domains": 1,
+    "priority": 0,
+    "retentionDays": 7,
+    "priceUsd": 0.0,
+    "currency": "USD"
+  },
+  "basic": {
+    "id": "basic",
+    "name": "基础版（个人/小站）",
+    "daily": 300,
+    "monthly": 5000,
+    "api": true,
+    "domains": 1,
+    "priority": 1,
+    "retentionDays": 7,
+    "priceUsd": 1.49,
+    "currency": "USD"
+  },
+  "pro": {
+    "id": "pro",
+    "name": "专业版（业务/通知）",
+    "daily": 1000,
+    "monthly": 25000,
+    "api": true,
+    "domains": 10,
+    "priority": 2,
+    "retentionDays": 30,
+    "priceUsd": 4.49,
+    "currency": "USD"
+  }
+}

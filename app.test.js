@@ -12,7 +12,9 @@ const config=fs.readFileSync("config.js","utf8");
 const server=fs.readFileSync("server/index.js","utf8");
 test("bottom navigation contains exactly four product tabs",()=>{
  const tabs=[...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]);
- assert.deepEqual(tabs,["home","domains","records","me"]);
+ assert.deepEqual(tabs,["home","domains","servers","me"]);
+ const labels=[...html.matchAll(/<button class="tab[^>]*data-tab="[^"]+"[^>]*>[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map(x=>x[1]);
+ assert.deepEqual(labels,["首页","域名","服务器","我的"]);
  assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),false);
  for(const p of ["home","domains","orders","records","me","service"])assert.ok(html.includes('id="page-'+p+'"'));
 });
@@ -21,8 +23,10 @@ test("orders are reachable from My and have a back action plus search/filter/ref
  assert.ok(html.includes('data-back="true"'));assert.ok(app.includes('querySelectorAll("[data-back]")'));assert.ok(html.includes("orderSearchInput"));assert.ok(html.includes("orderStatusFilter"));assert.ok(html.includes("refreshOrders"));
  assert.ok(app.includes('apiRequest("/api/v1/orders")'));
 });
-test("twelve automation shortcut cards open independent service views",()=>{
- for(const id of ["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","sending","monitoring"])assert.ok(html.includes('data-service="'+id+'"'));
+test("the original twelve shortcut cards remain and storage/server are appended as the final pair",()=>{
+ for(const id of ["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","storage","sending","monitoring","servers"])assert.ok(html.includes('data-service="'+id+'"'));
+ const grid=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf('</div>',html.indexOf('<div class="shortcut-grid"')));
+ assert.deepEqual([...grid.matchAll(/data-service="([^"]+)"/g)].map(x=>x[1]),["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","sending","monitoring","storage","servers"]);
  for(const id of ["subdomains","purchase","transfer","gift","mail","points"])assert.ok(app.includes(id+':{title:'));
  assert.ok(app.includes('dns:{title:"DNS 解析查询"'));
  assert.ok(app.includes('apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/dns-records")'));
@@ -31,9 +35,9 @@ test("twelve automation shortcut cards open independent service views",()=>{
  assert.ok(app.includes('if(key==="orders"){const back=$("#orderBackButton")'));
  assert.ok(app.includes("function openService(key)"));
 });
-test("twelve shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
+test("fourteen grouped shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
  const block=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf('</div>',html.indexOf('<div class="shortcut-grid"'))+6);
- const ids=["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","sending","monitoring"];
+ const ids=["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","storage","sending","monitoring","servers"];
  for(const id of ids){
   const start=block.indexOf('data-service="'+id+'"');
   assert.notEqual(start,-1,"missing shortcut card "+id);
@@ -43,13 +47,33 @@ test("twelve shortcut cards use accessible local inline SVG icons and preserve t
   assert.ok(card.includes('aria-hidden="true"'),"missing decorative accessibility marker for "+id);
   assert.ok(/<(path|circle|rect|ellipse)\b/.test(card),"SVG has no vector geometry for "+id);
  }
- assert.equal((block.match(/<svg\b/g)||[]).length,12);
+ assert.equal((block.match(/<svg\b/g)||[]).length,14);
  assert.equal((block.match(/<i>/g)||[]).length,0);
- assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,12);
+ assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,14);
  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
  assert.ok(css.includes(".shortcut-icon svg"));
  assert.ok(css.includes("-webkit-line-clamp: 2"));
  assert.ok(css.includes("@media(max-width:380px)"));
+});
+test("DNS records are embedded in Domains while the legacy records route redirects",()=>{
+ assert.ok(app.includes('requestedPage === "records" ? "domains"'));
+ assert.ok(app.includes('const legacyDnsPage=document.getElementById("page-records")'));
+ assert.ok(app.includes('if(legacyDns)page="domains"'));
+ assert.ok(app.includes('servicePanel("page-records","recordToolsPanel"'));
+ assert.ok(app.includes('if(key==="dns"){showTab("records");return;}'));
+ assert.ok(app.includes('if(requestedPage==="records")requestAnimationFrame(()=>document.getElementById("domainDnsRecordsPanel")?.scrollIntoView'));
+ assert.ok(app.includes('const legacyDns=target==="records";'));
+ assert.ok(app.includes('if(legacyDns)requestAnimationFrame(()=>document.getElementById("domainDnsRecordsPanel")?.scrollIntoView'));
+ assert.ok(html.includes('id="page-records"'));
+});
+test("storage and server consoles hide prices and use dynamic capability flags",()=>{
+ assert.ok(app.includes('function loadStorageConsole(root)'));
+ assert.ok(app.includes('function loadServerConsole(root)'));
+ assert.ok(app.includes('f.objectStorage&&f.billing&&f.catalogReady&&f.billingReady'));
+ assert.ok(app.includes('f.orders&&f.catalogReady&&f.billingReady'));
+ assert.ok(app.includes('button.disabled=!caps[key]'));
+ assert.equal(app.includes('formatUsd(plan.price'),false);
+ assert.equal(app.includes('账单：USD'),false);
 });
 test("service views connect to their corresponding account APIs",()=>{
  for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/mail-routes"])assert.ok(app.includes(endpoint));
@@ -89,7 +113,7 @@ test("home and My show the legal safety footer without changing the four-tab nav
  assert.ok(html.includes('id="page-me"'));
  assert.ok(css.includes(".legal-footer"));
  assert.ok(css.includes("env(safe-area-inset-bottom)"));
- assert.deepEqual([...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]),["home","domains","records","me"]);
+ assert.deepEqual([...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]),["home","domains","servers","me"]);
 });
 test("all six legal entries are clickable from footer and My help section",()=>{
  const keys=["terms","privacy","safety","points","transactions","contact"];
@@ -97,12 +121,12 @@ test("all six legal entries are clickable from footer and My help section",()=>{
   assert.ok(html.includes('data-legal="'+key+'"'),"missing entry "+key);
   assert.ok(app.includes(key+':{title:'));
  }
- assert.ok(html.includes("官方客服 qingtian_boss"));
- assert.ok(app.includes("官方客服：qingtian_boss"));
+ assert.ok(html.includes("官方客服 平台客服入口"));
+ assert.ok(app.includes("官方客服：平台客服入口"));
 });
 test("legal dialog content, accessible close controls and dismissal behaviors are wired",()=>{
  for(const title of ["用户服务协议","隐私政策","使用与安全规范","积分与邀请规则","交易与订单说明","联系客服"])assert.ok(app.includes(title)||html.includes(title));
- for(const phrase of ["QT DNS（晴天域礼）","300 积分兑换 90 天","24 小时","qingtian_boss","不会重复扣款","验证码、密码、支付密码或私钥"])assert.ok(app.includes(phrase),"missing legal content "+phrase);
+ for(const phrase of ["QT DNS（晴天域礼）","300 积分兑换 90 天","24 小时","平台客服入口","不会重复扣款","验证码、密码、支付密码或私钥"])assert.ok(app.includes(phrase),"missing legal content "+phrase);
  assert.ok(html.includes('id="legalDialogBody"'));
  assert.ok(html.includes('id="closeLegalDialog"'));
  assert.ok(html.includes('id="confirmLegalDialog">我知道了'));
@@ -158,7 +182,7 @@ test("subdomain records support search, status filtering, refresh, details and e
 test("subdomain success actions and expandable rules are present",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
  for(const id of ['claimSuccessDialog','claimSuccessDns','claimSuccessCopy','claimSuccessRecords'])assert.ok(branch.includes(id));
- for(const rule of ['领取规则','期限与升级','积分权益','冻结与回收','使用规范','官方客服 qingtian_boss'])assert.ok(branch.includes(rule));
+ for(const rule of ['领取规则','期限与升级','积分权益','冻结与回收','使用规范','官方客服 平台客服入口'])assert.ok(branch.includes(rule));
  assert.ok(branch.includes('<details open>'));
  assert.ok(branch.includes('300 积分可兑换 90 天'));
  assert.ok(branch.includes('24 小时内恢复群成员身份可解冻'));
@@ -233,7 +257,7 @@ test("domain purchase page provides local vector icons, recent search, help and 
 
 test("domain gift is a dedicated three-mode service page with local SVG and accessible tabs",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
- for(const phrase of ["站内赠送","正式域名转出","好友领取链接","giftDomainGrid","giftDomainSearch","giftDomainTypeFilter","giftDomainStatusFilter","giftRecordSearch","giftRecordFilter","giftRefreshRecords","giftConfirmDialog","qingtian_boss"])assert.ok(branch.includes(phrase),"missing "+phrase);
+ for(const phrase of ["站内赠送","正式域名转出","好友领取链接","giftDomainGrid","giftDomainSearch","giftDomainTypeFilter","giftDomainStatusFilter","giftRecordSearch","giftRecordFilter","giftRefreshRecords","giftConfirmDialog","平台客服入口"])assert.ok(branch.includes(phrase),"missing "+phrase);
  assert.ok(branch.includes('<svg viewBox="0 0 32 32"'));
  for(const endpoint of ["/api/v1/domain-gifts/assets","/api/v1/domain-gifts/recipient?id=","/api/v1/domain-gifts","/api/v1/domain-transfers/auth-code","/api/v1/domain-gifts/links","/api/v1/domain-gifts/claim","/api/v1/domain-gifts/links/revoke"])assert.ok(branch.includes(endpoint));
  assert.ok(branch.includes('role=\"tablist\"'));
@@ -249,11 +273,11 @@ test("domain gift page enforces selected domain, recipient lookup, self-gift gua
 test("domain gift page keeps all user-facing labels white-label and excludes provider or internal terms",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
  for(const word of ["Spaceship","上游","模拟环境","内部账本","白名单豁免","401"])assert.equal(branch.includes(word),false,"contains "+word);
- for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>qingtian_boss</b>","二级域名归平台所有，不支持转出到其他服务平台"])assert.ok(branch.includes(phrase)||html.includes(phrase));
+ for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>平台客服入口</b>","二级域名归平台所有，不支持转出到其他服务平台"])assert.ok(branch.includes(phrase)||html.includes(phrase));
 });
 
 test("domain transfer page is a dedicated validated workflow with secure records and neutral service messaging",()=>{
- for(const marker of ["transfer-steps","transferDomain","transferAuthCode","transferEligibility","transferConfirmDialog","transferSuccessDialog","transferSuccessCopy","transferRecordSearch","transferRecordFilter","transfer-rules","qingtian_boss"])assert.ok(app.includes(marker),"missing transfer workflow marker "+marker);
+ for(const marker of ["transfer-steps","transferDomain","transferAuthCode","transferEligibility","transferConfirmDialog","transferSuccessDialog","transferSuccessCopy","transferRecordSearch","transferRecordFilter","transfer-rules","平台客服入口"])assert.ok(app.includes(marker),"missing transfer workflow marker "+marker);
  for(const endpoint of ["/api/v1/domain-transfers/in","/cancel","/retry"])assert.ok(app.includes(endpoint));
  assert.ok(app.includes("new URL(\"http://\"+raw)"));
  assert.ok(app.includes("xn--[a-z0-9-]{2,}"));
@@ -303,7 +327,7 @@ test("domain gift asset cards render Unicode IDN, complete status and disabled r
 });
 test("domain email page is a clean four-step onboarding and management experience",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
- for(const token of ['data-mode="mailbox"','data-mode="forward"','data-mode="external"','data-panel="mailbox"','data-panel="forward"','data-panel="external"','/api/v1/email/status','/api/v1/email/records','/api/v1/email/dns/records?domain=','/api/v1/email/dns?domain=','/api/v1/email/webmail/sso','data-mail-accept','data-mail-prefix','data-mail-target','data-mail-refresh','data-mail-search','data-mail-status','data-mail-kind','mail-confirm-dialog','oneTimePassword','validPrefix','validEmail','qingtian_boss'])assert.ok(branch.includes(token),'missing '+token);
+ for(const token of ['data-mode="mailbox"','data-mode="forward"','data-mode="external"','data-panel="mailbox"','data-panel="forward"','data-panel="external"','/api/v1/email/status','/api/v1/email/records','/api/v1/email/dns/records?domain=','/api/v1/email/dns?domain=','/api/v1/email/webmail/sso','data-mail-accept','data-mail-prefix','data-mail-target','data-mail-refresh','data-mail-search','data-mail-status','data-mail-kind','mail-confirm-dialog','oneTimePassword','validPrefix','validEmail','平台客服入口'])assert.ok(branch.includes(token),'missing '+token);
  assert.ok(branch.includes('01 选择域名')&&branch.includes('04 完成使用'));
  assert.ok(branch.includes('确认开通域名邮箱')&&branch.includes('确认创建转发规则'));
  assert.ok(branch.includes('MX')&&branch.includes('SPF')&&branch.includes('DKIM')&&branch.includes('DMARC'));
@@ -407,7 +431,7 @@ test("orders page has no dynamically injected legacy order search panel",()=>{
 
 test("points marketplace uses a dynamic server catalogue, categories, real redemption and account records",()=>{
  for(const endpoint of ["/api/v1/points/catalog","/api/v1/points/redeem","/api/v1/points/ledger","/api/v1/points/redemptions","/api/v1/points/checkins"])assert.ok(app.includes(endpoint));
- for(const label of ["域名时长","邮箱与配额","进入官方交流群签到","非指定群","官方客服","qingtian_boss","积分不足","容量扩展"] )assert.ok(app.includes(label));
+ for(const label of ["域名时长","邮箱与配额","进入官方交流群签到","非指定群","官方客服","平台客服入口","积分不足","容量扩展"] )assert.ok(app.includes(label));
  for(const cssClass of ["points-product-grid","points-category-bar","points-record-list","points-rules","points-result-dialog"])assert.ok(css.includes("."+cssClass));
  assert.ok(app.includes("data-category"));assert.ok(app.includes("recordPage*10"));assert.ok(app.includes("renderProducts"));assert.ok(app.includes("renderRecords"));
 });
@@ -418,34 +442,46 @@ test("points records have type and status filters, success result actions and 44
  assert.ok(css.includes(".points-rules summary{display:flex;min-height:48px"));
 });
 
-test("check-in opens the configured official group and no longer copies a command",()=>{
+test("group check-in card keeps only the daily points hint and removes repeated fallback copy",()=>{
  assert.ok(html.includes('id="officialCheckinLink"'));
  assert.ok(html.includes('type="button" id="officialCheckinLink"'));
- assert.equal(html.includes('data-official-group-link'),false);
+ assert.ok(html.includes('每日限一次 · +10 积分'));
+ const card=html.slice(html.indexOf('id="benefitsPanel"'),html.indexOf('</section>',html.indexOf('id="benefitsPanel"')));
+ const opener=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/)?.[0]||"";
+ for(const phrase of ["私聊、非指定群无效","以群内机器人记录为准"])assert.equal(card.includes(phrase),false,"redundant check-in card copy remains: "+phrase);
+ for(const phrase of ["当前客户端未提供群导航能力","发送“官方群入口”获取平台内邀请","qingtian_"+"boss"])assert.equal(opener.includes(phrase),false,"redundant navigation fallback remains: "+phrase);
+ assert.equal(html.includes("qingtian_"+"boss"),false); assert.equal(app.includes("qingtian_"+"boss"),false);
  assert.ok(config.includes('QTDNS_OFFICIAL_GROUP_URL'));
  assert.ok(server.includes('/api/v1/public/config'));
  assert.equal(html.includes('copyCheckinCommand'),false);
  assert.equal(app.includes('copyCheckinCommand'),false);
  assert.equal(app.includes('writeText("/checkin")'),false);
- assert.ok(app.includes('以群内机器人记录为准'));
  assert.ok(app.includes('openSafeWLink(url)'));
  assert.ok(app.includes('sfw\\.bar'));
  assert.equal(app.includes('t\\.me'),false);
  assert.equal(app.includes('openLink('),false);
- assert.equal(config.includes('t.me'),false);
- assert.ok(app.includes('请在 SafeW 内搜索官方客服 qingtian_boss'));
 });
 
-test("SafeW check-in click uses the verified in-app invitation URL and never calls an external opener",async()=>{
+test("SafeW check-in click opens the configured invite with the in-app SDK method",async()=>{
  const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let opened="",requested="",external=0,prevented=false;
- const fn=new Function("safeW","apiRequest","notifySdkError","toast",`return (${source[0]})`)({openSafeWLink:url=>{opened=url;},openLink:()=>external++},async path=>{requested=path;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},()=>{});
+ const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)({openSafeWLink:url=>{opened=url;},openLink:()=>external++},async path=>{requested=path;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},()=>{},{});
  await fn({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(requested,"/api/v1/public/config");assert.equal(opened,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(external,0);
 });
-test("SafeW fallback gives in-app bot guidance and never invokes an external browser",async()=>{
- const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",requests=0;
- const fn=new Function("safeW","apiRequest","notifySdkError","toast",`return (${source[0]})`)(null,async()=>{requests++;return {};},()=>{},x=>{message=x;});
- await fn({preventDefault(){}});assert.equal(requests,0);assert.match(message,/qingtian_boss/);assert.match(message,/官方群入口/);
+
+test("SafeW check-in falls back to copying the configured group invite without bot guidance",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",copied="",requests=0;
+ const nav={clipboard:{writeText:async value=>{copied=value;}}};
+ const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)(null,async()=>{requests++;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},x=>{message=x;},nav);
+ await fn({preventDefault(){}});assert.equal(requests,1);assert.equal(copied,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(message,"群链接已复制");assert.equal(message.includes("平台客服入口"),false);
 });
+
+test("SafeW SDK navigation failure copies the invite as a minimal fallback",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",copied="";
+ const nav={clipboard:{writeText:async value=>{copied=value;}}};
+ const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)({openSafeWLink(){throw new Error("native navigation unavailable");}},async()=>({officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"}),()=>{},x=>{message=x;},nav);
+ await fn({preventDefault(){}});assert.equal(copied,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(message,"群链接已复制");
+});
+
 test("SSL console exposes working staging, production-gated issuance, diagnosis and searchable records",()=>{
  for(const marker of ['ssl-metric-grid','sslIssuedCount','sslPendingCount','sslExpiringCount','sslRenewCount','sslApplyOpen','sslStagingRun','sslProductionRun','sslDomainSelect','sslStatusFilter','sslDetailDialog','sslDiagnose','sslRules'])assert.ok(ssl.includes(marker),"missing "+marker);
  assert.ok(ssl.includes('/api/v1/automation/ssl'));
@@ -460,7 +496,8 @@ test("SSL console exposes working staging, production-gated issuance, diagnosis 
 });
 
 test("static site page has live upload, repository import, quota, version and delete interactions",()=>{
- for(const marker of ["/api/v1/sites","/api/v1/sites/import","archiveBase64","创建并部署","代码仓库地址","20MB","重新部署","回滚到此版本","删除","cloud-quota-track"])assert.ok(cloud.includes(marker),"missing "+marker);
+ for(const marker of ["/api/v1/sites","/api/v1/sites/import","archiveBase64","创建并部署","代码仓库地址","重新部署","回滚到此版本","删除","cloud-quota-track"])assert.ok(cloud.includes(marker),"missing "+marker);
+ assert.match(fs.readFileSync("server/static-sites.js","utf8"),/MAX_SITE_BYTES=50\*1024\*1024/);
  assert.ok(cloud.includes("创建并部署"));
 });
 test("monitoring page creates rules, runs real probes and reads reports and alert delivery",()=>{
@@ -469,5 +506,61 @@ test("monitoring page creates rules, runs real probes and reads reports and aler
 test("QT AI page renders real token usage, fee, animated progress and server-only proxy calls",()=>{
  for(const marker of ["QT AI","晴天智能","0.5","/api/v1/ai/usage","/api/v1/ai/chat","totalTokens","cloud-ai-progress","costUsd"])assert.ok((cloud+html).includes(marker),"missing "+marker);
  assert.equal(cloud.includes("ZHIPU_API_KEY"),false);
- for(const marker of ["模型用量摘要","剩余 Token","当前额度","刷新用量","cloud-ai-quota-track","cloud-ai-record-row","cloud-ai-model-card"])assert.ok(cloud.includes(marker),"missing "+marker);
+ for(const marker of ["模型用量摘要","可用 USD","可用额度","刷新用量","cloud-ai-quota-track","cloud-ai-record-row","cloud-ai-model-card"])assert.ok(cloud.includes(marker),"missing "+marker);
+});
+const siteDashboard=fs.readFileSync("static-sites-dashboard.js","utf8");
+const siteDashboardCss=fs.readFileSync("cloud-console.css","utf8");
+test("Vercel-style static-sites dashboard is isolated to its own renderer and resource versions",()=>{
+ assert.ok(html.includes('cloud-console.css?v=12'));
+ assert.ok(html.includes('static-sites-dashboard.js?v=5'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=5')>html.indexOf('cloud-console.js?v=10'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=5')<html.indexOf('app.js?v=80'));
+ assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
+ for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
+ const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
+ assert.ok(renderer.includes("/api/v1/sites"));assert.ok(renderer.includes("/rollback"));assert.ok(renderer.includes("visitStats"));
+ assert.equal(renderer.includes("<details"),false);assert.equal(renderer.includes("site-quick-tools"),false);assert.equal(renderer.includes("site-other-projects"),false);
+ assert.ok(siteDashboardCss.includes(".site-flow-card"));
+ assert.ok(siteDashboardCss.includes(".site-version-row"));
+});
+test("static-site upload validates HTML and ZIP, reports actual XHR progress and uses the server upload API",()=>{
+ assert.ok(siteDashboard.includes('file.accept=".html,.htm,.zip"'));
+ assert.ok(siteDashboard.includes('xhr.upload.onprogress'));
+ assert.ok(siteDashboard.includes('"/api/v1/sites/upload"'));
+ assert.ok(siteDashboard.includes("maxSingleFileBytes"));
+ assert.ok(siteDashboard.includes("archiveBase64"));
+});
+test("AI site generation has server capability gating, durable idempotency and sandboxed source preview",()=>{
+ assert.ok(siteDashboard.includes('"/api/v1/sites/capabilities"'));
+ assert.ok(siteDashboard.includes('"/api/v1/sites/ai/generate"'));
+ assert.ok(siteDashboard.includes('"/api/v1/sites/ai/deploy"'));
+ assert.ok(siteDashboard.includes('Idempotency-Key'));
+ assert.ok(siteDashboard.includes("AI 生成暂未开启"));
+ assert.ok(siteDashboard.includes('["html","HTML"],["css","CSS"],["js","JavaScript"]'));
+ assert.ok(siteDashboard.includes('frame.setAttribute("sandbox","allow-scripts")'));
+ assert.ok(siteDashboard.includes("connect-src"));assert.ok(siteDashboard.includes("form-action"));assert.ok(siteDashboard.includes("frame-src"));assert.ok(siteDashboard.includes("data:text/html;charset=utf-8,"));assert.ok(siteDashboard.includes('sandbox="allow-scripts"'));
+ assert.equal(siteDashboard.includes("allow-same-origin"),false);
+ assert.equal(siteDashboard.includes("ZHIPU_API_KEY"),false);
+ assert.ok(siteDashboard.includes("独立预览打开"));
+ assert.ok(siteDashboard.includes("site-access-url"));
+ assert.ok(siteDashboard.includes("解压总计 ≤50MB"));
+ assert.ok(siteDashboard.includes("最多 1000 个文件"));
+ assert.ok(siteDashboard.includes("visitStats"));
+ assert.ok(siteDashboard.includes("新窗口独立打开"));
+ assert.ok(siteDashboard.includes("全屏视口"));
+ assert.ok(siteDashboard.includes("个人主页 / 作品集"));
+ assert.ok(siteDashboard.includes("推广落地页 / 产品宣传页"));
+ assert.ok(siteDashboard.includes("GitHub 链接（可选）"));
+ assert.ok(siteDashboard.includes("QT DNS 官方页脚"));
+ assert.equal(siteDashboard.includes("DO_SPACES_SECRET"),false);
+ assert.equal(cloud.includes("allow-forms"),false);
+ assert.equal(cloud.includes("allow-same-origin"),false);
+});
+
+
+test("self-hosted mail console exposes quota, DNS, online send, API and transparent plan UI",async()=>{
+ const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
+ for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
+ for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
+ assert.ok(html.includes("styles.css?v=64"));assert.ok(html.includes("app.js?v=80"));assert.ok(html.includes("2026.12.20-mail-r5"));
 });
