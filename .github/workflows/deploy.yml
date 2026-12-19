@@ -28,7 +28,9 @@ jobs:
           test -s public/assets/qtdns-bot-avatar.svg
           node --check app.js
           node --check server/index.js
-          node --test server/index.test.js
+          node --test app.test.js server/index.test.js
+          git diff --check
+          if grep -Ein '上游|Spaceship|模拟环境|内部账本|白名单豁免|401' index.html app.js styles.css; then exit 1; else echo "Customer copy scan: CLEAN"; fi
   package:
     if: github.ref == 'refs/heads/main'
     needs: build
@@ -66,3 +68,5 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
