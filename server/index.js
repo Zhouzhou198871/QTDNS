@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const net = require("node:net");
-const { domainToASCII } = require("node:url");
+const { domainToASCII, domainToUnicode } = require("node:url");
 const { SpaceshipProvider, MockSpaceshipProvider, createProvider } = require("./spaceship");
 const { createPaymentProvider } = require("./payment");
 
@@ -814,10 +814,10 @@ function createApiServer(options = {}) {
         return send(res,200,{claims});
       }
       if (req.method==="GET" && p==="/api/v1/managed") {
-        const user=await auth(req,{}), kind=String(u.searchParams.get("kind")||"tickets");
+        const user=await auth(req,{}), kind=String(u.searchParams.get("kind")||"tickets"), q=String(u.searchParams.get("q")||"").trim().toLowerCase(), status=String(u.searchParams.get("status")||""), service=String(u.searchParams.get("service")||""), serviceType=String(u.searchParams.get("serviceType")||"");
         const allowed=new Set(["instances","tickets","monitors","mailRoutes","certificates","backups","domainActions","invites"]);
         if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
-        const items=await read(s=>Object.values((s.managed&&s.managed[kind])||{}).filter(x=>x.userId===user.id));
+        const items=await read(s=>Object.values((s.managed&&s.managed[kind])||{}).filter(x=>x.userId===user.id) .filter(x=>(!service||String(x.payload?.service||"")===service)&&(!serviceType||String(x.payload?.serviceType||"")===serviceType)&&(!status||(status==="submitted"?["mock_queued","queued_for_manual_delivery","submitted"].includes(x.status):status==="needs_manual"?["needs_manual","failed"].includes(x.status):status==="processed"?["processed","completed"].includes(x.status):x.status===status))&&(!q||(x.title+" "+x.domain+" "+JSON.stringify(x.payload||{})).toLowerCase().includes(q))).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))));
         return send(res,200,{items,total:items.length});
       }
       if (req.method==="POST" && p==="/api/v1/managed") {
@@ -826,10 +826,30 @@ function createApiServer(options = {}) {
         if(!allowed.has(kind))return send(res,400,{code:"INVALID_RESOURCE_TYPE"});
         const title=String(b.title||b.subject||b.domain||"").trim().slice(0,160);
         if(!title)return send(res,400,{code:"TITLE_REQUIRED"});
-        const item={id:crypto.randomUUID(),userId:user.id,kind,title,domain:String(b.domain||"").trim().toLowerCase(),payload:(b.payload&&typeof b.payload==="object"?b.payload:{}),status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
-        await mutate(s=>{s.managed ||= {};s.managed[kind] ||= {};s.managed[kind][item.id]=item;s.events.push({id:crypto.randomUUID(),userId:user.id,type:"managed_resource_created",resourceId:item.id,createdAt:item.createdAt});});
-        await queueNotice(user.id,"已收到申请："+title+"。可在我的页面查看处理状态。");
-        return send(res,201,{item,notice:"申请已提交，状态："+(item.status==="mock_queued"?"已提交":"处理中")+"。"});
+        const payload=(b.payload&&typeof b.payload==="object"?b.payload:{}), domain=String(b.domain||payload.domain||"").trim().toLowerCase();
+        if(!(kind==="instances"&&payload.service==="vps")){
+          const legacyItem={id:crypto.randomUUID(),userId:user.id,kind,title,domain,payload,status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+          await mutate(s=>{s.managed ||= {};s.managed[kind] ||= {};s.managed[kind][legacyItem.id]=legacyItem;s.events.push({id:crypto.randomUUID(),userId:user.id,type:"managed_resource_created",resourceId:legacyItem.id,createdAt:legacyItem.createdAt});});
+          await queueNotice(user.id,"已收到申请："+title+"。可在我的页面查看处理状态。");
+          return send(res,201,{item:legacyItem,notice:"申请已提交，状态："+(legacyItem.status==="mock_queued"?"已提交":"处理中")+"。"});
+        }
+        if(kind==="instances"&&payload.service==="vps"){
+          if(!["vps","static_hosting","app_hosting","custom"].includes(String(payload.serviceType||"")))return send(res,400,{code:"INVALID_SERVICE_TYPE",message:"请选择服务类型。"});
+          if(!String(payload.region||"").trim())return send(res,400,{code:"REGION_REQUIRED",message:"请选择服务区域。"});
+          if(!String(payload.plan||"").trim())return send(res,400,{code:"PLAN_REQUIRED",message:"请选择套餐或填写自定义配置。"});
+          if(String(payload.details||"").length>500)return send(res,400,{code:"DETAILS_TOO_LONG",message:"需求说明最多 500 字。"});
+          if(domain){const linked=await read(st=>domainAsset(st,user.id,domain));if(!linked)return send(res,400,{code:"DOMAIN_NOT_OWNED",message:"关联域名不存在或不属于当前账号，请刷新后重新选择。"});if(!linked.giftable||(linked.expiresAt&&Date.parse(linked.expiresAt)<Date.now()))return send(res,400,{code:"DOMAIN_NOT_AVAILABLE",message:"该域名当前状态不可关联，请刷新列表后选择其他域名。"});}
+        }
+        const idem=String(req.headers["idempotency-key"]||"").trim();
+        const item=await mutate(s=>{s.managed ||= {};s.managed[kind] ||= {};if(idem){s.managedKeys ||= {};const key=user.id+":"+kind+":"+idem;const prior=s.managedKeys[key];if(prior){const existing=s.managed[kind][prior];return existing?{...existing,replayed:true}:null;}}const now=new Date().toISOString();const x={id:crypto.randomUUID(),userId:user.id,kind,title,domain,payload,status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",createdAt:now,updatedAt:now};s.managed[kind][x.id]=x;if(idem){s.managedKeys ||= {};s.managedKeys[user.id+":"+kind+":"+idem]=x.id;}s.events.push({id:crypto.randomUUID(),userId:user.id,type:"managed_resource_created",resourceId:x.id,createdAt:now});return x;});
+        if(!item)return send(res,500,{code:"APPLICATION_CREATE_FAILED",message:"申请暂未提交，请稍后重试。"});
+        if(!item.replayed)await queueNotice(user.id,"已收到申请："+title+"。可在本平台查看处理状态。");
+        return send(res,item.replayed?200:201,{item,notice:"申请已提交，状态："+(item.status==="mock_queued"?"已提交":"待处理")+"。"});
+      }
+      if(req.method==="POST"&&/^\/api\/v1\/managed\/[A-Za-z0-9-]+\/(cancel|retry)$/.test(p)){
+        const b=await bodyJson(req),user=await auth(req,b),parts=p.split("/"),id=parts[4],action=parts[5];
+        const result=await mutate(s=>{const x=s.managed?.instances?.[id];if(!x||x.userId!==user.id||x.payload?.service!=="vps")return {missing:true};if(action==="cancel"){if(!["mock_queued","queued_for_manual_delivery","submitted","needs_manual"].includes(x.status))return {conflict:true};x.status="cancelled";}else{if(!["failed","cancelled"].includes(x.status))return {conflict:true};x.status=provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery";x.updatedAt=new Date().toISOString();x.retryCount=(x.retryCount||0)+1;}x.updatedAt=new Date().toISOString();return x;});
+        if(result.missing)return send(res,404,{code:"APPLICATION_NOT_FOUND",message:"未找到该申请记录。"});if(result.conflict)return send(res,409,{code:"APPLICATION_STATE_CONFLICT",message:"当前状态暂不支持此操作。"});return send(res,200,{item:result});
       }
       if (req.method==="PUT" && /^\/api\/v1\/managed\/[A-Za-z0-9-]+$/.test(p)) {
         const b=await bodyJson(req), user=await auth(req,b), id=p.split("/").pop(), kind=String(b.kind||"");
@@ -855,7 +875,7 @@ function createApiServer(options = {}) {
           const expiry=(info&&(info.expiresAt||info.expirationDate||info.expires))||item.expiresAt||null,expired=Boolean(expiry&&Date.parse(expiry)<Date.now()),restricted=statuses.some(v=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(v))||expired;
           const locked=Boolean(item.locked||remoteLocked),status=expired?"expired":restricted?"restricted":item.status;
           const giftable=item.giftable&&!locked&&!restricted;
-          return {...item,status,locked,giftable,reason:locked?"域名转移锁已开启":expired?"域名已到期":restricted?"域名当前状态受限":item.reason||"" ,expiresAt:expiry};
+          return {...item,displayDomain:domainToUnicode(String(item.domain||"")),status,locked,giftable,reason:locked?"域名转移锁已开启":expired?"域名已到期":restricted?"域名当前状态受限":item.reason||"" ,expiresAt:expiry,daysRemaining:expiry?Math.ceil((Date.parse(expiry)-Date.now())/86400000):null};
         }));
         return send(res,200,{domains:assets,total:assets.length});
       }

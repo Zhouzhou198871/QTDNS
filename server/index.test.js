@@ -934,3 +934,23 @@ test("real transfer worker skips legacy pending records that were not explicitly
  const saved=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords["legacy-pending-id"];
  assert.equal(calls,0);assert.equal(saved.status,"pending_review");
 });
+
+test("VPS service applications validate input, persist idempotently, isolate users and support cancel/retry",async t=>{
+ const {request,server}=await setup(t);
+ await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"]={id:"idn-asset",userId:"user-1",domain:"xn--rss322a.xn--fiqs8s",status:"active",giftable:true,createdAt:new Date().toISOString()};});
+ const assets=await request("/api/v1/domain-gifts/assets");const asset=(await assets.json()).domains.find(x=>x.domain==="xn--rss322a.xn--fiqs8s");assert.equal(asset.displayDomain,"晴天.中国");
+ const body={kind:"instances",title:"云服务器 VPS申请",domain:"xn--rss322a.xn--fiqs8s",payload:{service:"vps",serviceType:"vps",plan:"入门型 · 1C / 2G",region:"香港",environment:"Ubuntu",period:1,details:"建站"}};
+ const headers={"Idempotency-Key":"vps-application-idempotency-0001"};
+ const created=await request("/api/v1/managed",json("POST",body,headers));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.fulfillment,"internal_queue");assert.equal(item.payload.region,"香港");
+ const replay=await request("/api/v1/managed",json("POST",body,headers));assert.equal(replay.status,200);assert.equal((await replay.json()).item.id,item.id);
+ const own=await request("/api/v1/managed?kind=instances&service=vps");assert.equal((await own.json()).items.length,1);
+ const byQuery=await request("/api/v1/managed?kind=instances&service=vps&q=建站&status=submitted&serviceType=vps");assert.equal((await byQuery.json()).items.length,1);
+ const byWrongType=await request("/api/v1/managed?kind=instances&service=vps&serviceType=static_hosting");assert.equal((await byWrongType.json()).items.length,0);
+ const foreign=await request("/api/v1/managed?kind=instances&service=vps",{headers:{"x-test-user":"user-2"}});assert.equal((await foreign.json()).items.length,0);
+ const invalid=await request("/api/v1/managed",json("POST",{...body,domain:"not-owned.example"},{"Idempotency-Key":"vps-invalid-domain-key-0001"}));assert.equal(invalid.status,400);
+ await server.locals.mutate(st=>{st.claims["frozen.lynli.me"]={id:"frozen-vps-domain",userId:"user-1",domain:"frozen.lynli.me",status:"frozen",giftable:false};});
+ const frozen=await request("/api/v1/managed",json("POST",{...body,domain:"frozen.lynli.me"},{"Idempotency-Key":"vps-frozen-domain-key-0001"}));assert.equal(frozen.status,400);assert.equal((await frozen.json()).code,"DOMAIN_NOT_AVAILABLE");
+ const cancel=await request("/api/v1/managed/"+item.id+"/cancel",json("POST",{}));assert.equal(cancel.status,200);assert.equal((await cancel.json()).item.status,"cancelled");
+ const retry=await request("/api/v1/managed/"+item.id+"/retry",json("POST",{}));assert.equal(retry.status,200);assert.equal((await retry.json()).item.status,"mock_queued");
+ const otherCancel=await request("/api/v1/managed/"+item.id+"/cancel",{method:"POST",headers:{"x-test-user":"user-2"}});assert.equal(otherCancel.status,404);
+});

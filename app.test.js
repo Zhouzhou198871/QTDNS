@@ -288,3 +288,15 @@ test("customer-facing UI source contains none of the prohibited provider or impl
  const source=html+"\n"+app+"\n"+css;
  for(const word of forbidden)assert.equal(source.includes(word),false,"customer UI contains "+word);
 });
+
+test("domain gift asset cards render Unicode IDN, complete status and disabled restrictions",()=>{
+ assert.ok(app.includes("domainToUnicode" )||app.includes("displayDomain"));
+ for(const phrase of ["gift-domain-name","gift-domain-status","gift-domain-giftable","daysRemaining","displayDomain","不可赠送","已到期"])assert.ok(app.includes(phrase),"missing domain card field "+phrase);
+ assert.ok(app.includes("giftDomainSearch")&&app.includes("giftDomainTypeFilter")&&app.includes("giftDomainStatusFilter")&&app.includes("giftRefreshDomains"));
+ assert.ok(app.includes("加载失败，点击重试"));assert.ok(css.includes(".gift-domain-name")&&css.includes("overflow-wrap:anywhere"));
+});
+test("VPS hosting page includes selectable service types, plans, regions, periods and real application records",()=>{
+ for(const phrase of ["hosting-workspace","data-host-type=","static_hosting","app_hosting","custom","入门型","标准型","进阶型","data-host-region","香港","新加坡","日本","美国","德国","Ubuntu","Debian","CentOS","Windows","Docker","data-host-tag","0/500","data-host-confirm","data-success-id","data-host-records","data-host-status","data-host-kind","data-host-refresh","data-host-action-dialog","data-action-yes","hosting-rules","aria-expanded","qingtian_boss"])assert.ok(app.includes(phrase),"missing VPS feature "+phrase);
+ assert.ok(app.includes("/api/v1/domain-gifts/assets"));assert.ok(app.includes("/api/v1/managed?"));assert.ok(app.includes("/cancel"));assert.ok(app.includes("/retry"));
+ assert.ok(css.includes(".hosting-workspace")&&css.includes(".hosting-dialog")&&css.includes("min-height:50px"));const section=app.slice(app.indexOf("hosting-workspace"),app.indexOf('}else if(key==="vpn")'));assert.equal((section.match(/<details>/g)||[]).length,5);assert.ok(section.includes("focusMissing")&&section.includes("missing()"));
+});
