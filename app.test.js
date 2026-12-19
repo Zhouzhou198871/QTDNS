@@ -295,13 +295,59 @@ test("domain gift asset cards render Unicode IDN, complete status and disabled r
  assert.ok(app.includes("giftDomainSearch")&&app.includes("giftDomainTypeFilter")&&app.includes("giftDomainStatusFilter")&&app.includes("giftRefreshDomains"));
  assert.ok(app.includes("加载失败，点击重试"));assert.ok(css.includes(".gift-domain-name")&&css.includes("overflow-wrap:anywhere"));
 });
-test("mail alias page is isolated, domain-owned and clearly distinguishes pending verification from active mail",()=>{
- for(const phrase of ["域名邮箱 / 邮件转发","data-mail-refresh","data-mail-search","data-mail-status","pending_verification","mail-routes","mail-capability","完整邮箱收发暂未启用","MX、SPF、DKIM、DMARC","qingtian_boss"])assert.ok(app.includes(phrase)||html.includes(phrase),"missing mail feature "+phrase);
- assert.ok(app.includes("/api/v1/domain-gifts/assets"));assert.ok(app.includes("/api/v1/mail-routes"));assert.ok(app.includes("mail-confirm-dialog"));
- assert.equal(app.includes('key==="vps"'),false);assert.equal(app.includes('key==="vpn"'),false);
- assert.ok(css.includes(".mail-workspace")&&css.includes(".mail-rules summary")&&css.includes("safe-area-inset-bottom"));
+test("domain email page is a clean four-step onboarding and management experience",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ for(const token of ['data-mode="mailbox"','data-mode="forward"','data-mode="external"','data-panel="mailbox"','data-panel="forward"','data-panel="external"','/api/v1/email/status','/api/v1/email/records','/api/v1/email/dns/records?domain=','/api/v1/email/dns?domain=','/api/v1/email/webmail/sso','data-mail-accept','data-mail-prefix','data-mail-target','data-mail-refresh','data-mail-search','data-mail-status','data-mail-kind','mail-confirm-dialog','oneTimePassword','validPrefix','validEmail','qingtian_boss'])assert.ok(branch.includes(token),'missing '+token);
+ assert.ok(branch.includes('01 选择域名')&&branch.includes('04 完成使用'));
+ assert.ok(branch.includes('确认开通域名邮箱')&&branch.includes('确认创建转发规则'));
+ assert.ok(branch.includes('MX')&&branch.includes('SPF')&&branch.includes('DKIM')&&branch.includes('DMARC'));
+ assert.ok(branch.includes('provider.mailboxEnabled')&&branch.includes('provider.aliasEnabled'));
+ assert.equal(branch.includes('data-mail-back'),false);
+ assert.equal(branch.includes('mail-back'),false);
+ assert.equal(branch.includes('域名邮箱 / 邮件转发'),false);
+ assert.equal(branch.includes('轻量模式'),false);
+ assert.equal(branch.includes('待配置'),false);
+ assert.ok(app.includes('/api/v1/domain-gifts/assets')&&app.includes('/api/v1/mail-routes'));
 });
-
+test("domain email page has one shared title and no duplicate in-card navigation",()=>{
+ assert.ok(app.includes('mail:{title:"域名邮箱"'));
+ assert.equal((html.match(/域名邮箱 \/ 邮件转发/g)||[]).length,0);
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ assert.equal((branch.match(/返回首页/g)||[]).length,0);
+ assert.equal((branch.match(/<h2>域名邮箱/g)||[]).length,0);
+});
+test("domain email UI has customer-safe labels and does not reveal provider or engineering names",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ assert.equal(branch.includes('prompt('),false);
+ for(const word of ['Cloudflare','DNSHE','Spaceship','Resend','CloudMail','cf-mail','Mox','Mailcow','Worker','上游','注册商','注册局','接口','401','轻量模式','权限待核验','邮件服务待配置'])assert.equal(branch.includes(word),false,'mail UI exposes '+word);
+ for(const word of ['服务准备中，暂不可开通','处理中','已开通','待验证'])assert.equal(branch.includes(word),word==='待验证'?false:true);
+});
+test("mailbox onboarding gates real creation and reveals only returned one-time credentials",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ assert.ok(branch.includes('provider.mailboxEnabled'));
+ assert.ok(branch.includes('data-mail-accept'));
+ assert.ok(branch.includes('create.disabled=!ok'));
+ assert.ok(branch.includes('confirmAction("确认开通域名邮箱"'));
+ assert.ok(branch.includes('r.oneTimePassword'));
+ assert.ok(branch.includes('location.href=r.url'));
+ assert.ok(branch.includes('x.status!=="active"'));
+});
+test("mail forwarding supports target validation and rule management",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ assert.ok(branch.includes('/api/v1/mail-routes'));
+ assert.ok(branch.includes('provider.aliasEnabled'));
+ assert.ok(branch.includes('validEmail(t)'));
+ assert.ok(branch.includes('修改转发'));
+ assert.ok(branch.includes('删除邮箱记录'));
+ assert.ok(branch.includes('target.value.trim()'));
+});
+test("mail DNS view renders four real checks and refreshes without claiming success",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ for(const k of ['["mx","MX"]','["spf","SPF"]','["dkim","DKIM"]','["dmarc","DMARC"]'])assert.ok(branch.includes(k));
+ assert.ok(branch.includes('/api/v1/email/dns?domain='));
+ assert.ok(branch.includes('dnsResult?.verified'));
+ assert.ok(branch.includes('data-dns-refresh'));
+});
 test("VPS and VPN entry points and customer-facing legacy queue are removed",()=>{
  const source=html+"\n"+app;
  assert.equal(source.includes('data-service="vps"'),false);assert.equal(source.includes('data-service="vpn"'),false);
