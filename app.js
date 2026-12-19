@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.19-cloud-console-r2 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r2";
+/* QT DNS asset build: 2026.12.19-cloud-console-r3 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r3";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "sending", "monitoring"];
@@ -199,7 +199,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r2";
   $("#redeem90")?.addEventListener("click",e=>redeemPoints(90,e.currentTarget));
   $("#redeem180")?.addEventListener("click",e=>redeemPoints(180,e.currentTarget));
   $("#copyInviteCode")?.addEventListener("click",async()=>{if(!inviteCode){await loadBenefits();}if(!inviteCode){toast("暂时无法读取邀请编号");return;}try{await navigator.clipboard.writeText(inviteCode);toast("邀请编号已复制");}catch{toast("复制失败，请稍后重试");}});
-  function openOfficialGroup(event){event?.preventDefault?.();const deep=String(window.QTDNS_OFFICIAL_GROUP_DEEP_LINK||"").trim(),url=deep||String(window.QTDNS_OFFICIAL_GROUP_URL||"").trim();if(safeW&&typeof safeW.openSafeWLink==="function"&&/^https:\/\/(t\.me|sfw\.bar)\//i.test(url)){try{safeW.openSafeWLink(url);return;}catch(error){notifySdkError("group navigation",error);}}toast("官方群的应用内邀请深链尚未配置或当前客户端不支持，请联系官方客服 qingtian_boss 获取入口。");}
+  function openOfficialGroup(event){event?.preventDefault?.();const deep=String(window.QTDNS_OFFICIAL_GROUP_DEEP_LINK||"").trim(),url=deep||String(window.QTDNS_OFFICIAL_GROUP_URL||"").trim();if(safeW&&typeof safeW.openSafeWLink==="function"&&/^https:\/\/(t\.me)\//i.test(url)){try{safeW.openSafeWLink(url);return;}catch(error){notifySdkError("group navigation",error);}}toast("官方群的应用内邀请深链尚未配置或当前客户端不支持，请联系官方客服 qingtian_boss 获取入口。");}
   $("#officialCheckinLink")?.addEventListener("click",openOfficialGroup);
   
   $("#bindInvite")?.addEventListener("click",async()=>{const button=$("#bindInvite"),code=$("#inviteBindCode").value.trim();if(!/^\d{4,20}$/.test(code)){$("#benefitsStatus").textContent="邀请编号需为 4–20 位数字。";return;}button.disabled=true;button.textContent="绑定中…";try{const result=await apiRequest("/api/v1/invites/bind",{method:"POST",body:{code}});$("#benefitsStatus").textContent=result.binding?.status==="risk_review"?"邀请关系已记录，因风控规则进入人工复核。":"邀请关系已永久绑定；完成群内签到后计入有效邀请。";$("#inviteBindCode").value="";}catch(error){$("#benefitsStatus").textContent=error.message||"邀请绑定失败。";}finally{button.disabled=false;button.textContent="绑定邀请关系";}});
