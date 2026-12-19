@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=27">
+<link rel="stylesheet" href="./styles.css?v=28">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
 <body>
@@ -14,85 +14,81 @@
 <main>
 <section class="page active" id="page-home" aria-hidden="false">
 <section class="welcome-panel" aria-label="用户主菜单"><div class="welcome-copy"><div class="eyebrow">晴天域礼 · 域名服务</div><h1>欢迎回来，<span id="welcomeName">朋友</span></h1><p>很高兴再次见到你，开启你的域名管理之旅。</p></div><div class="welcome-user"><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div class="welcome-user-details"><div class="user-line"><span class="user-label">昵称</span><b id="homeUserNickname">等待识别</b></div><div class="user-line"><span class="user-label">用户名</span><b id="homeUserUsername">未获取</b></div><div class="user-line"><span class="user-label">数字 ID</span><b id="homeUserId">未获取</b></div></div><span class="miniapp-state" id="homeMiniappState">未绑定</span></div></section>
-<div class="balance-card"><div><small>内部返现余额</small><strong id="balance">正在读取…</strong><span id="accountState">读取内部资产中</span><span id="upstreamBalanceState">上游余额：等待核验</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
+<div class="balance-card"><div><small>账户余额</small><strong id="balance">0.00</strong><span id="accountState">账户状态正常</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div><div class="asset-strip"><div><small>积分</small><b id="homePoints">0</b></div><div><small>可领取资格</small><b id="homeCredits">0</b></div><div><small>我的域名</small><b id="homeDomainCount">0</b></div></div>
 <div class="search-panel">
 <label for="domainInput">查询并准备购买域名</label>
-<form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button type="submit" id="searchButton">查询</button></form>
-<div class="search-options"><label for="domainYears">注册年限</label><select id="domainYears"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
+<form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><input id="domainSuffix" list="suffixOptions" value=".com" aria-label="搜索或输入域名后缀" autocomplete="off" placeholder=".com"><datalist id="suffixOptions"><option value=".com"></option><option value=".net"></option><option value=".org"></option><option value=".cn"></option><option value=".com.cn"></option><option value=".net.cn"></option><option value=".org.cn"></option><option value=".top"></option><option value=".xyz"></option><option value=".vip"></option><option value=".club"></option><option value=".shop"></option><option value=".site"></option><option value=".online"></option><option value=".tech"></option><option value=".store"></option><option value=".app"></option><option value=".dev"></option><option value=".io"></option><option value=".ai"></option><option value=".co"></option><option value=".me"></option><option value=".cc"></option><option value=".tv"></option><option value=".info"></option><option value=".biz"></option><option value=".pro"></option><option value=".ltd"></option><option value=".link"></option><option value=".work"></option><option value=".art"></option><option value=".fun"></option><option value=".live"></option><option value=".cloud"></option><option value=".host"></option><option value=".space"></option><option value=".website"></option><option value=".today"></option><option value=".life"></option><option value=".world"></option><option value=".email"></option><option value=".news"></option><option value=".blog"></option><option value=".icu"></option><option value=".ink"></option><option value=".win"></option><option value=".hk"></option><option value=".tw"></option><option value=".us"></option><option value=".uk"></option><option value=".co.uk"></option><option value=".jp"></option><option value=".kr"></option><option value=".sg"></option><option value=".de"></option><option value=".fr"></option><option value=".ru"></option><option value=".au"></option><option value=".ca"></option><option value=".中国"></option><option value=".公司"></option><option value=".网络"></option><option value=".中文网"></option><option value=".商城"></option><option value=".在线"></option><option value=".网址"></option><option value=".我爱你"></option><option value=".集团"></option><option value=".世界"></option><option value=".网站"></option><option value=".信息"></option><option value=".移动"></option><option value=".商店"></option><option value=".娱乐"></option><option value=".游戏"></option><option value=".网店"></option><option value=".商标"></option><option value=".招聘"></option><option value=".点评"></option><option value=".餐厅"></option><option value=".公益"></option><option value=".政务"></option><option value=".机构"></option><option value=".香港"></option><option value=".台湾"></option><option value=".澳門"></option></datalist><button type="submit" id="searchButton">查询</button></form>
+<div class="suffix-categories" aria-label="后缀分类"><button type="button" data-suffix-group="popular" class="active">热门</button><button type="button" data-suffix-group="region">国别/地区</button><button type="button" data-suffix-group="idn">中文后缀</button></div><div class="search-options"><label for="domainYears">注册年限</label><select id="domainYears"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></div>
 <div class="secondary-pool-search"><b>免费二级域名</b><div class="secondary-pool-row"><select id="homeSubdomainSuffix" aria-label="选择免费二级域名基础池" disabled><option value="">正在加载基础池…</option></select><input id="homeSubdomainPrefix" type="text" maxlength="63" autocomplete="off" placeholder="输入域名前缀"><button type="button" id="homeSubdomainClaim" disabled>领取</button></div><p id="homeSubdomainStatus" role="status" aria-live="polite">选择基础池并输入前缀，系统将实时校验是否可领取。</p></div>
-<div id="searchMessage" class="hint" role="status" aria-live="polite">正式域名可用性与报价需通过上游实时核验；内部二级域名会单独匹配。</div>
+<div id="searchMessage" class="hint" role="status" aria-live="polite">查询域名状态与报价。</div>
 <div class="search-result" id="domainSearchResult" hidden><div><span class="result-label">查询结果</span><b id="searchResultDomain"></b></div><p id="searchResultStatus" role="status" aria-live="polite"></p><button type="button" id="addDomainToCart" disabled>加入待购清单</button></div>
 <div class="recent-searches"><div class="recent-search-heading"><b>最近查询</b><button class="text-button" type="button" id="clearRecentSearches" disabled>清空</button></div><div class="recent-search-list" id="recentSearchList"><span class="recent-search-empty">暂无查询记录</span></div></div>
 </div>
 <div class="section-title"><h2>待购清单</h2><span id="cartCount">0 个域名</span></div>
 <div class="commerce-list" id="purchaseCart"><div class="empty-card"><div class="empty-icon">⌕</div><b>清单还是空的</b><p>先搜索域名并加入待购清单；加入不代表已查到可用或已购买。</p></div></div>
-<div class="cart-footer"><span id="cartPriceNotice">价格及注册资格待服务端核验</span><button type="button" id="createOrderDraft" disabled>报价并提交订单</button></div>
-<div class="commerce-status" id="cartStatus" role="status" aria-live="polite">当前为模拟交易环境；真实购买功能默认关闭。</div>
-<div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
-<div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费二级域名</b><small>校验前缀并提交领取</small></button><button data-go="home"><i>购</i><b>域名购买</b><small>查询报价并加入草稿</small></button><button type="button" id="homeTransferShortcut"><i>转</i><b>域名转入</b><small>提交转入审核申请</small></button><button type="button" id="homeGiftShortcut"><i>赠</i><b>域名赠送</b><small>提交域名赠送申请</small></button><button data-go="me"><i>服</i><b>VPS / 托管</b><small>查看服务与申请状态</small></button><button data-go="me"><i>网</i><b>VPN / 代理</b><small>提交服务申请并查询状态</small></button><button data-go="records"><i>解</i><b>DNS 解析</b><small>管理解析记录</small></button><button data-go="orders"><i>单</i><b>订单中心</b><small>查看订单与处理状态</small></button><button data-go="me"><i>积</i><b>积分商城</b><small>兑换域名有效期与领取资格</small></button></div>
-<section class="home-status" aria-label="资产概览"><div class="home-status-heading"><h2>资产概览</h2><span>当前账号</span></div><div class="home-status-grid"><button type="button" data-go="domains"><small>我的二级域名 / 正式域名</small><b id="homeDomainAssetCount">正在读取资产…</b></button><button type="button" data-go="me"><small>服务器 / 托管实例</small><b>查看实例状态 ›</b></button><button type="button" data-go="orders"><small>最近订单 / 领取记录</small><b id="homeOrderAssetCount">正在读取订单…</b></button></div></section>
-<section class="home-status" aria-label="通知与提醒"><div class="home-status-heading"><h2>通知与提醒</h2><button class="text-button" type="button" id="refreshHomeNotices">刷新</button></div><div id="homeNoticeList" class="commerce-list"><div class="empty-card"><b>暂无新提醒</b><p>到期、SSL、实例、订单和公告以服务端返回为准。</p></div></div></section>
-<div class="notice"><b>购买安全提示</b><p>购买前会先查询服务报价并要求用户确认；模拟环境完成支付与注册流程验证，真实购买和 DNS 写入默认关闭。</p></div>
-<section class="home-follow-menu" aria-label="关注与小程序入口">
-<div class="home-follow-heading"><b>群成员权益核验</b><p>加入指定交流群并通过服务器核验后，可使用签到、领取和积分权益。</p></div>
-<div class="follow-row"><span class="follow-link">爱搜社群成员资格由服务端核验</span><span class="follow-link">晴天交流群成员资格由服务端核验</span></div>
-<div class="membership-row"><span>爱搜社群</span><b id="memberLoveSoState">等待核验</b></div>
-<div class="membership-row"><span>晴天交流群</span><b id="memberQingtianState">等待核验</b></div>
-<div class="follow-gate-status" id="followGateStatus" role="status" aria-live="polite">由服务器自动核验群成员状态，不接受手动勾选。</div>
-</section>
+<div class="cart-footer"><span id="cartPriceNotice">价格与资格查询中</span><button type="button" id="createOrderDraft" disabled>报价并提交订单</button></div>
+<div class="commerce-status" id="cartStatus" role="status" aria-live="polite">报价与申请状态会在此显示。</div>
+<div class="section-title"><h2>快捷服务</h2><span>选择服务进入办理</span></div>
+<div class="shortcut-grid"><button type="button" data-service="subdomains"><i>领</i><b>免费二级域名</b><small>校验前缀并提交领取</small></button><button type="button" data-service="purchase"><i>购</i><b>域名购买</b><small>查询报价并加入草稿</small></button><button type="button" data-service="transfer"><i>转</i><b>域名转入</b><small>提交转入审核申请</small></button><button type="button" data-service="gift"><i>赠</i><b>域名赠送</b><small>提交域名赠送申请</small></button><button type="button" data-service="vps"><i>服</i><b>VPS / 托管</b><small>查看服务与申请状态</small></button><button type="button" data-service="vpn"><i>网</i><b>VPN / 代理</b><small>提交服务申请并查询状态</small></button><button type="button" data-service="dns"><i>解</i><b>DNS 解析</b><small>管理解析记录</small></button><button type="button" data-service="orders"><i>单</i><b>订单中心</b><small>查看订单与处理状态</small></button><button type="button" data-service="points"><i>积</i><b>积分商城</b><small>兑换域名有效期与领取资格</small></button></div>
+<section class="home-status" aria-label="资产概览"><div class="home-status-heading"><h2>资产概览</h2><span>当前账号</span></div><div class="home-status-grid"><button type="button" data-go="domains"><small>我的二级域名 / 正式域名</small><b id="homeDomainAssetCount">0</b></button><button type="button" data-service="vps"><small>托管服务</small><b>查看申请状态 ›</b></button><button type="button" data-service="orders"><small>最近订单 / 领取记录</small><b id="homeOrderAssetCount">0</b></button></div></section>
+<section class="home-status" aria-label="通知与提醒"><div class="home-status-heading"><h2>通知与提醒</h2><button class="text-button" type="button" id="refreshHomeNotices">刷新</button></div><div id="homeNoticeList" class="commerce-list"><div class="empty-card"><div class="empty-icon">♧</div><b>暂无消息</b></div></div></section>
+
+
 </section>
 <section class="page" id="page-domains" aria-hidden="true">
 <div class="page-title"><span>域名服务</span><h1>管理你的域名</h1><p>查询、领取与购买域名</p></div>
-<div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>后缀和领取资格由服务端配置与校验。</p></div><button type="button" id="openSubdomainDialog">查看领取</button></div>
-<div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>回到首页搜索域名并整理购买意向。</p></div><button type="button" data-go="home">去选购</button></div>
+<div class="domain-feature"><div class="feature-icon">领</div><div><b>免费二级域名</b><p>选择基础池并校验领取资格。</p></div><button type="button" id="openSubdomainDialog">查看领取</button></div>
+<div class="domain-feature"><div class="feature-icon">购</div><div><b>域名购买</b><p>搜索域名、查看报价并整理待购清单。</p></div><button type="button" data-go="home">去选购</button></div>
 <div class="domain-feature"><div class="feature-icon">转</div><div><b>域名转入</b><p>集中管理已有域名资产。</p></div><button type="button" id="openTransferForm">提交转入申请</button></div>
-<div class="domain-feature gift-feature"><div class="feature-icon">赠</div><div><b>赠送域名</b><p>填写接收方 用户编号，提交后进入内部转让审核队列。</p></div><button type="button" id="openGiftDialog">提交赠送申请</button></div>
-<div class="gift-status" id="giftStatus" role="status" aria-live="polite">赠送申请提交后由服务端保存，实际转移须完成身份与归属审核。</div>
+<div class="domain-feature gift-feature"><div class="feature-icon">赠</div><div><b>赠送域名</b><p>选择域名并填写接收方编号。</p></div><button type="button" id="openGiftDialog">提交赠送申请</button></div>
+<div class="gift-status" id="giftStatus" role="status" aria-live="polite">赠送申请提交后可查看处理进度。</div>
 <dialog class="record-dialog" id="giftDialog" aria-labelledby="giftDialogTitle">
 <form id="giftForm">
 <div class="dialog-heading"><div><span class="eyebrow">赠送申请</span><h2 id="giftDialogTitle">赠送域名</h2></div><button type="button" class="dialog-close" id="closeGiftDialog" aria-label="关闭">×</button></div>
-<p class="dialog-note">提交后生成内部审核任务；审核完成前不会改变域名所有权。</p>
+<p class="dialog-note">提交后可在赠送记录中查看处理进度。</p>
 <label for="giftDomain">准备赠送的域名</label><input id="giftDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com" required>
 <label for="giftRecipient">接收方 用户编号</label><input id="giftRecipient" type="text" maxlength="100" autocomplete="off" placeholder="输入对方的 用户编号" required>
-<div class="transfer-notice">服务端将验证双方身份与域名归属；未审核通过不会执行转移。</div>
+
 <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelGift">取消</button><button type="submit">提交赠送申请</button></div>
 </form>
 </dialog>
 <dialog class="record-dialog" id="subdomainDialog" aria-labelledby="subdomainDialogTitle">
 <form id="subdomainForm">
 <div class="dialog-heading"><div><span class="eyebrow">领取申请</span><h2 id="subdomainDialogTitle">领取免费二级域名</h2></div><button type="button" class="dialog-close" id="closeSubdomainDialog" aria-label="关闭">×</button></div>
-<p class="dialog-note">可领取后缀和资格由服务端返回并校验。</p>
+<p class="dialog-note">可领取后缀和资格会自动更新。</p>
 <label for="subdomainPrefix">域名前缀</label><input id="subdomainPrefix" type="text" maxlength="63" autocomplete="off" placeholder="例如 my-project" required>
-<label for="subdomainSuffix">可领取后缀</label><select id="subdomainSuffix" required disabled><option value="">等待服务端提供后缀</option></select>
+<label for="subdomainSuffix">可领取后缀</label><select id="subdomainSuffix" required disabled><option value="">正在加载后缀</option></select>
 <div class="hint" id="subdomainOptionsStatus" role="status" aria-live="polite">领取选项服务尚未连接。</div>
-<div class="transfer-notice">提交后由服务端执行一次性领取校验；真实 DNS 写入关闭时，解析进入待处理队列。</div>
+
 <div class="dialog-actions"><button type="button" class="secondary-button" id="cancelSubdomain">取消</button><button type="submit" id="previewSubdomainClaim" disabled>提交领取申请</button></div>
 <div class="commerce-status" id="subdomainClaimStatus" role="status" aria-live="polite"></div>
 </form>
 </dialog>
-<div class="section-title"><h2>我的领取记录</h2><span>服务端记录</span></div>
-<div class="commerce-list" id="subdomainIntentList"><div class="empty-card"><div class="empty-icon">领</div><b>暂无领取记录</b><p>只有成功领取的完整子域名会出现在此处；基础池本身不是用户资产。</p></div></div>
-<div class="section-title"><h2>我的域名</h2><button class="text-button" type="button" id="refreshDomains">刷新列表</button></div><div id="domainCount" class="sync-status" role="status" aria-live="polite">尚未连接域名服务</div><div class="commerce-list" id="domainList"><div class="empty-card"><div class="empty-icon">⌁</div><b>域名列表尚未同步</b><p>安全接入服务端后，这里会显示你的域名资产。</p></div></div>
+<div class="section-title"><h2>领取记录</h2><span>有效期与状态</span></div>
+<div class="commerce-list" id="subdomainIntentList"><div class="empty-card"><div class="empty-icon">领</div><b>暂无领取记录</b><p>领取成功后，域名和有效期会显示在这里。</p></div></div>
+<div class="section-title"><h2>我的域名</h2><button class="text-button" type="button" id="refreshDomains">刷新列表</button></div><div id="domainCount" class="sync-status" role="status" aria-live="polite">尚未连接域名服务</div><div class="commerce-list" id="domainList"><div class="empty-card"><div class="empty-icon">⌁</div><b>域名列表尚未同步</b><p>登录后即可查看你的域名资产。</p></div></div>
 </section>
 <section class="page" id="page-orders" aria-hidden="true">
-<div class="page-title"><span>订单管理</span><h1>我的订单</h1><p>查看当前账号的服务端订单及处理状态。</p></div>
-<div class="record-actions"><button type="button" id="refreshOrders">刷新服务端订单</button><button type="button" data-go="home">继续选购</button></div>
-<div class="commerce-status" id="orderStatus" role="status" aria-live="polite">订单状态由服务端同步；Mock 模式会模拟完整购买流程。</div>
-<div class="commerce-list" id="orderList"><div class="empty-card"><div class="empty-icon">单</div><b>暂无订单数据</b><p>接入服务端后，订单状态会在这里同步。</p></div></div>
+<div class="page-back-row"><button type="button" class="back-link" id="orderBackButton" data-back="true">‹ 返回我的</button></div>
+<div class="page-title"><span>订单管理</span><h1>我的订单</h1><p>查看订单与处理状态。</p></div>
+<div class="record-toolbar"><input id="orderSearchInput" type="search" placeholder="搜索订单编号或域名" aria-label="搜索订单"><select id="orderStatusFilter" aria-label="筛选订单状态"><option value="">全部状态</option><option value="quoted">待处理</option><option value="payment_confirmed">待付款</option><option value="charging">处理中</option><option value="processing">处理中</option><option value="succeeded">已完成</option><option value="failed">未成功</option><option value="cancelled">已取消</option><option value="expired">已过期</option></select></div><div class="record-actions"><button type="button" id="refreshOrders">刷新订单</button><button type="button" data-go="home">继续选购</button></div>
+<div class="commerce-status" id="orderStatus" role="status" aria-live="polite">订单状态会自动同步。</div>
+<div class="commerce-list" id="orderList"><div class="empty-card"><div class="empty-icon">单</div><b>暂无订单数据</b><p>订单状态会在这里同步。</p></div></div>
 </section>
+<section class="page" id="page-service" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" id="serviceBackButton" data-back="true">‹ 返回</button></div><div class="page-title"><span>服务办理</span><h1 id="servicePageTitle">服务</h1><p id="servicePageDescription">填写信息并查询处理进度</p></div><div id="servicePageContent" class="service-page-content"><div class="skeleton-card"></div><div class="skeleton-card"></div></div></section>
 <section class="page" id="page-records" aria-hidden="true">
-<div class="page-title"><span>解析管理</span><h1>域名解析控制台</h1><p>查看、筛选、新增、修改和删除服务端 DNS 记录。</p></div>
-<div class="select-card"><label for="recordDomain">域名</label><input id="recordDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com"><div class="hint" id="recordDomainHint" role="status" aria-live="polite">输入域名后，可查询并管理服务端 DNS 记录。</div></div>
+<div class="page-title"><span>解析管理</span><h1>DNS 解析管理</h1><p>查看、筛选、新增、修改和删除 DNS 记录。</p></div>
+<div class="select-card"><label for="recordDomain">域名</label><input id="recordDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com"><div class="hint" id="recordDomainHint" role="status" aria-live="polite">输入域名后，可查询并管理解析记录。</div></div>
 <div class="record-overview" aria-live="polite"><div><small>当前管理域名</small><b id="recordDomainLabel">尚未选择</b></div><div class="record-overview-count"><strong id="recordCount">0</strong><small>条记录</small></div></div>
 <div class="record-actions"><button type="button" id="refreshRecords">刷新线上记录</button><button type="button" id="addRecord">新增解析记录</button></div>
 <div class="record-toolbar"><label class="sr-only" for="recordSearch">搜索主机记录或记录值</label><input id="recordSearch" type="search" placeholder="搜索主机记录或记录值"><label class="sr-only" for="recordTypeFilter">按记录类型筛选</label><select id="recordTypeFilter"><option value="all">全部类型</option><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option><option>MX</option><option>SRV</option></select></div>
 <div class="record-utility"><button type="button" id="exportRecordDrafts">导出解析记录</button><button type="button" id="clearRecordDrafts">清空当前域名草稿</button></div>
-<div class="record-status" id="recordStatus" role="status" aria-live="polite">解析记录由服务端管理；REAL 模式默认禁止写入。</div>
+<div class="record-status" id="recordStatus" role="status" aria-live="polite">解析记录管理</div>
 <div class="record-list" id="recordList"></div>
 <dialog class="record-dialog" id="recordDialog" aria-labelledby="recordDialogTitle">
 <form id="recordDraftForm">
-<div class="dialog-heading"><div><span class="eyebrow">服务端解析管理</span><h2 id="recordDialogTitle">新增解析记录</h2></div><button type="button" class="dialog-close" id="closeRecordDialog" aria-label="关闭">×</button></div>
-<p class="dialog-note">保存后会提交到服务端；REAL 模式需要单独开启 DNS 写入。</p>
+<div class="dialog-heading"><div><span class="eyebrow">DNS 解析管理</span><h2 id="recordDialogTitle">新增解析记录</h2></div><button type="button" class="dialog-close" id="closeRecordDialog" aria-label="关闭">×</button></div>
+<p class="dialog-note">保存后可查看记录处理状态。</p>
 <label for="draftDomain">域名</label><input id="draftDomain" type="text" readonly>
 <div class="form-grid"><div><label for="draftType">记录类型</label><select id="draftType"><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option><option>MX</option><option>SRV</option></select></div><div><label for="draftHost">主机记录</label><input id="draftHost" type="text" value="@" maxlength="253" required></div></div>
 <label for="draftValue">记录值</label><input id="draftValue" type="text" maxlength="255" placeholder="填写 IP、目标主机或文本" required>
@@ -104,29 +100,29 @@
 <section class="page" id="page-me" aria-hidden="true">
 <div class="page-title"><span>个人中心</span><h1>我的账户</h1><p>查看身份状态与账户服务入口</p></div>
 <div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="晴天域礼头像"><div><small class="profile-kicker">安全账号</small><b id="profileName">正在识别 聊天账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
-<section class="home-status" id="benefitsPanel" aria-label="积分与邀请权益"><div class="home-status-heading"><h2>积分与邀请权益</h2><button class="text-button" type="button" id="refreshBenefits">刷新</button></div><div class="home-status-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div><p id="myInviteProgress" role="status">邀请关系和奖励以服务端账本为准。</p><div class="record-actions"><button type="button" id="redeem90">300 积分兑换 90 天</button><button type="button" id="redeem180">500 积分兑换 180 天</button><button type="button" id="copyInviteCode">复制邀请编号</button></div><div class="record-toolbar"><input id="inviteBindCode" type="text" inputmode="numeric" maxlength="20" placeholder="填写邀请人的数字编号"><button type="button" id="bindInvite">绑定邀请关系</button></div><div class="record-actions"><button type="button" id="copyCheckinCommand">复制群内签到指令</button></div><p id="benefitsStatus" role="status" aria-live="polite">每日在晴天交流群发送 /checkin 可签到 +10 积分；私聊不计入。</p></section>
-<div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">身份信息仅用于界面展示，登录状态需由服务端确认。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button></div>
-<section class="home-status" id="adminPoolPanel" hidden><div class="home-status-heading"><h2>免费二级域名基础池</h2><button class="text-button" type="button" id="refreshAdminPools">刷新</button></div><div id="adminPoolList" class="commerce-list"></div><p id="adminPoolStatus" role="status" aria-live="polite">仅管理员可启停基础池；基础池不是账户资产。</p></section>
-<div class="section-title"><h2>账户服务</h2><span>交易和资产管理</span></div>
+<section class="home-status" id="benefitsPanel" aria-label="积分与邀请权益"><div class="home-status-heading"><h2>积分与邀请权益</h2><button class="text-button" type="button" id="refreshBenefits">刷新</button></div><div class="home-status-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div><p id="myInviteProgress" role="status">邀请与奖励信息</p><div class="record-actions"><button type="button" id="redeem90">300 积分兑换 90 天</button><button type="button" id="redeem180">500 积分兑换 180 天</button><button type="button" id="copyInviteCode">复制邀请编号</button></div><div class="record-toolbar"><input id="inviteBindCode" type="text" inputmode="numeric" maxlength="20" placeholder="填写邀请人的数字编号"><button type="button" id="bindInvite">绑定邀请关系</button></div><div class="record-actions"><button type="button" id="copyCheckinCommand">复制群内签到指令</button></div><p id="benefitsStatus" role="status" aria-live="polite">每日在晴天交流群发送 /checkin 可签到 +10 积分；私聊不计入。</p></section>
+<div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">账户信息仅用于安全登录与服务管理。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button></div>
+
+<div class="section-title"><h2>账户服务</h2><span>订单与权益</span></div>
 <div class="menu-list">
-<button class="menu-item" type="button" data-go="orders"><i>单</i><span><b>我的订单</b><small>域名购买与服务记录</small></span><em>›</em></button>
-<div class="menu-item unavailable"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>查看记录 ›</em></div>
-<div class="menu-item unavailable"><i>充</i><span><b>账户充值</b><small>充值方式与交易状态</small></span><em>查看记录 ›</em></div>
+<button class="menu-item" type="button" data-service="orders"><i>单</i><span><b>我的订单</b><small>域名购买与服务记录</small></span><em>›</em></button><button class="menu-item" type="button" data-service="purchase"><i>购</i><span><b>待购清单</b><small>查看已选域名和报价</small></span><em>›</em></button>
+<button class="menu-item" type="button" data-service="points"><i>积</i><span><b>积分商城</b><small>签到、兑换与权益记录</small></span><em>›</em></button>
+
 </div>
 <div class="section-title"><h2>帮助与支持</h2><span>官方机器人</span></div>
 <div class="menu-list"><button class="menu-item" type="button" id="openSupportTicket"><i>问</i><span><b>联系人工客服</b><small>提交工单并在我的服务中查看进度</small></span><em>›</em></button></div>
-<div class="security-note">账号由聊天应用安全凭证识别；涉及余额、订单和域名解析变更的操作，只有服务端确认后才会生效。</div>
+
 </section>
 </main>
 <nav class="tabbar" aria-label="底部导航">
 <button class="tab active" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>首页</span></button>
 <button class="tab" data-tab="domains"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg><span>域名</span></button>
-<button class="tab" data-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l2 4H4l2-4zM5 7v14h14V7M9 11h6M9 15h6"/></svg><span>订单</span></button>
+
 <button class="tab" data-tab="records"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg><span>解析</span></button>
 <button class="tab" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>我的</span></button>
 </nav>
-<footer class="official-footer">QT DNS · 晴天域礼官方服务</footer>
+
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=3"></script>
-<script src="./app.js?v=31"></script>
+<script src="./app.js?v=32"></script>
 </body></html>
