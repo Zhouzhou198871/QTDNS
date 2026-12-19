@@ -41,6 +41,13 @@ test("official group configuration exposes only the verified in-app invitation h
  const r=await request("/api/v1/public/config"),d=await r.json();
  assert.equal(r.status,200);assert.equal(d.officialGroupUrl,"https://sfw.bar/+testInviteCode");
 });
+test("legacy config.json endpoint returns the same public JSON configuration",async t=>{
+ const {request}=await setup(t,{env:{SAFEW_GROUP_URL:"https://sfw.bar/+legacyConfigTest"}});
+ const [modern,legacy]=await Promise.all([request("/api/v1/public/config"),request("/config.json")]);
+ assert.equal(modern.status,200);assert.equal(legacy.status,200);assert.match(legacy.headers.get("content-type"),/application\/json/);
+ assert.deepEqual(await legacy.json(),await modern.json());
+});
+
 test("official group configuration rejects external and malformed links",async t=>{
  for(const value of ["https://example.com/group","javascript:alert(1)"]){
   const {request}=await setup(t,{env:{SAFEW_GROUP_URL:value}});

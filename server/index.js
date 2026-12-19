@@ -530,7 +530,7 @@ function createApiServer(options = {}) {
     const u=new URL(req.url,"http://localhost"), p=u.pathname;
     try {
       if(p==="/mail"||p.startsWith("/mail/"))return await proxyWorkerMail(req,res);
-      if(req.method==="GET"&&p==="/api/v1/public/config"){
+      if(req.method==="GET"&&(p==="/api/v1/public/config"||p==="/config.json")){
         let officialGroupUrl="";try{const parsed=new URL(String(env.SAFEW_GROUP_URL||env.QTDNS_OFFICIAL_GROUP_URL||""));if(parsed.protocol==="https:"&&parsed.hostname==="sfw.bar"&&/^\/\+[A-Za-z0-9_-]+$/.test(parsed.pathname))officialGroupUrl=parsed.toString();}catch{}
         return send(res,200,{officialGroupUrl});
       }
