@@ -527,5 +527,3 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 @supports not (height: 100dvh) { .legal-dialog, .legal-dialog-panel { max-height: 88vh; } }
 
 .scene-note { margin: 8px 2px 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
