@@ -1,4 +1,4 @@
-/* QT DNS asset build: 2026.12.19-mail-r8 */
+/* QT DNS asset build: 2026.12.19-mail-r9 */
 window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r7";
 (() => {
   const $ = (selector) => document.querySelector(selector);
