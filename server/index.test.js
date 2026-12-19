@@ -432,5 +432,3 @@ test("account limits show real internal caps and usage, not an upstream balance"
   const r=await request("/api/v1/account/limits"),d=await r.json();
   assert.equal(r.status,200);assert.equal(d.basis,"internal_order_limits");assert.equal(d.singleOrderLimit,10);assert.equal(d.dailyUserLimit,10);assert.equal(d.dailyUserRemaining,10);assert.equal(d.upstreamBalance.status,"not_available");
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
