@@ -673,7 +673,7 @@ function createApiServer(options = {}) {
         return send(res,claim.replayed?200:201,{claim,dnsAutoCreated:provider.mode==="MOCK"||claim.dnsStatus==="applied",dnsPending:claim.dnsStatus==="queued"});
       }
       if (req.method==="GET" && p==="/api/v1/subdomains/claims") {
-        const user=await auth(req,{}), claims=await read(s=>Object.values(s.claims).filter(x=>x.userId===user.id));
+        const user=await auth(req,{}), claims=await read(s=>[...Object.values(s.claims).filter(x=>x.userId===user.id),...(s.reclaimedClaims||[]).filter(x=>x.userId===user.id).map(x=>({...x,status:"reclaimed"}))].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)));
         return send(res,200,{claims});
       }
       if (req.method==="GET" && p==="/api/v1/managed") {
