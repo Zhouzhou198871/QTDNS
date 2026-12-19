@@ -55,3 +55,40 @@ test("mobile navigation and service views support safe-area layout",()=>{
  assert.ok(css.includes("grid-template-columns:repeat(4"));
  assert.ok(css.includes("env(safe-area-inset-bottom)"));assert.ok(css.includes(".service-page-content"));
 });
+
+test("home and My show the legal safety footer without changing the four-tab navigation",()=>{
+ const safety="本服务仅提供域名查询、二级域名领取、解析管理与相关技术申请服务，请勿用于违法违规用途。";
+ assert.ok(html.includes(safety));
+ assert.ok((html.match(/class="legal-footer/g)||[]).length>=2);
+ assert.ok(html.includes('id="page-me"'));
+ assert.ok(css.includes(".legal-footer"));
+ assert.ok(css.includes("env(safe-area-inset-bottom)"));
+ assert.deepEqual([...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]),["home","domains","records","me"]);
+});
+test("all six legal entries are clickable from footer and My help section",()=>{
+ const keys=["terms","privacy","safety","points","transactions","contact"];
+ for(const key of keys){
+  assert.ok(html.includes('data-legal="'+key+'"'),"missing entry "+key);
+  assert.ok(app.includes(key+':{title:'));
+ }
+ assert.ok(html.includes("官方客服 qingtian_boss"));
+ assert.ok(app.includes("官方客服：qingtian_boss"));
+});
+test("legal dialog content, accessible close controls and dismissal behaviors are wired",()=>{
+ for(const title of ["用户服务协议","隐私政策","使用与安全规范","积分与邀请规则","交易与订单说明","联系客服"])assert.ok(app.includes(title)||html.includes(title));
+ for(const phrase of ["QT DNS（晴天域礼）","300 积分兑换 90 天","24 小时","qingtian_boss","不会重复扣款","验证码、密码、支付密码或私钥"])assert.ok(app.includes(phrase),"missing legal content "+phrase);
+ assert.ok(html.includes('id="legalDialogBody"'));
+ assert.ok(html.includes('id="closeLegalDialog"'));
+ assert.ok(html.includes('id="confirmLegalDialog">我知道了'));
+ assert.ok(app.includes('event.target===legalDialog'));
+ assert.ok(app.includes('addEventListener("cancel"'));
+ assert.ok(app.includes('legalDialog.showModal()'));
+ assert.ok(css.includes(".legal-dialog::backdrop"));
+ assert.ok(css.includes("overflow-y: auto"));
+});
+test("contextual reminders appear near search, claim, checkout and points actions",()=>{
+ for(const phrase of ["购买前请确认域名拼写、后缀、年限与价格；以最终确认页为准。","二级域名归平台所有，用户享有约定期限内的使用权；退群或违规将按规则冻结或回收。","请通过真实用户参与，异常账号与刷量行为将取消奖励。"])assert.ok(html.includes(phrase));
+ assert.ok(html.includes("提交前请再次核对域名、年限及订单金额。"));
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
