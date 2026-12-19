@@ -889,3 +889,9 @@ test("transfer request enforces the provider-supported single-year transfer term
  const r=await request("/api/v1/domain-transfers/in",json("POST",{domain:"years.example",authCode:"EPP-YEARS-12345",years:2}));
  assert.equal(r.status,400);assert.equal((await r.json()).code,"INVALID_TRANSFER_YEARS");
 });
+
+test("transfer EPP code validation follows the official 1-50 printable character contract",async t=>{
+ const {request}=await setup(t,{env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"code-length-secret"}});
+ const short=await request("/api/v1/domain-transfers/in",json("POST",{domain:"shortcode.example",authCode:"x",years:1}));assert.equal(short.status,202);
+ const long=await request("/api/v1/domain-transfers/in",json("POST",{domain:"longcode.example",authCode:"x".repeat(51),years:1}));assert.equal(long.status,400);assert.equal((await long.json()).code,"INVALID_TRANSFER_CODE");
+});
