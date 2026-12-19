@@ -21,7 +21,7 @@
 
 .cloud-dns-requirement{display:grid;gap:5px;padding:10px 12px;border-radius:10px;background:var(--cloud-soft,#f7f9fc);font-size:12px;overflow-wrap:anywhere}.cloud-dns-requirement small{color:var(--cloud-muted,#788397)}
 
-/* Vercel-style static sites dashboard */
+/* Static sites dashboard */
 #sitesContent{display:grid;gap:18px;min-width:0}
 .site-dashboard-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:22px;border:1px solid #e5ebf4;border-radius:20px;background:linear-gradient(135deg,#fff,#f6f9ff)}
 .site-dashboard-intro{display:grid;gap:7px}.site-eyebrow{font-size:10px;font-weight:800;letter-spacing:.12em;color:#71829b}.site-dashboard-intro h1{margin:0;color:#172b49;font-size:26px;letter-spacing:-.04em}.site-dashboard-intro p{margin:0;color:#77869b;font-size:12px}
@@ -35,7 +35,7 @@
 .site-source-tabs{display:flex;gap:6px;padding:4px;border-radius:10px;background:#f2f5f9}.site-source-tab{min-height:32px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:#64748b;font-size:9px;font-weight:750}.site-source-tab.active{border-color:#dce6f5;background:#fff;color:#245ca8}.site-ai-source-panel[hidden]{display:none}.site-ai-preview[hidden]{display:none}
 @media(max-width:360px){.site-primary-actions{grid-template-columns:1fr}.site-stats{gap:6px}.site-stat{padding:10px}.site-stat strong{font-size:18px}.site-card-actions .site-btn{padding:0 7px;font-size:10px}}
 
-/* Static sites — Vercel-inspired production deployment view */
+/* Static sites — Production deployment view */
 #sitesContent{gap:12px;color:#171717}
 #sitesContent .site-dashboard-head{align-items:center;padding:4px 2px 12px;border:0;border-bottom:1px solid #e8e8e8;border-radius:0;background:transparent}
 #sitesContent .site-dashboard-intro{gap:5px}
