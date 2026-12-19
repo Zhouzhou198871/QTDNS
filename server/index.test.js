@@ -825,7 +825,7 @@ test("real transfer worker decrypts server-side, submits once and polls through 
  await server.locals.mutate(st=>{st.domainTransferRecords[id].nextPollAt=0;});
  await server.locals.processDomainTransfers();
  saved=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
- assert.equal(saved.status,"completed");assert.equal(calls.length,1);
+ assert.equal(saved.status,"completed");assert.equal(calls.length,1);assert.equal(saved.authCodeCiphertext,undefined);assert.equal(saved.authCodeIv,undefined);assert.equal(saved.authCodeTag,undefined);
  const publicList=await request("/api/v1/domain-transfers/in");const body=await publicList.json();assert.equal(body.items[0].status,"completed");assert.equal(JSON.stringify(body).includes(code),false);
 });
 
@@ -908,4 +908,19 @@ test("transfer contact preparation fails safely when neither saved contact IDs n
  const {SpaceshipProvider}=require("./spaceship");
  const p=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async(url)=>{if(url.includes("/domains?"))return new Response(JSON.stringify({items:[],total:0}),{status:200,headers:{"content-type":"application/json"}});throw new Error("unexpected");});
  await assert.rejects(()=>p.getDefaultContacts(),e=>e.message==="CONTACT_DETAILS_REQUIRED");
+});
+
+test("failed transfer can be resubmitted with a replacement encrypted EPP code",async t=>{
+ const {request,server,dataFile}=await setup(t,{env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"replacement-secret"}});
+ const original="OLD-EPP-CODE-12345",replacement="NEW-EPP-CODE-67890";
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"replace-code.example",authCode:original,years:1}));
+ const oldId=(await created.json()).item.id;
+ await server.locals.mutate(st=>{st.domainTransferRecords[oldId].status="failed";});
+ const retried=await request("/api/v1/domain-transfers/in/"+oldId+"/retry",json("POST",{authCode:replacement}));
+ assert.equal(retried.status,202);const newId=(await retried.json()).item.id;
+ const state=JSON.parse(await fs.readFile(dataFile,"utf8")),record=state.domainTransferRecords[newId];
+ const key=crypto.createHash("sha256").update("qtdns-domain-transfer-v1:").update("replacement-secret").digest();
+ const decipher=crypto.createDecipheriv("aes-256-gcm",key,Buffer.from(record.authCodeIv,"base64"));decipher.setAuthTag(Buffer.from(record.authCodeTag,"base64"));
+ const decrypted=Buffer.concat([decipher.update(Buffer.from(record.authCodeCiphertext,"base64")),decipher.final()]).toString("utf8");
+ assert.equal(decrypted,replacement);assert.notEqual(decrypted,original);assert.equal(JSON.stringify(record).includes(replacement),false);assert.equal(record.maskedAuthCode,"NE••••90");
 });
