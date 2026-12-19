@@ -25,6 +25,26 @@ test("all nine shortcut cards open independent service views",()=>{
  assert.ok(app.includes('if(key==="orders"){const from=navigationStack'));
  assert.ok(app.includes("function openService(key)"));
 });
+test("all nine shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
+ const block=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf('</div>',html.indexOf('<div class="shortcut-grid"'))+6);
+ const ids=["subdomains","purchase","transfer","gift","vps","vpn","dns","orders","points"];
+ for(const id of ids){
+  const start=block.indexOf('data-service="'+id+'"');
+  assert.notEqual(start,-1,"missing shortcut card "+id);
+  const end=block.indexOf("</button>",start);
+  const card=block.slice(start,end);
+  assert.ok(card.includes("<svg "),"missing inline SVG for "+id);
+  assert.ok(card.includes('aria-hidden="true"'),"missing decorative accessibility marker for "+id);
+  assert.ok(/<(path|circle|rect|ellipse)\b/.test(card),"SVG has no vector geometry for "+id);
+ }
+ assert.equal((block.match(/<svg\b/g)||[]).length,9);
+ assert.equal((block.match(/<i>/g)||[]).length,0);
+ assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,9);
+ assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
+ assert.ok(css.includes(".shortcut-icon svg"));
+ assert.ok(css.includes("-webkit-line-clamp: 2"));
+ assert.ok(css.includes("@media(max-width:380px)"));
+});
 test("service views connect to their corresponding account APIs",()=>{
  for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/managed"])assert.ok(app.includes(endpoint));
  assert.ok(app.includes("X-Device-Id"));assert.ok(app.includes("qtdns-device-id"));assert.ok(app.includes("刷新申请记录"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("redeemService"));
