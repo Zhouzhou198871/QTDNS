@@ -744,6 +744,9 @@
     if(ok)$("#subdomainDialog").close();
   });
 
+  let formalSearchTimer=null;
+  $("#domainInput").addEventListener("input",()=>{if(formalSearchTimer)clearTimeout(formalSearchTimer);const value=$("#domainInput").value.trim();if(value.length<2)return;formalSearchTimer=window.setTimeout(()=>$("#domainSearchForm").requestSubmit(),650);});
+  $("#domainSuffix").addEventListener("change",()=>{if($("#domainInput").value.trim().length>=2)$("#domainSearchForm").requestSubmit();});
   $("#domainSearchForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const name = $("#domainInput").value.trim().toLowerCase().replace(/\s/g, "");

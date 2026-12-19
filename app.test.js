@@ -67,3 +67,5 @@ test("customer UI contains no provider brand or external navigation links",()=>{
 
 test("homepage renders immediately without membership or splash overlays",()=>{assert.doesNotMatch(html,/membership-overlay|id="launch"|membership-pending/);assert.match(html,/id="page-home"/);assert.match(html,/data-tab="home"/);assert.match(html,/积分商城/);assert.match(html,/VPN \/ 代理/);});
 test("points and invite controls are real server-backed actions",()=>{for(const id of ["myPoints","myClaimCredits","myInviteCount","redeem90","redeem180","copyInviteCode","bindInvite","copyCheckinCommand"])assert.ok(html.includes(id));assert.match(app,/apiRequest\("\/api\/v1\/points\/redeem"/);assert.match(app,/apiRequest\("\/api\/v1\/invites\/bind"/);});
+
+test("formal domain search performs debounced availability and suffix-change lookup",()=>{assert.match(app,/formalSearchTimer/);assert.match(app,/requestSubmit\(\)/);assert.match(app,/#domainSuffix.*addEventListener\("change"/s);});
