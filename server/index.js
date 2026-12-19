@@ -901,8 +901,10 @@ function createApiServer(options = {}) {
         const groups={cloudManaged:["shuji.cc.cd","xiaochu.de5.net","mtproxy.de5.net"],manualDns:[]};
         const owned=await read(st=>[...Object.values(st.claims||{}),...Object.values(st.managedDomains||{})].filter(x=>x.userId===user.id).map(x=>{const d=String(x.domain||"").toLowerCase();return {domain:d,type:st.claims?.[d]===x?"secondary":"formal",available:!x.locked&&!['frozen','reclaimed','suspended'].includes(String(x.status||'active'))&&(!x.expiresAt||Date.parse(x.expiresAt)>Date.now()),expiresAt:x.expiresAt||null,status:x.status||'active'};}));
         const domains=await Promise.all(owned.map(async x=>({...x,control:await emailProvider.detectDnsControl(x.domain)})));
-        const publicProvider={mailboxEnabled:false,aliasEnabled:false,attachmentsReady:Boolean(status.attachmentsReady),webmailReady:false,notice:"域名邮箱待配置，登录后开通，暂未启用。"};
-        return send(res,200,{provider:publicProvider,permissions:{ready:false,writeEnabled:false},manualDnsPermissions:{ready:false,writeEnabled:false},modes:{forward:false,mailbox:false,external:false},domains:domains.map(({control,...x})=>x),groups});
+        const publicProvider={mailboxEnabled:Boolean(status.mailboxEnabled),aliasEnabled:Boolean(status.aliasEnabled),attachmentsReady:Boolean(status.attachmentsReady),webmailReady:Boolean(status.webmailReady),notice:"域名邮箱待配置，登录后开通，暂未启用。"};
+        const publicPermissions={ready:Boolean(permissions.checks?.tokenActive&&permissions.checks?.zoneDnsRead&&permissions.checks?.emailRoutingRead),writeEnabled:Boolean(permissions.checks?.editScopes?.zoneDns&&permissions.checks?.editScopes?.emailRoutingRules)};
+        const publicManualPermissions={ready:Boolean(manualDnsPermissions.readVerified),writeEnabled:Boolean(manualDnsPermissions.writeVerified)};
+        return send(res,200,{provider:publicProvider,permissions:publicPermissions,manualDnsPermissions:publicManualPermissions,modes:{forward:publicProvider.aliasEnabled,mailbox:publicProvider.mailboxEnabled,external:false},domains:domains.map(({control,...x})=>x),groups});
       }
       if(req.method==="POST"&&p==="/api/v1/email/mailboxes"){
         const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").toLowerCase(),prefix=String(b.prefix||"").toLowerCase(),idem=String(req.headers["idempotency-key"]||b.idempotencyKey||"").trim();
