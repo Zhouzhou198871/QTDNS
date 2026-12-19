@@ -617,7 +617,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r7";
         $("[data-dns-refresh]").addEventListener("click",loadDns);$("[data-mail-refresh]").addEventListener("click",()=>{loadStatus();loadRecords();});$("[data-mail-search]").addEventListener("input",renderRecords);$("[data-mail-kind]").addEventListener("change",renderRecords);$("[data-mail-status]").addEventListener("change",renderRecords);
         const rules=$(".mail-rules"),summary=rules.querySelector("summary");summary.addEventListener("click",e=>{e.preventDefault();rules.open=!rules.open;summary.setAttribute("aria-expanded",String(rules.open));});
         loadStatus();loadRecords();
-      }}else if(key==="points"){
+      }else if(key==="points"){
         const data=await apiRequest("/api/v1/account/overview").catch(()=>({points:0,claimCredits:0,checkins:[]}));
         const stats=serviceNode("div",{class:"asset-strip"});stats.append(serviceNode("div",{},"积分 "+Number(data.points||0)),serviceNode("div",{},"可领取资格 "+Number(data.claimCredits||0)));root.append(stats);
         const actions=serviceNode("div",{class:"record-actions"}),sign=serviceNode("button",{type:"button"},"复制签到指令");sign.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("/checkin");toast("已复制，请在晴天交流群内发送");}catch{toast("复制失败");}});
