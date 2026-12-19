@@ -1022,5 +1022,3 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .mail-domain-status-grid article{display:flex;flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line,#e7ebf1);border-radius:12px;background:var(--surface-soft,#f8fafc)}
 .mail-domain-status-grid article b{font-size:14px;color:var(--text,#182230)}
 .mail-domain-status-grid article span{font-size:12px;color:var(--muted,#667085);line-height:1.5}
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

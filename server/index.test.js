@@ -1050,5 +1050,3 @@ test("mock alias provider writes once, supports pause/resume and removes the rem
  await server.locals.mutate(st=>{delete st.claims['alias.lynli.me'];});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'deleted');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
  await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'disabled'}));assert.equal([...emailProvider.aliases.values()][0].status,'disabled');await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'pending_verification'}));assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');await request('/api/v1/mail-routes/'+item.id,json('DELETE',{}));assert.equal(emailProvider.aliases.size,0);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

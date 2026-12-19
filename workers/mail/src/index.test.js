@@ -112,5 +112,3 @@ test('mailbox capacity upgrade persists a larger quota without attachment storag
  const r=await worker.fetch(new Request('https://mail.example.test/mailboxes/box-1/upgrade',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({capacityBytes:5368709120})}),env);
  const d=await r.json();assert.equal(r.status,200);assert.equal(d.capacityBytes,5368709120);assert.equal(updated,5368709120);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
