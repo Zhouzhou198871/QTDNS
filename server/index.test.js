@@ -940,7 +940,7 @@ test("mail alias creation rejects frozen and unowned domains and reserved aliase
 
 
 test("email status stays unconfigured by default and external binding never accepts a password",async t=>{
- const {request}=await setup(t);const s=await request('/api/v1/email/status');const d=await s.json();assert.equal(s.status,200);assert.equal(d.provider.mailboxEnabled,false);assert.equal(d.modes.external,false);
+ const {request}=await setup(t);const s=await request('/api/v1/email/status');const d=await s.json();assert.equal(s.status,200);const webmail=await request('/mail');assert.equal(webmail.status,503);assert.equal((await webmail.json()).code,'MAIL_WEBMAIL_NOT_ENABLED');assert.equal(d.provider.mailboxEnabled,false);assert.equal(d.modes.external,false);
  const bind=await request('/api/v1/email/external/bind',json('POST',{email:'person@example.net',password:'not-accepted'}));assert.equal(bind.status,400);assert.equal((await bind.json()).code,'PLAINTEXT_PASSWORD_NOT_ACCEPTED');
  const probe=await request('/api/v1/email/test-delivery',json('POST',{}));assert.equal(probe.status,200);assert.equal((await probe.json()).success,false);
 });

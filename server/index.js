@@ -429,6 +429,23 @@ function createApiServer(options = {}) {
     });
   }
 
+  async function proxyWorkerMail(req,res){
+    const base=String(emailProvider.apiBase||'').trim();
+    if(!base)return send(res,503,{code:'MAIL_WEBMAIL_NOT_ENABLED',message:'完整邮箱暂未启用。'});
+    try{
+      const path=String(req.url||'/mail').replace(/^\/mail(?=\/|\?|$)/,'')||'/';
+      const target=new URL(path,base.endsWith('/')?base:base+'/');
+      const headers=new Headers();
+      for(const name of ['accept','content-type','cookie','user-agent'])if(req.headers[name])headers.set(name,req.headers[name]);
+      let body;
+      if(!['GET','HEAD'].includes(req.method)){const chunks=[];for await(const chunk of req)chunks.push(chunk);body=Buffer.concat(chunks);}
+      const upstream=await fetch(target,{method:req.method,headers,body,redirect:'manual',signal:AbortSignal.timeout(15000)});
+      const responseHeaders={};
+      for(const name of ['content-type','cache-control','content-disposition','location','www-authenticate']){const value=upstream.headers.get(name);if(value)responseHeaders[name]=value;}
+      const cookies=upstream.headers.getSetCookie?.()||[];if(cookies.length)responseHeaders['set-cookie']=cookies;
+      const payload=Buffer.from(await upstream.arrayBuffer());res.writeHead(upstream.status,responseHeaders);return res.end(payload);
+    }catch{return send(res,502,{code:'MAIL_WEBMAIL_UNAVAILABLE',message:'邮箱服务暂时无法连接，请稍后重试。'});}
+  }
   async function route(req,res) {
     const origin=req.headers.origin;
     if (origin) {
@@ -441,6 +458,7 @@ function createApiServer(options = {}) {
     if (req.method==="OPTIONS") { req.resume(); res.writeHead(204); return res.end(); }
     const u=new URL(req.url,"http://localhost"), p=u.pathname;
     try {
+      if(p==="/mail"||p.startsWith("/mail/"))return await proxyWorkerMail(req,res);
       if (req.method==="GET" && p==="/health") {
         return send(res,200,{status:"ok"});
       }
