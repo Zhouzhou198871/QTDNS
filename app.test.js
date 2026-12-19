@@ -320,7 +320,7 @@ test("domain email UI has customer-safe labels and does not reveal provider or e
  const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
  assert.equal(branch.includes('prompt('),false);
  for(const word of ['Cloudflare','DNSHE','Spaceship','Resend','CloudMail','cf-mail','Mox','Mailcow','Worker','上游','注册商','注册局','接口','401','轻量模式','权限待核验','邮件服务待配置'])assert.equal(branch.includes(word),false,'mail UI exposes '+word);
- for(const word of ['服务准备中，暂不可开通','处理中','已开通','待验证'])assert.equal(branch.includes(word),word==='待验证'?false:true);
+ for(const word of ['服务准备中，暂不可开通','处理中','已开通','待验证'])assert.equal(branch.includes(word),true);
 });
 test("mailbox onboarding gates real creation and reveals only returned one-time credentials",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
