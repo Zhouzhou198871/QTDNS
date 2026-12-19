@@ -83,7 +83,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
+  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -107,7 +107,7 @@ function createApiServer(options = {}) {
     if (loaded) return;
     try { state = { ...defaultState(), ...JSON.parse(await fs.readFile(dataFile,"utf8")) }; }
     catch (e) { if (e.code !== "ENOENT") throw e; }
-    state.managedDomains ||= {}; state.claims ||= {}; state.claimKeys ||= {}; state.users ||= {}; state.pointsLedger ||= []; state.walletLedger ||= []; state.qualificationLedger ||= []; state.checkins ||= {}; state.inviteBindings ||= {}; state.inviteRewards ||= {}; state.reclaimedClaims ||= [];
+    state.managedDomains ||= {}; state.claims ||= {}; state.claimKeys ||= {}; state.users ||= {}; state.domainGifts ||= {}; state.domainGiftKeys ||= {}; state.domainGiftLinks ||= {}; state.domainGiftLinkKeys ||= {}; state.domainTransferRecords ||= {}; state.pointsLedger ||= []; state.walletLedger ||= []; state.qualificationLedger ||= []; state.checkins ||= {}; state.inviteBindings ||= {}; state.inviteRewards ||= {}; state.reclaimedClaims ||= [];
     let changed=false;
     if (!Array.isArray(state.subdomainPools)) { state.subdomainPools=[]; changed=true; }
     for(const suffix of poolDefaults){if(!state.subdomainPools.some(x=>x.suffix===suffix)){state.subdomainPools.push({suffix,enabled:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});changed=true;}}
@@ -118,6 +118,27 @@ function createApiServer(options = {}) {
   }
   async function enabledPoolSuffixes() { return read(st => (st.subdomainPools || []).filter(x => x.enabled).map(x => x.suffix)); }
   async function ownsDomain(userId,domain) { return read(st=>Boolean((st.claims&&st.claims[domain]&&st.claims[domain].userId===String(userId))||(st.managedDomains&&st.managedDomains[domain]&&st.managedDomains[domain].userId===String(userId))||Object.values(st.orders||{}).some(o=>o.userId===String(userId)&&o.domain===domain&&o.status==="succeeded"))); }
+  function domainAsset(st,userId,domain){
+    const claim=st.claims?.[domain],formal=st.managedDomains?.[domain];
+    const item=claim&&claim.userId===String(userId)?claim:formal&&formal.userId===String(userId)?formal:null;
+    if(!item)return null;
+    const secondary=Boolean(claim&&claim.userId===String(userId));
+    const status=String(item.status||"active");
+    const locked=Boolean(item.locked||item.isLocked||item.transferLocked||st.domainLocks?.[domain]);
+    const expiresAt=item.expiresAt||item.expiryDate||null;
+    const violation=Boolean(item.violation||item.violated||item.riskBlocked||status==="restricted"||status==="suspended");
+    const active=(status==="active"||status==="registered")&&!violation;
+    const reason=status==="frozen"?"域名当前已冻结":status==="reclaimed"?"域名已回收":violation?"域名当前状态受限":locked?"域名当前已锁定":!active?"域名状态暂不可办理":"";
+    return {domain,type:secondary?"secondary":"formal",status,expiresAt,createdAt:item.createdAt||item.registeredAt||null,locked,giftable:active&&!locked,reason};
+  }
+  async function currentGiftAsset(userId,domain){
+    const asset=await read(st=>domainAsset(st,userId,domain));
+    if(!asset||!asset.giftable)return asset;
+    if(asset.type==="formal"&&provider.mode==="REAL"&&typeof provider.getDomainInfo==="function"){
+      try{const info=(await provider.getDomainInfo(domain)).data||{},statuses=(info.eppStatuses||info.statuses||[]).map(x=>String(typeof x==="string"?x:x.status||x.name||""));const locked=Boolean(info.isLocked||info.transferLock||statuses.some(x=>/clientTransferProhibited|transfer.?prohibited/i.test(x)));const restricted=statuses.some(x=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(x)),expiry=info.expiresAt||info.expirationDate||info.expires,expired=Boolean(expiry&&Date.parse(expiry)<Date.now());if(locked||restricted||expired)return {...asset,giftable:false,locked,reason:locked?"域名转移锁已开启":expired?"域名已到期":"域名当前状态受限"};return asset;}catch{return {...asset,giftable:false,reason:"当前域名状态暂不可核验"};}
+    }
+    return asset;
+  }
   async function persist() {
     await fs.mkdir(path.dirname(dataFile), { recursive: true });
     const tmp = dataFile + ".tmp";
@@ -216,7 +237,7 @@ function createApiServer(options = {}) {
     if(memberUpdate && memberUpdate.chat && memberUpdate.new_chat_member && groups.some(g=>String(g.id)===String(memberUpdate.chat.id))) {
       const uid=String(memberUpdate.new_chat_member.user?.id||memberUpdate.from?.id||"");
       const status=String(memberUpdate.new_chat_member.status||"");
-      if(uid) await mutate(st=>{st.users[uid] ||= {userId:uid};st.users[uid].isBot=Boolean(memberUpdate.new_chat_member.user?.is_bot);st.users[uid].lastGroupStatus=status;const invite=st.inviteBindings[uid];if(st.users[uid].isBot&&invite&&["pending","pending_settlement","qualified"].includes(invite.status))revokeInviteRewards(st,uid,"bot_account");if(["left","kicked"].includes(status)){for(const claim of Object.values(st.claims)){if(claim.userId===uid&&claim.status!=="reclaimed"){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date().toISOString();claim.freezeReason="group_left";claim.updatedAt=new Date().toISOString();}}if(invite&&["pending","pending_settlement","qualified"].includes(invite.status))revokeInviteRewards(st,uid,"left_before_or_after_settlement");}});
+      if(uid) await mutate(st=>{st.users[uid] ||= {userId:uid};st.users[uid].name=[memberUpdate.new_chat_member.user?.first_name,memberUpdate.new_chat_member.user?.last_name].filter(Boolean).join(" ").slice(0,80);st.users[uid].username=String(memberUpdate.new_chat_member.user?.username||"").slice(0,64);st.users[uid].accountStatus="active";st.users[uid].isBot=Boolean(memberUpdate.new_chat_member.user?.is_bot);st.users[uid].lastGroupStatus=status;const invite=st.inviteBindings[uid];if(st.users[uid].isBot&&invite&&["pending","pending_settlement","qualified"].includes(invite.status))revokeInviteRewards(st,uid,"bot_account");if(["left","kicked"].includes(status)){for(const claim of Object.values(st.claims)){if(claim.userId===uid&&claim.status!=="reclaimed"){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date().toISOString();claim.freezeReason="group_left";claim.updatedAt=new Date().toISOString();}}if(invite&&["pending","pending_settlement","qualified"].includes(invite.status))revokeInviteRewards(st,uid,"left_before_or_after_settlement");}});
       if(uid && ["member","administrator","creator"].includes(status)) await mutate(st=>{for(const claim of Object.values(st.claims)){if(claim.userId===uid&&claim.status==="frozen"&&Date.now()-Date.parse(claim.frozenAt||new Date().toISOString())<86400000){claim.status=claim.dnsStatus==="queued"?"pending_dns":"active";claim.unfrozenAt=new Date().toISOString();delete claim.frozenAt;claim.updatedAt=new Date().toISOString();}}});
     }
     const msg=update && (update.message || update.edited_message); if(!msg || !msg.from || !msg.chat) return;
@@ -225,7 +246,7 @@ function createApiServer(options = {}) {
     if(!checkinGroup || String(checkinGroup.id)!==chatId || !/^\/checkin(?:@\w+)?(?:\s|$)/i.test(textValue)) return;
     let checkedIn=false;
     await mutate(async st=>{
-      st.users[userId] ||= {userId,claimCredits:0,points:0,walletBalance:0,createdAt:new Date().toISOString()};
+      st.users[userId] ||= {userId,claimCredits:0,points:0,walletBalance:0,createdAt:new Date().toISOString()};st.users[userId].name=[msg.from.first_name,msg.from.last_name].filter(Boolean).join(" ").slice(0,80);st.users[userId].username=String(msg.from.username||"").slice(0,64);st.users[userId].accountStatus="active";
       const day=localBusinessDay(), key=userId+":"+day;
       if(st.checkins[key]) return;
       checkedIn=true;
@@ -410,12 +431,13 @@ function createApiServer(options = {}) {
       }
       if (req.method==="POST" && p==="/api/safew/auth") {
         const b=await bodyJson(req), user=await auth(req,b), membership=await refreshMembership(user);
+        await mutate(st=>{st.users[user.id]||={userId:user.id,accountStatus:"active"};st.users[user.id].name=String(user.name||"").slice(0,80);st.users[user.id].username=String(user.username||"").slice(0,64);st.users[user.id].accountStatus="active";});
         return send(res,200,{authenticated:true,user:{id:user.id,name:user.name,username:user.username},membership});
       }
       if (req.method==="GET" && p==="/api/v1/domains") {
         const user=await auth(req,{});
         const take=Math.min(100,Math.max(1,Number(u.searchParams.get("take")||100))), skip=Math.max(0,Number(u.searchParams.get("skip")||0));
-        const own=await read(st=>[...Object.values(st.managedDomains||{}),...Object.values(st.claims||{})].filter(x=>x.userId===user.id && x.source!=="admin_preseed"));
+        const own=await read(st=>[...Object.values(st.managedDomains||{}).filter(x=>x.userId===user.id).map(x=>({...x,type:"formal",locked:Boolean(x.locked||x.isLocked||x.transferLocked||st.domainLocks?.[x.domain])})),...Object.values(st.claims||{}).filter(x=>x.userId===user.id&&x.status!=="reclaimed").map(x=>({...x,type:"secondary",locked:Boolean(x.locked)}))].filter(x=>x.source!=="admin_preseed"));
         const upstreamStatus=provider.selfTest&&provider.selfTest.httpStatus===401?"unauthenticated":provider.selfTest&&provider.selfTest.status==="passed"?"authenticated":"unavailable";
         const merged=new Map();for(const item of own){const key=String(item.domain||item.name||"").toLowerCase();if(key)merged.set(key,{...item,domain:key});}
         return send(res,200,{domains:[...merged.values()],total:merged.size,serviceStatus:upstreamStatus==="authenticated"?"available":"temporarily_unavailable"});
@@ -760,11 +782,91 @@ function createApiServer(options = {}) {
         if(item.conflict)return send(res,409,{code:"ORDER_STATE_CONFLICT"});
         return send(res,200,{order:item});
       }
+      if(req.method==="GET"&&p==="/api/v1/domain-gifts/assets"){
+        const user=await auth(req,{});let remote=[];
+        if(provider.mode==="REAL"&&typeof provider.listDomains==="function"){try{const response=await provider.listDomains(100,0);remote=response.data.items||response.data.domains||[];}catch{remote=[];}}
+        const assets=await read(st=>[...Object.values(st.managedDomains||{}).filter(x=>x.userId===user.id).map(x=>({...x,type:"formal"})),...Object.values(st.claims||{}).filter(x=>x.userId===user.id&&x.status!=="reclaimed").map(x=>({...x,type:"secondary"}))].filter(x=>x.source!=="admin_preseed").map(x=>{
+          const item=domainAsset(st,user.id,String(x.domain||""))||x,info=remote.find(y=>String(y.domain||y.name||"").toLowerCase()===String(x.domain||"").toLowerCase())||null;
+          const statuses=(info&&(info.eppStatuses||info.statuses)||[]).map(v=>String(typeof v==="string"?v:v.status||v.name||""));
+          const remoteLocked=Boolean(info&&(info.isLocked||info.transferLock)||statuses.some(v=>/clientTransferProhibited|transfer.?prohibited/i.test(v)));
+          const expiry=(info&&(info.expiresAt||info.expirationDate||info.expires))||item.expiresAt||null,expired=Boolean(expiry&&Date.parse(expiry)<Date.now()),restricted=statuses.some(v=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(v))||expired;
+          const locked=Boolean(item.locked||remoteLocked),status=expired?"expired":restricted?"restricted":item.status;
+          const giftable=item.giftable&&!locked&&!restricted;
+          return {...item,status,locked,giftable,reason:locked?"域名转移锁已开启":expired?"域名已到期":restricted?"域名当前状态受限":item.reason||"" ,expiresAt:expiry};
+        }));
+        return send(res,200,{domains:assets,total:assets.length});
+      }
+      if(req.method==="GET"&&p==="/api/v1/domain-gifts/recipient"){
+        const user=await auth(req,{}),id=String(u.searchParams.get("id")||"").trim();
+        if(!/^\d{4,20}$/.test(id))return send(res,400,{code:"INVALID_RECIPIENT_ID",message:"请输入有效的数字用户编号。"});
+        if(id===user.id)return send(res,400,{code:"SELF_GIFT_NOT_ALLOWED",message:"不能将域名赠送给自己。"});
+        const profile=await read(st=>{const x=st.users[id];return x?{id,name:String(x.name||x.firstName||"").slice(0,80),username:String(x.username||"").slice(0,64),isBot:Boolean(x.isBot),lastGroupStatus:x.lastGroupStatus||"",accountStatus:x.accountStatus||"active"}:null;});
+        if(!profile)return send(res,404,{code:"RECIPIENT_NOT_FOUND",message:"未找到有效的 QT DNS 用户，请确认编号后重试。"});
+        if(profile.isBot||profile.accountStatus!=="active"||["left","kicked"].includes(profile.lastGroupStatus))return send(res,409,{code:"RECIPIENT_UNAVAILABLE",message:"该账号当前无法接收域名。"});
+        return send(res,200,{recipient:{id,name:profile.name||"QT DNS 用户",username:profile.username,status:"正常"}});
+      }
+      if(req.method==="GET"&&p==="/api/v1/domain-gifts"){
+        const user=await auth(req,{}),q=String(u.searchParams.get("q")||"").toLowerCase(),status=String(u.searchParams.get("status")||"");
+        await mutate(st=>{for(const item of Object.values(st.domainGifts||{}))if(item.status==="pending_confirmation"&&item.expiresAt&&Date.now()>Date.parse(item.expiresAt)){item.status="expired";item.updatedAt=new Date().toISOString();}for(const item of Object.values(st.domainGiftLinks||{}))if(item.status==="active"&&Date.now()>Date.parse(item.expiresAt)){item.status="expired";item.updatedAt=new Date().toISOString();}});
+        const items=await read(st=>[...Object.values(st.domainGifts||{}),...Object.values(st.domainTransferRecords||{}).filter(x=>x.userId===user.id).map(x=>({...x,role:"sender",type:"formal",action:"transfer_out"}))].filter(x=>x.senderId===user.id||x.recipientId===user.id||x.userId===user.id).filter(x=>(!status||x.status===status)&&(!q||(x.domain+" "+x.note+" "+x.recipientId+" "+x.senderId).toLowerCase().includes(q))).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).map(x=>({...x,role:x.userId===user.id||x.senderId===user.id?"sender":"recipient"})));
+        const links=await read(st=>Object.values(st.domainGiftLinks||{}).filter(x=>x.ownerId===user.id).map(x=>({...x,tokenHash:undefined,token:undefined})));
+        return send(res,200,{items,links});
+      }
+      if(req.method==="POST"&&p==="/api/v1/domain-gifts"){
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").trim().toLowerCase(),recipientId=String(b.recipientId||"").trim(),note=String(b.note||"").trim().slice(0,200),key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
+        if(!DOMAIN_RE.test(domain)||!/^\d{4,20}$/.test(recipientId)||!key||key.length>128)return send(res,400,{code:"INVALID_GIFT_REQUEST",message:"请检查域名、接收方编号和提交信息。"});
+        if(recipientId===user.id)return send(res,400,{code:"SELF_GIFT_NOT_ALLOWED",message:"不能将域名赠送给自己。"});
+        const preflight=await currentGiftAsset(user.id,domain);if(preflight&&!preflight.giftable)return send(res,409,{code:"DOMAIN_NOT_GIFTABLE",message:preflight.reason||"域名当前不可办理。"});if(!preflight)return send(res,404,{code:"DOMAIN_NOT_OWNED",message:"未找到你名下的该域名。"});
+        const result=await mutate(st=>{
+          st.domainGifts||={};st.domainGiftKeys||={};const prior=st.domainGiftKeys[user.id+":"+key];if(prior){const old=st.domainGifts[prior];return old&&old.senderId===user.id?{...old,replayed:true}:{conflict:true};}
+          const asset=domainAsset(st,user.id,domain);if(!asset)return {missing:true};if(!asset.giftable)return {blocked:true,reason:asset.reason};
+          const recipient=st.users[recipientId];if(!recipient||recipient.isBot||recipient.accountStatus&&recipient.accountStatus!=="active"||["left","kicked"].includes(recipient.lastGroupStatus))return {recipientInvalid:true};
+          const pending=Object.values(st.domainGifts).find(x=>x.domain===domain&&["pending_confirmation","pending_review"].includes(x.status));if(pending)return {pending:true};
+          const item={id:crypto.randomUUID(),domain,type:asset.type,senderId:user.id,recipientId,note,status:"pending_confirmation",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+7*86400000).toISOString()};st.domainGifts[item.id]=item;st.domainGiftKeys[user.id+":"+key]=item.id;return item;
+        });
+        if(result.conflict)return send(res,409,{code:"IDEMPOTENCY_CONFLICT"});if(result.missing)return send(res,404,{code:"DOMAIN_NOT_OWNED",message:"未找到你名下的该域名。"});if(result.blocked)return send(res,409,{code:"DOMAIN_NOT_GIFTABLE",message:result.reason});if(result.recipientInvalid)return send(res,404,{code:"RECIPIENT_UNAVAILABLE",message:"接收方账号不存在或当前状态不可接收。"});if(result.pending)return send(res,409,{code:"GIFT_ALREADY_PENDING",message:"该域名已有待处理申请。"});
+        await queueNotice(recipientId,"你收到一份域名赠送申请："+domain+"。请进入 QT DNS 的域名赠送页面确认。");return send(res,result.replayed?200:201,{item:result});
+      }
+      if(req.method==="POST"&&p.startsWith("/api/v1/domain-gifts/")&&["accept","reject","cancel"].includes(p.split("/")[5])&&/^[A-Za-z0-9-]+$/.test(p.split("/")[4])){
+        const b=await bodyJson(req),user=await auth(req,b),parts=p.split("/"),id=parts[4],action=parts[5];
+        if(action==="accept"){
+          const gate=await requireMembership(user);if(gate)return send(res,403,gate);
+          const snapshot=await read(st=>st.domainGifts?.[id]||null);if(snapshot){const preflight=await currentGiftAsset(snapshot.senderId,snapshot.domain);if(!preflight||!preflight.giftable)return send(res,409,{code:"DOMAIN_STATE_CHANGED",message:preflight?.reason||"域名状态已变化，请刷新列表。"});}
+        }
+        const result=await mutate(st=>{const item=st.domainGifts?.[id];if(!item)return {missing:true};if(item.status!=="pending_confirmation")return {conflict:true};if(action==="cancel"&&item.senderId!==user.id)return {forbidden:true};if((action==="accept"||action==="reject")&&item.recipientId!==user.id)return {forbidden:true};
+          if(action==="cancel"){item.status="cancelled";item.cancelledAt=new Date().toISOString();}
+          else if(action==="reject"){item.status="rejected";item.rejectedAt=new Date().toISOString();}
+          else {const asset=domainAsset(st,item.senderId,item.domain);if(!asset||!asset.giftable)return {assetChanged:true};const source=asset.type==="secondary"?st.claims[item.domain]:st.managedDomains[item.domain];source.userId=user.id;source.updatedAt=new Date().toISOString();source.transferredFrom=item.senderId;item.status="completed";item.completedAt=new Date().toISOString();}
+          item.updatedAt=new Date().toISOString();return item;});
+        if(result.missing)return send(res,404,{code:"GIFT_NOT_FOUND"});if(result.conflict)return send(res,409,{code:"GIFT_STATE_CONFLICT"});if(result.forbidden)return send(res,403,{code:"GIFT_ACTION_FORBIDDEN"});if(result.assetChanged)return send(res,409,{code:"DOMAIN_STATE_CHANGED",message:"域名状态已变化，请刷新列表。"});
+        if(action==="accept")await queueNotice(result.senderId,"域名赠送已被接收："+result.domain+"。");if(action==="reject")await queueNotice(result.senderId,"域名赠送申请已被拒绝："+result.domain+"。");return send(res,200,{item:result});
+      }
+      if(req.method==="POST"&&p==="/api/v1/domain-gifts/links"){
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").trim().toLowerCase(),hours=Math.max(1,Math.min(168,Number(b.validHours)||24));
+        const preflight=await currentGiftAsset(user.id,domain);if(!preflight||!preflight.giftable)return send(res,409,{code:"DOMAIN_NOT_GIFTABLE",message:preflight?.reason||"该域名当前不可生成领取链接。"});
+        const created=await mutate(st=>{const asset=domainAsset(st,user.id,domain);if(!asset||!asset.giftable)return {blocked:true};const raw=crypto.randomBytes(24).toString("base64url"),hash=crypto.createHash("sha256").update(raw).digest("hex"),item={id:crypto.randomUUID(),ownerId:user.id,domain,type:asset.type,tokenHash:hash,tokenHint:raw.slice(0,4)+"••••",status:"active",maxUses:1,uses:0,createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+hours*3600000).toISOString()};st.domainGiftLinks||={};st.domainGiftLinks[item.id]=item;return {item,token:raw};});
+        if(created.blocked)return send(res,409,{code:"DOMAIN_NOT_GIFTABLE",message:"该域名当前不可生成领取链接。"});const base=String(env.QTDNS_PUBLIC_URL||"https://dns.lynli.me");return send(res,201,{link:{id:created.item.id,domain:created.item.domain,type:created.item.type,expiresAt:created.item.expiresAt,maxUses:1,token:created.token,url:base+"/?gift="+encodeURIComponent(created.token)}});
+      }
+      if(req.method==="POST"&&p==="/api/v1/domain-gifts/claim"){
+        const b=await bodyJson(req),user=await auth(req,b),token=String(b.token||"").trim(),hash=crypto.createHash("sha256").update(token).digest("hex");if(!token||token.length>128)return send(res,400,{code:"INVALID_GIFT_TOKEN"});const gate=await requireMembership(user);if(gate)return send(res,403,gate);
+        const linkSnapshot=await read(st=>Object.values(st.domainGiftLinks||{}).find(x=>x.tokenHash===hash&&x.status==="active")||null);if(linkSnapshot){const preflight=await currentGiftAsset(linkSnapshot.ownerId,linkSnapshot.domain);if(!preflight||!preflight.giftable)return send(res,409,{code:"DOMAIN_STATE_CHANGED",message:preflight?.reason||"域名状态已变化，暂时无法领取。"});}
+        const result=await mutate(st=>{const item=Object.values(st.domainGiftLinks||{}).find(x=>x.tokenHash===hash);if(!item||item.status!=="active"||item.uses>=item.maxUses||Date.now()>Date.parse(item.expiresAt))return {invalid:true};if(item.ownerId===user.id)return {self:true};const asset=domainAsset(st,item.ownerId,item.domain);if(!asset||!asset.giftable)return {assetChanged:true};const source=asset.type==="secondary"?st.claims[item.domain]:st.managedDomains[item.domain];source.userId=user.id;source.updatedAt=new Date().toISOString();source.transferredFrom=item.ownerId;item.uses=1;item.status="claimed";item.claimedBy=user.id;item.claimedAt=new Date().toISOString();return {domain:item.domain,type:item.type,ownerId:user.id};});
+        if(result.invalid)return send(res,410,{code:"GIFT_LINK_EXPIRED",message:"领取链接已失效或已被使用。"});if(result.self)return send(res,409,{code:"GIFT_SELF_CLAIM",message:"不能领取自己创建的链接。"});if(result.assetChanged)return send(res,409,{code:"DOMAIN_STATE_CHANGED",message:"域名状态已变化，暂时无法领取。"});return send(res,200,{claimed:true,item:result});
+      }
+      if(req.method==="POST"&&p==="/api/v1/domain-gifts/links/revoke"){
+        const b=await bodyJson(req),user=await auth(req,b),id=String(b.id||"");const ok=await mutate(st=>{const item=st.domainGiftLinks?.[id];if(!item||item.ownerId!==user.id||item.status!=="active")return false;item.status="revoked";item.revokedAt=new Date().toISOString();return true;});return ok?send(res,200,{revoked:true}):send(res,404,{code:"GIFT_LINK_NOT_FOUND"});
+      }
+      if(req.method==="POST"&&p==="/api/v1/domain-transfers/auth-code"){
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").trim().toLowerCase();if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
+        const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||asset.type!=="formal")return send(res,403,{code:"FORMAL_DOMAIN_REQUIRED",message:"仅本人名下的正式域名支持此操作。"});if(!asset.giftable)return send(res,409,{code:"DOMAIN_NOT_TRANSFERABLE",message:asset.reason||"域名当前不可转出。"});
+        if(provider.mode!=="REAL"||typeof provider.getDomainAuthCode!=="function"||typeof provider.getDomainInfo!=="function")return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});
+        try{const info=(await provider.getDomainInfo(domain)).data||{},statuses=(info.eppStatuses||info.statuses||[]).map(x=>String(typeof x==="string"?x:x.status||x.name||""));const locked=Boolean(info.isLocked||info.transferLock||statuses.some(x=>/clientTransferProhibited|transfer.?prohibited/i.test(x))),expiry=info.expiresAt||info.expirationDate||info.expires,expired=Boolean(expiry&&Date.parse(expiry)<Date.now()),restricted=statuses.some(x=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(x));if(locked||expired||restricted)return send(res,409,{code:"DOMAIN_NOT_TRANSFERABLE",message:locked?"请先解除域名转移锁后再申请。":"当前域名状态暂不满足转出条件。"});const authData=(await provider.getDomainAuthCode(domain)).data||{};const code=String(authData.authCode||authData.code||"");if(!code)return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});const record={id:crypto.randomUUID(),userId:user.id,domain,maskedAuthCode:code.length>8?code.slice(0,3)+"••••"+code.slice(-3):"••••••",status:"transfer_code_issued",createdAt:new Date().toISOString(),expiresAt:authData.expires||authData.expiresAt||null};await mutate(st=>{st.domainTransferRecords||={};st.domainTransferRecords[record.id]=record;});return send(res,200,{item:record,authCode:code,expiresAt:record.expiresAt});}catch(error){if(Number(error.status)===401||Number(error.status)===403||Number(error.status)===404||Number(error.status)>=500)return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});}
+      }
       if (req.method==="POST" && /^\/api\/v1\/domains\/[^/]+\/actions$/.test(p)) {
         const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]);
         if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
         const action=String(b.action||"");
-        const allowed=new Set(["renew","transfer_in","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain","gift"]);
+        const allowed=new Set(["renew","transfer_in","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain"]);
         if(!allowed.has(action))return send(res,400,{code:"INVALID_DOMAIN_ACTION"});
         if(action==="dns_propagation") {
           const records=provider.mode==="MOCK"?await read(s=>s.dns[domain]||[]):(await provider.listDnsRecords(domain,500,0)).data.items||[];
