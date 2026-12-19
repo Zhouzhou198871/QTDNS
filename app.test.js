@@ -172,7 +172,7 @@ test("home and domain entry points open the dedicated subdomain application page
 });
 
 test("domain purchase page includes a searchable suffix drawer with 86+ extensions and five categories",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"){'));
  const match=branch.match(/const suffixes=\[([^\]]+)\]/);
  assert.ok(match,"suffix catalog is present");
  assert.ok((match[1].match(/"/g)||[]).length/2>=86,"at least 86 suffixes are included");
@@ -181,7 +181,7 @@ test("domain purchase page includes a searchable suffix drawer with 86+ extensio
  assert.ok(branch.includes("purchaseSuffixSearch"));assert.ok(branch.includes("purchaseSuffixList"));assert.ok(branch.includes("purchaseSuffixDialog"));
 });
 test("domain purchase input normalizes full Unicode domains to Punycode and switches matching suffix automatically",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"){'));
  assert.ok(branch.includes("new URL(\"http://x\"+suffix)"));
  assert.ok(branch.includes("findSuffix(normalized)"));
  assert.ok(branch.includes("selectedSuffix=matched"));
@@ -190,7 +190,7 @@ test("domain purchase input normalizes full Unicode domains to Punycode and swit
  assert.equal(new URL("http://晴天.公司").hostname,"xn--rss322a.xn--55qx5d");
 });
 test("domain purchase result distinguishes real availability from neutral service failures and never fabricates price",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"){'));
  assert.ok(branch.includes('apiRequest("/api/v1/domains/availability"'));
  assert.ok(branch.includes('apiRequest("/api/v1/orders/quote"'));
  assert.ok(branch.includes('av.available===true&&result==="available"'));
@@ -200,7 +200,7 @@ test("domain purchase result distinguishes real availability from neutral servic
  assert.ok(branch.includes('purchaseRetry'));
 });
 test("domain purchase drafts persist through user-scoped APIs and expose remove, clear, search and status filters",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"){'));
  for(const endpoint of ["/api/v1/domain-purchase/drafts","/api/v1/domain-purchase/intents"])assert.ok(branch.includes(endpoint));
  for(const id of ["purchaseDraftSearch","purchaseDraftFilter","refreshPurchaseDrafts","clearPurchaseDrafts","purchaseDraftCount"])assert.ok(branch.includes(id));
  assert.ok(branch.includes('method:"DELETE"'));
@@ -208,7 +208,7 @@ test("domain purchase drafts persist through user-scoped APIs and expose remove,
  assert.ok(branch.includes("把心仪域名先加入清单"));
 });
 test("domain purchase intent is explicit and does not call payment, registration or DNS mutation from the page",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"){'));
  assert.ok(branch.includes("提交购买意向"));
  assert.ok(branch.includes("当前页面仅提交购买意向，不会扣款或执行注册"));
  assert.ok(branch.includes("paymentStatus")===false);
@@ -216,10 +216,32 @@ test("domain purchase intent is explicit and does not call payment, registration
  assert.equal(branch.includes("/api/v1/orders\""),false);
 });
 test("domain purchase page provides local vector icons, recent search, help and responsive layout",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"||key==="gift"){'));
+ const branch=app.slice(app.indexOf('}else if(key==="purchase"){'),app.indexOf('}else if(key==="transfer"){'));
  for(const id of ["search","suffix","years","draft","history","safe","support"])assert.ok(branch.includes('data-purchase-icon="'+id+'"'));
  assert.ok(branch.includes("<svg viewBox=\"0 0 24 24\""));
  assert.ok(branch.includes("purchaseRecentList"));assert.ok(branch.includes("purchaseHotSuffixes"));
  for(const id of ["查询与报价说明","中文域名说明","办理流程","交易与安全提示","官方客服"])assert.ok(branch.includes(id));
  assert.ok(css.includes(".purchase-suffix-dialog"));assert.ok(css.includes(".purchase-suffix-list"));assert.ok(css.includes("@media(max-width:380px)"));
+});
+
+
+test("domain gift is a dedicated three-mode service page with local SVG and accessible tabs",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
+ for(const phrase of ["站内赠送","正式域名转出","好友领取链接","giftDomainGrid","giftDomainSearch","giftDomainTypeFilter","giftDomainStatusFilter","giftRecordSearch","giftRecordFilter","giftRefreshRecords","giftConfirmDialog","qingtian_boss"])assert.ok(branch.includes(phrase),"missing "+phrase);
+ assert.ok(branch.includes('<svg viewBox="0 0 32 32"'));
+ for(const endpoint of ["/api/v1/domain-gifts/assets","/api/v1/domain-gifts/recipient?id=","/api/v1/domain-gifts","/api/v1/domain-transfers/auth-code","/api/v1/domain-gifts/links","/api/v1/domain-gifts/claim","/api/v1/domain-gifts/links/revoke"])assert.ok(branch.includes(endpoint));
+ assert.ok(branch.includes('role=\"tablist\"'));
+ assert.ok(branch.includes("加载失败，点击重试"));assert.ok(app.includes("new URLSearchParams(window.location.search).has(\"gift\")"));
+ assert.ok(branch.includes("当前服务暂不可用，请稍后重试"));
+});
+test("domain gift page enforces selected domain, recipient lookup, self-gift guard, confirmation and one-time link flow",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
+ for(const phrase of ["currentRecipient","currentRecipient.id===String(safeUser?.id||\"\")","预览并提交赠送申请","确认站内赠送","确认接收域名","生成一次性领取链接","确认绑定并领取","复制转移码","撤销链接"])assert.ok(branch.includes(phrase),"missing "+phrase);
+ assert.ok(branch.includes("data-gift-mode"));assert.ok(branch.includes("data-note"));
+ assert.ok(css.includes(".gift-domain-grid"));assert.ok(css.includes(".gift-tabs"));assert.ok(css.includes("@media(max-width:420px)"));
+});
+test("domain gift page keeps all user-facing labels white-label and excludes provider or internal terms",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
+ for(const word of ["Spaceship","上游","模拟环境","内部账本","白名单豁免","401"])assert.equal(branch.includes(word),false,"contains "+word);
+ for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>qingtian_boss</b>","二级域名归平台所有，不支持转出到外部注册商"])assert.ok(branch.includes(phrase)||html.includes(phrase));
 });
