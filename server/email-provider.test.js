@@ -47,7 +47,7 @@ test('external authorization material can be encrypted and authenticated with AE
 
 
 test('HTTP mail API activates only after a successful health probe and supports mailbox provisioning',async()=>{
- const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok'})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'remote-1',address:'user@example.com',status:'active'})};return {ok:true,json:async()=>({success:true})};};
+ const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'remote-1',address:'user@example.com',status:'active'})};return {ok:true,json:async()=>({success:true})};};
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'http_mail_api',EMAIL_API_BASE:'https://mail-api.example.test',EMAIL_API_KEY:'test-key',EMAIL_WEBMAIL_URL:'https://dns.example.test/mail',EMAIL_WEBMAIL_SSO_SECRET:'sso-secret',ENABLE_REAL_MAIL_PROVISION:'true'},fetchImpl);assert.equal(p.getStatus().mailboxEnabled,false);assert.equal((await p.probe()).verified,true);assert.equal(p.getStatus().mailboxEnabled,true);const m=await p.createMailbox('example.com','user');assert.equal(m.address,'user@example.com');assert.ok(calls.every(x=>x.authorization==='Bearer test-key'));assert.match(await p.getWebmailSsoUrl(m.address),/\/sso\?token=/);
 });
 
@@ -64,4 +64,81 @@ test('DNSHE-controlled domains are classified for manual configuration and canno
  const original=p.detectDnsControl;p.detectDnsControl=async()=> 'manual_dns';
  const view=await p.listMailDnsRecords('manual.example');assert.equal(view.control,'manual_dns');assert.deepEqual(view.items,[]);
  await assert.rejects(()=>p.planMailDns('manual.example',[]),e=>e.status===409);await assert.rejects(()=>p.applyMailDns('manual.example',[]),e=>e.status===409);p.detectDnsControl=original;
+});
+
+test('routing remains disabled unless the dedicated safety switch is true',async()=>{
+ const calls=[];const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',ENABLE_REAL_MAIL_PROVISION:'false'});
+ p.probe=async()=>{p.routingVerified=false;};assert.equal(p.getStatus().aliasEnabled,false);
+ await assert.rejects(()=>p.createAlias('example.com','info','target@example.net'),e=>e.status===423);
+ assert.equal(calls.length,0);
+});
+
+test('unverified forwarding destination is created as pending and no routing rule is created',async()=>{
+ const calls=[];const env={CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true'};
+ const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET'});if(url.endsWith('/email/routing'))return {ok:true,json:async()=>({success:true,result:{enabled:true,status:'ready'}})};if(url.includes('/email/routing/addresses?'))return {ok:true,json:async()=>({success:true,result:[]})};if(url.endsWith('/email/routing/addresses'))return {ok:true,json:async()=>({success:true,result:{id:'dest-1',email:'target@example.net'}})};throw new Error('unexpected route write');};
+ const dns=new CloudDns(env,fetchImpl),result=await dns.createForwardRule('example.com','info@example.com','target@example.net');
+ assert.equal(result.status,'pending_verification');assert.equal(result.id,null);assert.equal(result.destinationStatus,'pending_verification');
+ assert.equal(calls.some(x=>x.url.includes('/email/routing/rules')&&x.method==='POST'),false);
+});
+
+test('verified forwarding destination creates an idempotent rule and supports disable enable delete',async()=>{
+ const calls=[],env={CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true'};
+ const fetchImpl=async(url,opts={})=>{const method=opts.method||'GET';calls.push({url,method,body:opts.body&&JSON.parse(opts.body)});if(url.endsWith('/email/routing'))return {ok:true,json:async()=>({success:true,result:{enabled:true,status:'ready'}})};if(url.includes('/email/routing/addresses?'))return {ok:true,json:async()=>({success:true,result:[{id:'dest',email:'target@example.net',verified:'2026-01-01'}]})};if(url.endsWith('/email/routing/rules?per_page=100'))return {ok:true,json:async()=>({success:true,result:[]})};if(url.endsWith('/email/routing/rules')&&method==='POST')return {ok:true,json:async()=>({success:true,result:{id:'rule-1',enabled:true}})};if(url.endsWith('/email/routing/rules/rule-1')&&method==='GET')return {ok:true,json:async()=>({success:true,result:{id:'rule-1',name:'QT',enabled:true,matchers:[{type:'literal',field:'to',value:'info@example.com'}],actions:[{type:'forward',value:['target@example.net']}]}})};if(url.endsWith('/email/routing/rules/rule-1')&&method==='PUT')return {ok:true,json:async()=>({success:true,result:{id:'rule-1',enabled:JSON.parse(opts.body).enabled}})};if(url.endsWith('/email/routing/rules/rule-1')&&method==='DELETE')return {ok:true,json:async()=>({success:true,result:{id:'rule-1'}})};throw new Error('unexpected '+method+' '+url);};
+ const dns=new CloudDns(env,fetchImpl);const made=await dns.createForwardRule('example.com','info@example.com','target@example.net');assert.equal(made.id,'rule-1');assert.equal(made.destinationStatus,'verified');
+ assert.equal((await dns.setForwardRuleEnabled('example.com','rule-1',false)).status,'disabled');
+ assert.equal((await dns.setForwardRuleEnabled('example.com','rule-1',true)).status,'pending_verification');
+ assert.deepEqual(await dns.deleteForwardRule('example.com','rule-1'),{deleted:true});
+ assert.equal(calls.filter(x=>x.method==='POST'&&x.url.endsWith('/email/routing/rules')).length,1);
+});
+
+test('Cloudflare permission check is neutral and never exposes a token',async()=>{
+ const p=new EmailProvider({CLOUDFLARE_API_TOKEN:'',CLOUDFLARE_ACCOUNT_ID:'a'});const result=await p.dns.permissions();
+ assert.equal(result.checks.tokenConfigured,false);assert.ok(result.missing.includes('CLOUDFLARE_API_TOKEN'));
+ assert.equal(JSON.stringify(result).includes('secret'),false);
+});
+
+test('Worker mailbox mode stays disabled without a complete live health response',async()=>{
+ const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'secret',ENABLE_REAL_MAIL_PROVISION:'true'},async()=>({ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:false,receiveReady:true})}));
+ assert.equal((await p.probe()).verified,false);assert.equal(p.getStatus().mailboxEnabled,false);
+ await assert.rejects(()=>p.createMailbox('example.com','user'),e=>e.status===503);
+});
+
+test('Worker mailbox mode requires real API, send, receive and routing readiness',async()=>{
+ const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'box-1',address:'user@example.com',status:'active',password:'one-time',providerRuleId:'rule-1'})};return {ok:true,json:async()=>({success:true})};};
+ const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',EMAIL_WEBMAIL_URL:'https://dns.example.test/mail',EMAIL_WEBMAIL_SSO_SECRET:'sso',ENABLE_REAL_MAIL_PROVISION:'true',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',WORKER_MAIL_WORKER_NAME:'qtdns-mail'},fetchImpl);
+ p.dns.createWorkerRule=async(domain,address,name)=>({id:'rule-1',status:'active'});p.dns.verifyRoutingAccess=async()=>true;
+ assert.equal((await p.probe()).verified,true);assert.equal(p.getStatus().mailboxEnabled,true);
+ const m=await p.createMailbox('example.com','user',{userRef:'u-1'});assert.equal(m.providerRuleId,'rule-1');assert.ok(calls.every(x=>x.authorization==='Bearer key'));
+});
+
+test('Worker health probe does not accept a generic status-only response as delivery proof',async()=>{
+ const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'k',ENABLE_REAL_MAIL_PROVISION:'true'},async()=>({ok:true,json:async()=>({status:'ok'})}));
+ assert.equal((await p.probe()).verified,false);assert.equal(p.getStatus().mailboxEnabled,false);
+});
+
+
+test('manual DNS domains expose a required record checklist without claiming mail is active',async()=>{
+ const p=new EmailProvider({});p.detectDnsControl=async()=> 'manual_dns';const r=await p.listMailDnsRecords('manual.example');
+ assert.deepEqual((r.required||[]).map(x=>x.type),['MX','TXT','TXT','TXT']);assert.equal(r.control,'manual_dns');assert.equal(r.items.length,0);
+});
+
+test('Cloudflare DNS view combines routing-required and sending-domain DNS records with existing records',async()=>{
+ const p=new EmailProvider({});p.detectDnsControl=async()=> 'cloud_managed';
+ p.dns.list=async()=>({records:[{id:'mx-old',type:'MX',name:'example.com',content:'mx.old.test'}]});
+ p.dns.routingDns=async()=>[{type:'MX',name:'example.com',content:'route.mx.test',priority:10}];
+ p.dns.sendingDns=async()=>[{type:'TXT',name:'example.com',content:'v=spf1 include:send.test ~all'},{type:'TXT',name:'s1._domainkey.example.com',content:'v=DKIM1; p=abc'}];
+ p.dns.routingSettings=async()=>({status:'ready'});
+ const r=await p.listMailDnsRecords('example.com');assert.equal(r.required.length,3);assert.equal(r.items[0].content,'mx.old.test');assert.equal(r.routingStatus,'ready');
+});
+
+test('Worker delivery test waits for both send acceptance and inbound receipt',async()=>{
+ const calls=[];const fetchImpl=async(url,opts={})=>{calls.push(url);if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:true,receiveReady:true})};if(url.endsWith('/health/delivery-test'))return {ok:true,json:async()=>({tested:true,success:false,probeId:'probe-1',accepted:true})};if(url.endsWith('/health/delivery-test/probe-1'))return {ok:true,json:async()=>({tested:true,success:true,receivedAt:'2026-12-19T00:00:00Z'})};return {ok:true,json:async()=>({})};};
+ const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',ENABLE_REAL_MAIL_PROVISION:'true'},fetchImpl);
+ assert.equal((await p.testDelivery()).success,true);assert.ok(calls.some(x=>x.endsWith('/health/delivery-test/probe-1')));
+});
+
+test('Email Routing setup cannot mutate DNS unless the independent DNS write switch is enabled',async()=>{
+ const env={CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',ENABLE_REAL_DNS_WRITE:'false'};
+ const dns=new CloudDns(env,async()=>({ok:true,json:async()=>({success:true,result:{enabled:false,status:'unconfigured'}})}));
+ await assert.rejects(()=>dns.ensureRoutingReady('example.com'),e=>e.status===423);
 });

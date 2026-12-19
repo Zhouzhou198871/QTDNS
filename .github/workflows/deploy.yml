@@ -30,6 +30,9 @@ jobs:
           node --check server/index.js
           node --check server/email-provider.js
           node --check server/email-dns.js
+          npm ci --prefix workers/mail
+          node --check workers/mail/src/index.js
+          node --test workers/mail/src/index.test.js
           node --test app.test.js server/index.test.js server/email-provider.test.js
           git diff --check
           if grep -Ein '官方接口|官方转入请求|注册商|注册局|上游|Spaceship|Namecheap|模拟环境|内部账本|白名单豁免|401' index.html app.js styles.css; then exit 1; else echo "Customer copy scan: CLEAN"; fi

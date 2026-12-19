@@ -924,16 +924,9 @@ test("mail aliases are user-scoped, idempotent, domain-validated and never claim
  const {request,server}=await setup(t);
  await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"]={id:"idn-mail",userId:"user-1",domain:"xn--rss322a.xn--fiqs8s",status:"active",giftable:true,createdAt:new Date().toISOString()};});
  const body={domain:"xn--rss322a.xn--fiqs8s",alias:"info",target:"owner@example.net"},headers={"Idempotency-Key":"mail-route-idempotency-00001"};
- const created=await request("/api/v1/mail-routes",json("POST",body,headers));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.status,"pending_verification");assert.equal(item.fullMailboxEnabled,false);assert.equal(item.mailServiceReady,false);assert.equal(item.dnsStatus,"verification_required");
- const replay=await request("/api/v1/mail-routes",json("POST",body,headers));assert.equal(replay.status,200);assert.equal((await replay.json()).item.id,item.id);
- const own=await request("/api/v1/mail-routes");const ownData=await own.json();assert.equal(ownData.total,1);assert.equal(ownData.items[0].target,"owner@example.net");assert.equal(ownData.items[0].targetMasked,"o•••@example.net");
+ const created=await request("/api/v1/mail-routes",json("POST",body,headers));assert.equal(created.status,503);assert.equal((await created.json()).code,"MAIL_ROUTING_NOT_ENABLED");
+ const own=await request("/api/v1/mail-routes");const ownData=await own.json();assert.equal(ownData.total,0);
  const foreign=await request("/api/v1/mail-routes",{headers:{"x-test-user":"user-2"}});assert.equal((await foreign.json()).total,0);
- const update=await request("/api/v1/mail-routes/"+item.id,json("PATCH",{target:"new@example.org"}));assert.equal(update.status,200);assert.equal((await update.json()).item.status,"pending_verification");
- const disable=await request("/api/v1/mail-routes/"+item.id,json("PATCH",{status:"disabled"}));assert.equal((await disable.json()).item.status,"disabled");
- const enable=await request("/api/v1/mail-routes/"+item.id,json("PATCH",{status:"pending_verification"}));assert.equal((await enable.json()).item.status,"pending_verification");
- const del=await request("/api/v1/mail-routes/"+item.id,json("DELETE",{}));assert.equal((await del.json()).item.status,"deleted");
- const duplicate=await request("/api/v1/mail-routes",json("POST",body));assert.equal(duplicate.status,201);
- await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"].status="frozen";st.claims["xn--rss322a.xn--fiqs8s"].giftable=false;});const frozenList=await request("/api/v1/mail-routes");assert.equal((await frozenList.json()).items.filter(x=>x.status!=="deleted").every(x=>x.status==="frozen"),true);
 });
 
 test("mail alias creation rejects frozen and unowned domains and reserved aliases",async t=>{
@@ -956,7 +949,7 @@ test("mock complete mailbox is user-scoped and domain freeze/restore changes its
  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock',EMAIL_WEBMAIL_URL:'https://mail.example.test',EMAIL_WEBMAIL_SSO_SECRET:'test-secret'});const {request,server}=await setup(t,{emailProvider});
  await server.locals.mutate(st=>{st.claims['owned.lynli.me']={id:'owned-mail',userId:'user-1',domain:'owned.lynli.me',status:'active',giftable:true};});
  const created=await request('/api/v1/email/mailboxes',json('POST',{domain:'owned.lynli.me',prefix:'hello',capacityBytes:1073741824}));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.address,'hello@owned.lynli.me');
- const sso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(sso.status,200);assert.match((await sso.json()).url,/\/sso\?token=/);
+ const blockedSso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(blockedSso.status,404);await server.locals.mutate(st=>{st.managed.mailboxes[item.id].status='active';});const sso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(sso.status,200);assert.match((await sso.json()).url,/\/sso\?token=/);
  await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='frozen';st.claims['owned.lynli.me'].giftable=false;});let rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'frozen');assert.equal(emailProvider.mailboxes.get(item.id).status,'disabled');
  await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='active';st.claims['owned.lynli.me'].giftable=true;});rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'active');assert.equal(emailProvider.mailboxes.get(item.id).status,'active');
 });

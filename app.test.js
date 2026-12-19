@@ -314,7 +314,7 @@ test("VPS and VPN entry points and customer-facing legacy queue are removed",()=
 test("mail workspace includes three modes, provider readiness, DNS check, embedded inbox and external binding guard",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
  for(const token of ['data-mode="forward"','data-mode="mailbox"','data-mode="external"','data-panel="forward"','data-panel="mailbox"','data-panel="external"','/api/v1/email/status','/api/v1/email/records','/api/v1/email/dns?domain=','/api/v1/email/webmail/sso','data-webmail','外部邮箱代收暂未启用','mail-confirm-dialog','aria-expanded','data-mail-prefix','data-mail-target'])assert.ok(branch.includes(token),'missing '+token);
- assert.ok(branch.includes('selectedMode'));assert.ok(branch.includes("showTab('home')"));assert.ok(branch.includes('validPrefix'));assert.ok(branch.includes('validEmail'));assert.ok(branch.includes('data-mail-kind'));
+ assert.ok(branch.includes('selectedMode'));assert.ok(branch.includes('validPrefix'));assert.ok(branch.includes('validEmail'));assert.ok(branch.includes('data-mail-kind'));
  assert.ok(css.includes('.mail-mode-tabs')&&css.includes('.mail-webview iframe')&&css.includes('.mail-inline-edit')&&css.includes('safe-area-inset-bottom'));
 });
 

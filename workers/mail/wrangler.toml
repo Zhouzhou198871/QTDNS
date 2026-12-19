@@ -1,0 +1,24 @@
+name = "qtdns-mail"
+main = "src/index.js"
+compatibility_date = "2026-12-19"
+workers_dev = true
+
+[vars]
+MAIL_FROM_DOMAIN = ""
+MAIL_MAX_MESSAGE_BYTES = "26214400"
+MAIL_DEFAULT_CAPACITY_BYTES = "1073741824"
+MAIL_SENDING_DOMAIN_VERIFIED = "false"
+MAIL_RECEIVING_ROUTING_VERIFIED = "false"
+MAIL_TEST_RECIPIENT = ""
+
+[[d1_databases]]
+binding = "MAIL_DB"
+database_name = "qtdns-mail"
+database_id = "REPLACE_AFTER_DATABASE_CREATION"
+
+[[r2_buckets]]
+binding = "MAIL_ATTACHMENTS"
+bucket_name = "qtdns-mail-attachments"
+
+[[send_email]]
+name = "EMAIL"

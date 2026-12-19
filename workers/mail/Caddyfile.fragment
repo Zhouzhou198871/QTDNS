@@ -1,0 +1,5 @@
+# Apply only after the Worker is deployed and its origin is verified.
+# Add QTDNS_MAIL_WORKER_ORIGIN to the Caddy service environment first.
+handle_path /mail* {
+  reverse_proxy {$QTDNS_MAIL_WORKER_ORIGIN}
+}
