@@ -18,7 +18,10 @@ test("orders are reachable from My and have a back action plus search/filter/ref
 test("all nine shortcut cards open independent service views",()=>{
  for(const id of ["subdomains","purchase","transfer","gift","vps","vpn","dns","orders","points"])assert.ok(html.includes('data-service="'+id+'"'));
  for(const id of ["subdomains","purchase","transfer","gift","vps","vpn","points"])assert.ok(app.includes(id+':{title:'));
- assert.ok(app.includes('if(key==="dns"){showTab("records")'));
+ assert.ok(app.includes('dns:{title:"DNS 解析查询"'));
+ assert.ok(app.includes('apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/dns-records")'));
+ assert.ok(app.includes('form.elements.filter'));
+ assert.ok(app.includes('DNS 解析查询'));
  assert.ok(app.includes('if(key==="orders"){const from=navigationStack'));
  assert.ok(app.includes("function openService(key)"));
 });
@@ -39,10 +42,10 @@ test("domain search supports categorized suffixes, manual input and IDN normaliz
 test("account balance and assets use concise customer labels",()=>{
  for(const label of ["账户余额","积分","可领取资格","我的域名"])assert.ok(html.includes(label));
  for(const id of ["homePoints","homeCredits","homeDomainCount"])assert.ok(app.includes(id));
- assert.ok(app.includes("查询服务暂时不可用，请稍后重试"));
+ assert.ok(app.includes("查询服务暂不可用，请稍后重试"));
 });
 test("empty and error states use concise retryable messages",()=>{
- assert.ok(html.includes("暂无消息"));assert.ok(app.includes("查询服务暂时不可用，请稍后重试"));assert.ok(app.includes("重试"));
+ assert.ok(html.includes("暂无消息"));assert.ok(app.includes("查询服务暂不可用，请稍后重试"));assert.ok(app.includes("重试"));
 });
 test("real purchase and DNS writes remain disabled by server configuration",()=>{
  const server=fs.readFileSync("server/index.js","utf8");

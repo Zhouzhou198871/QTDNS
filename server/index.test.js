@@ -34,10 +34,11 @@ async function createQuoted(request,domain="qtdns-test-001.com",key="idempotency
   assert.equal(r.status,201);
   return (await r.json()).order;
 }
-test("health defaults to mock and keeps real money/DNS writes disabled",async t=>{
+test("public health response exposes no internal integration state",async t=>{
   const {request}=await setup(t);
   const r=await request("/health"),d=await r.json();
-  assert.equal(r.status,200);assert.equal(d.mode,"MOCK");assert.equal(d.realPurchaseEnabled,false);assert.equal(d.realDnsWriteEnabled,false);
+  assert.equal(r.status,200);assert.deepEqual(d,{status:"ok"});
+  assert.doesNotMatch(JSON.stringify(d),/REAL|MOCK|Spaceship|unauthenticated|disabled/i);
 });
 test("availability and account domain list work against Mock provider",async t=>{
   const {request}=await setup(t);
@@ -45,6 +46,14 @@ test("availability and account domain list work against Mock provider",async t=>
   assert.equal(a.status,200);assert.equal((await a.json()).available,true);
   const l=await request("/api/v1/domains");
   assert.equal(l.status,200);assert.ok(Array.isArray((await l.json()).domains));
+});
+test("single-domain availability route calls the documented GET provider endpoint",async t=>{
+  let requested="";
+  const provider={mode:"REAL",checkSingleAvailability:async domain=>{requested=domain;return {data:{domain,result:"available"}};}};
+  const {request}=await setup(t,{provider});
+  const r=await request("/api/v1/domains/single-domain-test.com/availability");
+  const data=await r.json();
+  assert.equal(r.status,200);assert.equal(requested,"single-domain-test.com");assert.equal(data.available,true,JSON.stringify(data));
 });
 test("successful purchase completes two-step confirmation and async polling",async t=>{
   const {request}=await setup(t);
@@ -204,6 +213,7 @@ test("Spaceship registration, pricing and DNS provider methods use documented en
     calls.push({url,method:opts.method,body:opts.body?JSON.parse(opts.body):null});
     if(url.endsWith("/domains/pricing/query"))return new Response(JSON.stringify({domains:[{domain:"priced.example",priceClass:"standard",prices:{register:[{period:{value:1,unit:"y"},priceInDefaultCurrency:{finalPrice:{amount:"12.50",currency:"USD"}}}]}}]}),{status:200});
     if(url.endsWith("/domains/available"))return new Response(JSON.stringify({domains:[{domain:"priced.example",result:"available"}]}),{status:200});
+    if(url.endsWith("/domains/priced.example/available"))return new Response(JSON.stringify({domain:"priced.example",result:"available"}),{status:200});
     if(url.endsWith("/domains/priced.example"))return new Response("",{status:202,headers:{"spaceship-async-operationid":"op123"}});
     return new Response(null,{status:204});
   };
@@ -213,8 +223,10 @@ test("Spaceship registration, pricing and DNS provider methods use documented en
   const reg=await provider.registerDomain("priced.example",{autoRenew:false,years:1,privacyProtection:{level:"high",userConsent:true},contacts:{registrant:"r",admin:"a",tech:"t",billing:"b"}});
   assert.equal(reg.operationId,"op123");
   await provider.listDnsRecords("priced.example",100,0);
+  await provider.checkSingleAvailability("priced.example");
   await provider.writeDnsRecords("priced.example",[{type:"A",name:"@",address:"192.0.2.1",ttl:300}]);
   await provider.deleteDnsRecords("priced.example",[{type:"A",name:"@",address:"192.0.2.1"}]);
+  assert.ok(calls.some(x=>x.method==="GET"&&x.url.endsWith("/domains/priced.example/available")));
   assert.ok(calls.some(x=>x.method==="PUT"&&x.url.endsWith("/dns/records/priced.example")));
   assert.ok(calls.some(x=>x.method==="DELETE"&&x.url.endsWith("/dns/records/priced.example")));
 });
@@ -460,7 +472,7 @@ test("account overview explicitly reports upstream 401 without blocking internal
   const provider={mode:"REAL",configured:true,selfTest:{httpStatus:401},listDomains:async()=>{throw Object.assign(new Error("unauthorized"),{status:401});}};
   const {request}=await setup(t,{provider});
   const r=await request("/api/v1/account/balance"),d=await r.json();
-  assert.equal(r.status,200);assert.equal(d.upstreamBalance.status,"unauthenticated");assert.equal(d.upstreamBalance.message,"查询服务暂时不可用，请稍后重试。");assert.equal(d.walletBalance,0);
+  assert.equal(r.status,200);assert.equal(d.upstreamBalance.status,"unauthenticated");assert.equal(d.upstreamBalance.message,"查询服务暂不可用，请稍后重试。");assert.equal(d.walletBalance,0);
 });
 test("browse mode remains available but group benefit operations are server-blocked",async t=>{
   const {request}=await setup(t,{membershipCheck:async()=>({verified:false,status:"not_member",groups:[]})});
@@ -561,6 +573,6 @@ test("formal domain availability never reports fake availability when upstream r
   const {request}=await setup(t,{provider});
   const r=await request("/api/v1/domains/availability",json("POST",{domain:"real-check-example.com"}));
   const data=await r.json();
-  assert.equal(r.status,401);assert.equal(data.message,"查询服务暂时不可用，请稍后重试。");assert.equal(data.available,undefined);
+  assert.equal(r.status,401);assert.equal(data.message,"查询服务暂不可用，请稍后重试。");assert.equal(data.available,undefined);
   assert.equal(JSON.stringify(data).includes("raw upstream detail"),false);
 });

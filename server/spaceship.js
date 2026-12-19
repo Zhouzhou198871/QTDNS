@@ -56,6 +56,7 @@ class SpaceshipProvider {
     return {data,operationId:r.headers.get("spaceship-async-operationid")||null};
   }
   checkAvailability(domains){return this.request("POST","/domains/available",{domains});}
+  checkSingleAvailability(domain){return this.request("GET","/domains/"+encodeURIComponent(domain)+"/available");}
   async getPrice(domain,years){
     const r=await this.request("POST","/domains/pricing/query",{domains:[domain]});
     const item=(r.data.domains||[]).find(x=>x.domain===domain);

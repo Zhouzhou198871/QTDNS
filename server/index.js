@@ -56,7 +56,7 @@ function normalizeSuffix(s) {
 }
 function publicProviderError(error) {
   const status=Number(error&&error.status)||0;
-  if(status===401)return {code:"SERVICE_AUTH_UNAVAILABLE",message:"查询服务暂时不可用，请稍后重试。"};
+  if(status===401)return {code:"SERVICE_AUTH_UNAVAILABLE",message:"查询服务暂不可用，请稍后重试。"};
   if(status===403)return {code:"SERVICE_PERMISSION_UNAVAILABLE",message:"当前服务权限暂不可用，请稍后重试。"};
   if(status===404)return {code:"RESOURCE_NOT_FOUND",message:"未找到对应资源，请刷新后重试。"};
   if(status===409)return {code:"RESOURCE_CONFLICT",message:"当前资源状态已变化，请刷新后重试。"};
@@ -303,7 +303,11 @@ function createApiServer(options = {}) {
           provider.selfTest.contacts="verified_and_saved";
         } catch(e) { provider.selfTest.contacts=e.status===403?"permission_required":e.message==="CONTACT_DETAILS_REQUIRED"?"existing_contacts_not_found_contact_data_required":"unavailable"; }
       }
-    }).catch(e => { provider.selfTest={status:"failed",httpStatus:Number(e.status)||0,contacts:"not_checked",checkedAt:new Date().toISOString()}; });
+    }).catch(e => {
+      const status=Number(e.status)||0;
+      console.warn("[spaceship] read-only self-check failed", {status,code:String(e.message||"REQUEST_FAILED").slice(0,80)});
+      provider.selfTest={status:"failed",httpStatus:status,contacts:"not_checked",checkedAt:new Date().toISOString()};
+    });
   }
 
   async function route(req,res) {
@@ -319,9 +323,7 @@ function createApiServer(options = {}) {
     const u=new URL(req.url,"http://localhost"), p=u.pathname;
     try {
       if (req.method==="GET" && p==="/health") {
-        const mode=provider.mode || (provider instanceof MockSpaceshipProvider ? "MOCK" : "REAL");
-        const probe=provider.selfTest||{}, upstreamState=probe.status==="passed"?"authenticated":probe.httpStatus===401?"unauthenticated":probe.status==="credentials_missing"?"credentials_missing":"not_verified";
-        return send(res,200,{status:"ok",mode,integrations:{safeWAuth:botToken?"configured":"not_configured",membershipCheck:botToken||options.authUser?"checked_for_entitlement_actions":"not_configured",domainProvider:upstreamState,domains:upstreamState,orders:"local_transactional",dns:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true"?"write_enabled":"write_disabled",notifications:botToken?"worker_enabled":"worker_not_configured"},realPurchaseEnabled:String(env.ENABLE_REAL_PURCHASE||"false")==="true",realDnsWriteEnabled:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true",payment:paymentProvider.mode,domainServiceCheck:provider.selfTest||null});
+        return send(res,200,{status:"ok"});
       }
       if (req.method==="GET" && p==="/api/v1/subdomains/options") {
         const pools=await read(st=>(st.subdomainPools||[]).map(({suffix,enabled})=>({suffix,enabled})).filter(x=>x.enabled));
@@ -359,7 +361,7 @@ function createApiServer(options = {}) {
           const points=st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0);
           const qualifications=qualificationBalance(st,user.id);
           const claims=Object.values(st.claims).filter(x=>x.userId===user.id&&x.status!=="reclaimed");
-          return {internalBalance:{status:"ledger_only",source:"walletLedger",balances:walletBalances,hasEntries:rows.length>0},walletBalance:walletBalances.length===1?walletBalances[0].amount:walletBalances.length===0?0:null,walletBalances,points,claimCredits:qualifications,domainCount:claims.length+Object.values(st.managedDomains||{}).filter(x=>x.userId===user.id).length,upstreamBalance:probe.httpStatus===401?{status:"unauthenticated",message:"查询服务暂时不可用，请稍后重试。"}:probe.status==="passed"?{status:"not_available",message:"查询服务暂时不可用，请稍后重试。"}:{status:"unavailable",message:"查询服务暂时不可用，请稍后重试。"}};
+          return {internalBalance:{status:"ledger_only",source:"walletLedger",balances:walletBalances,hasEntries:rows.length>0},walletBalance:walletBalances.length===1?walletBalances[0].amount:walletBalances.length===0?0:null,walletBalances,points,claimCredits:qualifications,domainCount:claims.length+Object.values(st.managedDomains||{}).filter(x=>x.userId===user.id).length,upstreamBalance:probe.httpStatus===401?{status:"unauthenticated",message:"查询服务暂不可用，请稍后重试。"}:probe.status==="passed"?{status:"not_available",message:"查询服务暂不可用，请稍后重试。"}:{status:"unavailable",message:"查询服务暂不可用，请稍后重试。"}};
         });
         return send(res,200,{accountType:"account",membership:user.membership||{verified:false},...data});
       }
@@ -412,6 +414,15 @@ function createApiServer(options = {}) {
           await mutate(s=>{const o=s.orders[order.id];o.status=result.confirmationToken?"awaiting_confirmation":"processing";o.confirmationToken=result.confirmationToken||null;o.operationId=result.operationId||null;o.registrationStatus="submitted";o.updatedAt=new Date().toISOString();});
           return send(res,202,{order:await read(s=>s.orders[order.id]),confirmationRequired:Boolean(result.confirmationToken)});
         }catch(error){const safe=publicProviderError(error);return send(res,Number(error.status)||502,safe);}
+      }
+      if (req.method==="GET" && /^\/api\/v1\/domains\/[^/]+\/availability$/.test(p)) {
+        const user=await auth(req,{}), domain=decodeURIComponent(p.split("/")[4]).trim().toLowerCase();
+        if (!DOMAIN_RE.test(domain)) return send(res,400,{code:"INVALID_DOMAIN"});
+        const internal=await read(st=>st.claims?.[domain]||st.managedDomains?.[domain]||null);
+        if(internal)return send(res,200,{domain,available:false,result:"unavailable",type:"secondary_domain",status:internal.status});
+        const result=await provider.checkSingleAvailability(domain);
+        const item=result.data;
+        return send(res,200,{domain,available:item.result==="available",result:item.result,pricing:item.pricing||item.premiumPricing||null,currency:item.currency||"USD"});
       }
       if (req.method==="POST" && p==="/api/v1/domains/availability") {
         const b=await bodyJson(req), user=await auth(req,b);

@@ -40,7 +40,7 @@
         throw new Error("暂时无法识别响应，请稍后重试。");
       }
     }
-    if (!response.ok) { const raw=String(data.message||""); if(response.status>=500||response.status===401) throw new Error("查询服务暂时不可用，请稍后重试。"); throw new Error(raw||"操作暂时无法完成，请稍后重试。"); }
+    if (!response.ok) { const raw=String(data.message||""); if(response.status>=500||response.status===401) throw new Error("查询服务暂不可用，请稍后重试。"); throw new Error(raw||"操作暂时无法完成，请稍后重试。"); }
     return data;
   }
 
@@ -106,7 +106,7 @@
       balance.textContent=balances.length?balances.map(x=>Number(x.amount).toFixed(2)+" "+x.currency).join(" / "):"0.00";
       state.textContent="账户状态正常";$("#homePoints").textContent=String(data.points||0);$("#homeCredits").textContent=String(data.claimCredits||0);$("#homeDomainCount").textContent=String(data.domainCount||0);
 
-    } catch(error) { balance.textContent="暂不可读取";state.textContent="查询服务暂时不可用，请稍后重试"; }
+    } catch(error) { balance.textContent="暂不可读取";state.textContent="查询服务暂不可用，请稍后重试"; }
   }
   let inviteCode="";
   async function loadBenefits() {
@@ -291,11 +291,11 @@
     gift:{title:"域名赠送",description:"选择本人域名，填写接收方编号并提交申请。",kind:"gift"},
     vps:{title:"VPS / 托管",description:"提交配置需求并跟踪申请状态。",kind:"vps"},
     vpn:{title:"VPN / 代理",description:"提交服务申请并查询处理进度。",kind:"vpn"},
-    points:{title:"积分商城",description:"查看积分、签到方式、兑换和奖励记录。",kind:"points"}
+    points:{title:"积分商城",description:"查看积分、签到方式、兑换和奖励记录。",kind:"points"},
+    dns:{title:"DNS 解析查询",description:"输入本人域名，查询解析记录与当前状态。",kind:"dns"}
   };
   function serviceNode(tag,attrs={},textValue=""){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs))if(k==="class")n.className=v;else n.setAttribute(k,v);if(textValue)n.textContent=textValue;return n;}
   async function openService(key){
-    if(key==="dns"){showTab("records");return;}
     if(key==="orders"){const from=navigationStack[navigationStack.length-1]||"home";const back=$("#orderBackButton");back.dataset.go=from==="me"?"me":from;back.textContent=from==="me"?"‹ 返回我的":"‹ 返回";showTab("orders");return;}
     const def=serviceDefinitions[key];if(!def)return;const from=navigationStack[navigationStack.length-1]||"home";const back=$("#serviceBackButton");back.dataset.go=from==="service"?"home":from;back.textContent=from==="me"?"‹ 返回我的":from==="domains"?"‹ 返回域名":"‹ 返回首页";
     $("#servicePageTitle").textContent=def.title;$("#servicePageDescription").textContent=def.description;
@@ -303,10 +303,18 @@
     const loading=serviceNode("div",{class:"skeleton-card"},"正在加载…");root.append(loading);
     try{
       root.replaceChildren();
-      if(key==="subdomains"){
+      if(key==="dns"){
+        const form=serviceNode("form",{class:"stack-form"});
+        form.innerHTML='<label>域名<input name="domain" required inputmode="url" placeholder="example.com / 晴天.中国"></label><label>筛选记录<input name="filter" type="search" placeholder="主机记录、类型或记录值"></label><button type="submit">查询解析记录</button><output aria-live="polite">输入本人名下的域名后查询。</output>';
+        const out=form.querySelector("output"),btn=form.querySelector("button"),filter=form.elements.filter;
+        const list=serviceNode("div",{class:"commerce-list"});let rows=[];
+        const render=()=>{list.replaceChildren();const q=filter.value.trim().toLowerCase();const shown=rows.filter(x=>(String(x.name||"")+" "+String(x.type||"")+" "+String(x.address||x.text||"")).toLowerCase().includes(q));for(const item of shown){const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},String(item.name||"@")+" · "+String(item.type||"")),serviceNode("p",{},"记录值："+String(item.address||item.text||"")+" · TTL "+String(item.ttl||"默认")));list.append(card);}if(!shown.length)list.append(serviceNode("div",{class:"empty-card"},rows.length?"没有匹配的解析记录。":"暂无解析记录"));};
+        form.addEventListener("submit",async e=>{e.preventDefault();const domain=normalizeDomain(form.elements.domain.value);if(!domain){out.textContent="请输入有效域名。";return;}btn.disabled=true;out.textContent="正在查询…";try{const r=await apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/dns-records");rows=Array.isArray(r.items)?r.items:[];out.textContent="查询完成，共 "+rows.length+" 条记录。";render();}catch(err){rows=[];out.textContent=err.message||"查询服务暂不可用，请稍后重试。";render();}finally{btn.disabled=false;}});
+        filter.addEventListener("input",render);root.append(form,list);
+      }else if(key==="subdomains"){
         const form=serviceNode("form",{class:"stack-form"});form.innerHTML='<label>基础池<select name="suffix" required><option value="">正在加载…</option></select></label><label>域名前缀<input name="prefix" required maxlength="63" placeholder="输入英文或数字前缀"></label><output aria-live="polite">输入前缀后自动校验。</output><button type="submit">领取域名</button>';
         const sel=form.querySelector("select"),prefix=form.querySelector("input"),out=form.querySelector("output"),btn=form.querySelector("button");const opts=await apiRequest("/api/v1/subdomains/options");for(const s of opts.suffixes||[])sel.add(new Option(s,s));let timer;let valid=false;
-        const check=async()=>{valid=false;btn.disabled=true;if(!sel.value||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(prefix.value.trim())){out.textContent="请选择基础池并填写有效前缀。";return;}out.textContent="正在校验…";try{const r=await apiRequest("/api/v1/subdomains/check?prefix="+encodeURIComponent(prefix.value.trim())+"&suffix="+encodeURIComponent(sel.value));valid=Boolean(r.available);out.textContent=r.reason|| (valid?"可以领取":"暂不可领取");btn.disabled=!valid;}catch{out.textContent="查询服务暂时不可用，请稍后重试。";}};
+        const check=async()=>{valid=false;btn.disabled=true;if(!sel.value||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(prefix.value.trim())){out.textContent="请选择基础池并填写有效前缀。";return;}out.textContent="正在校验…";try{const r=await apiRequest("/api/v1/subdomains/check?prefix="+encodeURIComponent(prefix.value.trim())+"&suffix="+encodeURIComponent(sel.value));valid=Boolean(r.available);out.textContent=r.reason|| (valid?"可以领取":"暂不可领取");btn.disabled=!valid;}catch{out.textContent="查询服务暂不可用，请稍后重试。";}};
         prefix.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(check,250);});sel.addEventListener("change",check);
         form.addEventListener("submit",async e=>{e.preventDefault();if(!valid)return;btn.disabled=true;btn.textContent="提交中…";try{const token=await apiRequest("/api/v1/subdomains/token");const r=await apiRequest("/api/v1/subdomains/claims",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:prefix.value.trim()+sel.value,claimToken:token.claimToken}});out.textContent="申请已提交："+String(r.claim?.domain||prefix.value+sel.value);toast("领取申请已提交");}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}finally{btn.disabled=false;btn.textContent="领取域名";}});
         root.append(form);const records=serviceNode("div",{class:"commerce-list"});records.textContent="正在读取领取记录…";root.append(records);try{const r=await apiRequest("/api/v1/subdomains/claims");records.replaceChildren();for(const item of r.claims||[]){const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},item.domain),serviceNode("p",{},({active:"正常",pending_dns:"处理中",queued:"处理中",frozen:"已冻结",reclaimed:"已回收",failed:"待核实"}[item.status]||"处理中")+" · "+String(item.expiresAt||"有效期以账户记录为准")));records.append(card);}if(!records.children.length)records.append(serviceNode("div",{class:"empty-card"},"暂无领取记录"));}catch{records.textContent="领取记录暂时无法加载。";}
@@ -314,7 +322,7 @@
         const form=serviceNode("form",{class:"stack-form"});
         form.innerHTML='<label>域名<input name="domain" required placeholder="晴天.中国 / example.com"></label><label>后缀<input name="suffix" list="suffixOptions" value=".com" placeholder=".com / .中国"></label><div class="suffix-categories"><button type="button" data-suffix-pick="popular">热门</button><button type="button" data-suffix-pick="region">国别/地区</button><button type="button" data-suffix-pick="idn">中文后缀</button></div><label>注册年限<select name="years"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></label><button type="submit">查询报价</button><output aria-live="polite"></output>';
         const out=form.querySelector("output"),btn=form.querySelector("button");
-        form.addEventListener("submit",async e=>{e.preventDefault();const rawName=form.elements.domain.value.trim(),rawSuffix=String(form.elements.suffix.value||".com").trim();const candidate=rawName.includes(".")?rawName:rawName+(rawSuffix.startsWith(".")?rawSuffix:"."+rawSuffix);const domain=normalizeDomain(candidate);if(!domain){out.textContent="请输入有效域名。";return;}btn.disabled=true;btn.textContent="查询中…";try{const years=Number(form.elements.years.value);const av=await apiRequest("/api/v1/domains/availability",{method:"POST",body:{domain,years}});if(!av.available){out.textContent="该域名当前不可注册。";return;}const q=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain,years}});out.textContent="报价："+String(q.currency||"")+" "+String(q.price);const add=serviceNode("button",{type:"button"},"加入待购清单");add.addEventListener("click",()=>{purchaseCart.push({domain,years,availability:"已查询",quoteId:q.quoteId,price:q.price,currency:q.currency});renderPurchaseCart();renderCart();toast("已加入待购清单");});const submit=serviceNode("button",{type:"button"},"提交购买申请");submit.addEventListener("click",async()=>{submit.disabled=true;try{const r=await apiRequest("/api/v1/orders",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain,years,quoteId:q.quoteId}});out.textContent="申请已创建，订单编号："+String(r.order?.id||"");toast("购买申请已提交");await loadOrders();}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}finally{submit.disabled=false;}});out.append(add,submit);}catch{out.textContent="查询服务暂时不可用，请稍后重试。";}finally{btn.disabled=false;btn.textContent="查询报价";}});
+        form.addEventListener("submit",async e=>{e.preventDefault();const rawName=form.elements.domain.value.trim(),rawSuffix=String(form.elements.suffix.value||".com").trim();const candidate=rawName.includes(".")?rawName:rawName+(rawSuffix.startsWith(".")?rawSuffix:"."+rawSuffix);const domain=normalizeDomain(candidate);if(!domain){out.textContent="请输入有效域名。";return;}btn.disabled=true;btn.textContent="查询中…";try{const years=Number(form.elements.years.value);const av=await apiRequest("/api/v1/domains/availability",{method:"POST",body:{domain,years}});if(!av.available){out.textContent="该域名当前不可注册。";return;}const q=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain,years}});out.textContent="报价："+String(q.currency||"")+" "+String(q.price);const add=serviceNode("button",{type:"button"},"加入待购清单");add.addEventListener("click",()=>{purchaseCart.push({domain,years,availability:"已查询",quoteId:q.quoteId,price:q.price,currency:q.currency});renderPurchaseCart();renderCart();toast("已加入待购清单");});const submit=serviceNode("button",{type:"button"},"提交购买申请");submit.addEventListener("click",async()=>{submit.disabled=true;try{const r=await apiRequest("/api/v1/orders",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain,years,quoteId:q.quoteId}});out.textContent="申请已创建，订单编号："+String(r.order?.id||"");toast("购买申请已提交");await loadOrders();}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}finally{submit.disabled=false;}});out.append(add,submit);}catch{out.textContent="查询服务暂不可用，请稍后重试。";}finally{btn.disabled=false;btn.textContent="查询报价";}});
         root.append(form);form.querySelectorAll("[data-suffix-pick]").forEach(b=>b.addEventListener("click",()=>{const sets={popular:".com .net .org .cn .com.cn .net.cn .org.cn .top .xyz .vip .club .shop .site .online .tech .store .app .dev .io .ai .co .me .cc .tv .info .biz .pro .ltd .link .work .art .fun .live .cloud .host .space .website .today .life .world .email .news .blog .icu .ink .win",region:".cn .com.cn .hk .tw .us .uk .co.uk .jp .kr .sg .de .fr .ru .au .ca .cc .tv .me .io .ai",idn:".中国 .公司 .网络 .中文网 .商城 .在线 .网址 .我爱你 .集团 .世界 .网站 .信息 .移动 .商店 .娱乐 .游戏 .网店 .商标 .招聘 .点评 .餐厅 .公益 .政务 .机构 .香港 .台湾 .澳門"};const opts=$("#suffixOptions");opts.replaceChildren(...sets[b.dataset.suffixPick].split(" ").map(x=>new Option(x,x)));form.elements.suffix.value=sets[b.dataset.suffixPick].split(" ")[0];}));root.append(serviceNode("h3",{},"待购清单"));const cartList=serviceNode("div",{class:"commerce-list"});root.append(cartList);
         const renderCart=()=>{cartList.replaceChildren();if(!purchaseCart.length){cartList.append(serviceNode("div",{class:"empty-card"},"待购清单为空"));return;}for(const item of purchaseCart){const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},item.domain),serviceNode("p",{},item.years+" 年 · "+String(item.currency||"")+" "+String(item.price||"待报价")));cartList.append(card);}};renderCart();
       }else if(key==="transfer"||key==="gift"){
@@ -898,7 +906,7 @@
     } catch (error) {
       if (sequence !== searchSequence) return;
       currentSearch.available = null;
-      $("#searchResultStatus").textContent = "查询服务暂时不可用，请稍后重试。";
+      $("#searchResultStatus").textContent = "查询服务暂不可用，请稍后重试。";
       $("#searchMessage").textContent = "暂时无法确认域名状态，请稍后重试。";
       $("#addDomainToCart").disabled = true;
     }
