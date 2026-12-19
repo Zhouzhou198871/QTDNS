@@ -763,8 +763,9 @@ test("domain transfer-in stores EPP codes encrypted, normalizes IDN, isolates re
  assert.equal(JSON.stringify(stored).includes(code),false);
  const duplicate=await request("/api/v1/domain-transfers/in",json("POST",{domain:"example.com",authCode:code,years:1},headers));
  assert.equal(duplicate.status,200);assert.equal((await duplicate.json()).item.id,first.id);
- const second=await request("/api/v1/domain-transfers/in",json("POST",{domain:"example.org",authCode:"OTHER-CODE-98765",years:2}));
+ const second=await request("/api/v1/domain-transfers/in",json("POST",{domain:"example.org",authCode:"OTHER-CODE-98765",years:1}));
  assert.equal(second.status,202);
+ const globalDuplicate=await request("/api/v1/domain-transfers/in",json("POST",{domain:"https://www.example.org",authCode:"OTHER-CODE-98765",years:1},{"x-test-user":"user-2"}));assert.equal(globalDuplicate.status,409);
  const list=await request("/api/v1/domain-transfers/in");assert.equal((await list.json()).items.length,2);
  const filtered=await request("/api/v1/domain-transfers/in?q=xn--rss322a.xn--fiqs8s");assert.equal((await filtered.json()).items.length,1);
  const statusFiltered=await request("/api/v1/domain-transfers/in?status=pending_review");assert.equal((await statusFiltered.json()).items.length,2);
@@ -788,4 +789,103 @@ test("legacy generic domain action cannot store transfer-in credentials in plain
  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"transfer_in",payload:{authCode:"PLAINTEXT-SECRET-123"}}));
  assert.equal(r.status,400);
  assert.equal((await r.json()).code,"INVALID_DOMAIN_ACTION");
+});
+
+test("Spaceship real transfer endpoints are wired and independently gated",async()=>{
+ const {SpaceshipProvider,MockSpaceshipProvider}=require("./spaceship");
+ const calls=[];
+ const p=new SpaceshipProvider({SPACESHIP_API_KEY:"key",SPACESHIP_API_SECRET:"secret",ENABLE_REAL_TRANSFER:"true"},async(url,options)=>{calls.push({url,options});if(options.method==="POST")return new Response("",{status:202,headers:{"spaceship-async-operationid":"transferop123"}});return new Response(JSON.stringify(url.endsWith("/transfer")?{direction:"in",status:"pending"}:{status:"pending"}),{status:200,headers:{"content-type":"application/json"}});});
+ const submitted=await p.requestDomainTransfer("example.com",{authCode:"EPP-SECRET",autoRenew:false,privacyProtection:{level:"high",userConsent:true},contacts:{registrant:"r",admin:"a",tech:"t",billing:"b"}});
+ assert.equal(submitted.operationId,"transferop123");
+ assert.match(calls[0].url,/\/domains\/example\.com\/transfer$/);
+ assert.equal(JSON.parse(calls[0].options.body).authCode,"EPP-SECRET");
+ assert.equal("years" in JSON.parse(calls[0].options.body),false);
+ await p.getDomainTransfer("example.com");await p.getAsyncOperation("transferop123");
+ assert.match(calls[1].url,/\/domains\/example\.com\/transfer$/);
+ assert.match(calls[2].url,/\/async-operations\/transferop123$/);
+ const disabled=new SpaceshipProvider({SPACESHIP_API_KEY:"key",SPACESHIP_API_SECRET:"secret"});
+ assert.throws(()=>disabled.requestDomainTransfer("example.com",{}),e=>e.status===423);
+ const mock=new MockSpaceshipProvider();const op=await mock.requestDomainTransfer("mock.example",{simulateFailure:"success"});await mock.getAsyncOperation(op.operationId);await mock.getAsyncOperation(op.operationId);assert.equal((await mock.getDomainTransfer("mock.example")).data.status,"completed");
+});
+
+test("real transfer worker decrypts server-side, submits once and polls through to completed",async t=>{
+ const calls=[];
+ const provider={mode:"REAL",transferEnabled:true,configured:true,async listDomains(){return {data:{items:[],total:0}};},async getDefaultContacts(){return {registrant:"r",admin:"a",tech:"t",billing:"b"};},async requestDomainTransfer(domain,payload){calls.push({domain,payload});return {operationId:"transferworker123"};},async getAsyncOperation(){return {data:{status:"success"}};},async getDomainTransfer(){return {data:{direction:"in",status:"completed",finishedAt:new Date().toISOString()}};}};
+ const {request,server,dataFile}=await setup(t,{provider,env:{ENABLE_REAL_TRANSFER:"true",QTDNS_TRANSFER_ENCRYPTION_SECRET:"worker-secret"}});
+ const code="EPP-WORKER-SECRET-987";
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"worker.example",authCode:code,years:1}));
+ assert.equal(created.status,202);
+ const id=(await created.json()).item.id;
+ let saved=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
+ assert.equal(saved.status,"pending_review");assert.ok(saved.authCodeCiphertext);assert.equal(JSON.stringify(saved).includes(code),false);
+ await server.locals.processDomainTransfers();
+ assert.equal(calls.length,1);assert.equal(calls[0].payload.authCode,code);assert.equal("years" in calls[0].payload,false);
+ saved=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
+ assert.equal(saved.status,"transferring");assert.equal(saved.operationId,"transferworker123");
+ await server.locals.mutate(st=>{st.domainTransferRecords[id].nextPollAt=0;});
+ await server.locals.processDomainTransfers();
+ saved=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
+ assert.equal(saved.status,"completed");assert.equal(calls.length,1);
+ const publicList=await request("/api/v1/domain-transfers/in");const body=await publicList.json();assert.equal(body.items[0].status,"completed");assert.equal(JSON.stringify(body).includes(code),false);
+});
+
+test("real transfer rejection becomes failed and retry creates a fresh attempt; 401 stays neutral and backs off",async t=>{
+ let calls=0;
+ const provider={mode:"REAL",transferEnabled:true,configured:true,async listDomains(){return {data:{items:[],total:0}};},async getDefaultContacts(){return {registrant:"r",admin:"a",tech:"t",billing:"b"};},async requestDomainTransfer(){calls++;if(calls===1)throw Object.assign(new Error("invalid auth code"),{status:422});if(calls===2)throw Object.assign(new Error("unauthorized"),{status:401});return {operationId:"retrytransfer123"};},async getAsyncOperation(){return {data:{status:"pending"}};},async getDomainTransfer(){return {data:{direction:"in",status:"pending"}};}};
+ const {request,server,dataFile}=await setup(t,{provider,env:{ENABLE_REAL_TRANSFER:"true",QTDNS_TRANSFER_ENCRYPTION_SECRET:"retry-secret"}});
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"retry.example",authCode:"EPP-RETRY-12345",years:1}));
+ const id=(await created.json()).item.id;
+ await server.locals.processDomainTransfers();
+ let item=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];assert.equal(item.status,"failed");
+ const retried=await request("/api/v1/domain-transfers/in/"+id+"/retry",json("POST",{}));assert.equal(retried.status,202);const retryId=(await retried.json()).item.id;
+ await server.locals.processDomainTransfers();
+ item=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[retryId];assert.equal(item.status,"pending_review");assert.ok(item.nextAttemptAt>Date.now());assert.equal(calls,2);
+ const listed=await request("/api/v1/domain-transfers/in");assert.equal((await listed.json()).items.length,2);
+});
+
+test("real transfer execution is disabled by default and does not submit to provider",async t=>{
+ let calls=0;
+ const provider={mode:"REAL",transferEnabled:false,configured:true,async listDomains(){return {data:{items:[],total:0}};},async requestDomainTransfer(){calls++;},async getDefaultContacts(){return {registrant:"r",admin:"a",tech:"t",billing:"b"};},async getAsyncOperation(){},async getDomainTransfer(){}};
+ const {request,server}=await setup(t,{provider,env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"disabled-secret"}});
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"disabled.example",authCode:"EPP-DISABLED-123",years:1}));
+ assert.equal(created.status,202);assert.equal(server.locals.realTransferEnabled,false);await server.locals.processDomainTransfers();assert.equal(calls,0);
+});
+
+test("Spaceship transfer quote reads the documented transfer price and handles unsupported TLDs",async()=>{
+ const {SpaceshipProvider}=require("./spaceship");let calls=0;
+ const p=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async(url,options)=>{calls++;assert.match(url,/\/domains\/pricing\/query$/);return new Response(JSON.stringify({domains:[{domain:"example.com",priceClass:"standard",prices:{transfer:[{period:{value:1,unit:"y"},priceInDefaultCurrency:{finalPrice:{amount:"12.34",currency:"USD"}}}]}}]}),{status:200,headers:{"content-type":"application/json"}});});
+ assert.deepEqual(await p.getTransferPrice("example.com"),{amount:12.34,currency:"USD",years:1,priceClass:"standard"});assert.equal(calls,1);
+ const unsupported=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async()=>new Response(JSON.stringify({domains:[{domain:"example.id",prices:{register:[]}}]}),{status:200,headers:{"content-type":"application/json"}}));
+ await assert.rejects(()=>unsupported.getTransferPrice("example.id"),e=>e.status===422);
+});
+
+test("transfer quote endpoint returns only real price and neutralizes unavailable credentials",async t=>{
+ const provider={mode:"REAL",transferEnabled:false,async listDomains(){return {data:{items:[],total:0}};},async getTransferPrice(domain){assert.equal(domain,"example.com");return {amount:12.34,currency:"USD",years:1,priceClass:"standard"};}};
+ const {request}=await setup(t,{provider});
+ const ok=await request("/api/v1/domain-transfers/in/quote?domain=example.com");assert.equal(ok.status,200);assert.equal((await ok.json()).quote.amount,12.34);
+ const unavailableProvider={mode:"REAL",async listDomains(){return {data:{items:[],total:0}};},async getTransferPrice(){throw Object.assign(new Error("SPACESHIP_HTTP_401"),{status:401});}};
+ const failed=await setup(t,{provider:unavailableProvider});
+ const noPrice=await failed.request("/api/v1/domain-transfers/in/quote?domain=example.com");assert.equal(noPrice.status,503);assert.equal((await noPrice.json()).message,"当前暂不可读取实时转入报价，请稍后重试。");
+ const secondary=await request("/api/v1/domain-transfers/in/quote?domain=demo.lynli.me");assert.equal(secondary.status,400);
+});
+
+test("ambiguous provider timeout is reconciled by status polling and never blindly resubmitted",async t=>{
+ let calls=0,polls=0;
+ const provider={mode:"REAL",transferEnabled:true,configured:true,async listDomains(){return {data:{items:[],total:0}};},async getDefaultContacts(){return {registrant:"r",admin:"a",tech:"t",billing:"b"};},async requestDomainTransfer(){calls++;throw Object.assign(new Error("socket timeout"),{code:"ETIMEDOUT"});},async getAsyncOperation(){return {data:{status:"success"}};},async getDomainTransfer(){polls++;return {data:{direction:"in",status:"pending"}};}};
+ const {request,server,dataFile}=await setup(t,{provider,env:{ENABLE_REAL_TRANSFER:"true",QTDNS_TRANSFER_ENCRYPTION_SECRET:"ambiguous-secret"}});
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"ambiguous.example",authCode:"EPP-AMBIGUOUS-123",years:1}));
+ const id=(await created.json()).item.id;
+ await server.locals.processDomainTransfers();
+ let item=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
+ assert.equal(item.status,"transferring");assert.equal(item.fulfillment,"provider_submission_unknown");assert.equal(calls,1);
+ await server.locals.mutate(st=>{st.domainTransferRecords[id].nextPollAt=0;});
+ await server.locals.processDomainTransfers();
+ item=JSON.parse(await fs.readFile(dataFile,"utf8")).domainTransferRecords[id];
+ assert.equal(item.status,"transferring");assert.equal(calls,1);assert.equal(polls,1);
+});
+
+test("transfer request enforces the provider-supported single-year transfer term",async t=>{
+ const {request}=await setup(t,{env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"years-secret"}});
+ const r=await request("/api/v1/domain-transfers/in",json("POST",{domain:"years.example",authCode:"EPP-YEARS-12345",years:2}));
+ assert.equal(r.status,400);assert.equal((await r.json()).code,"INVALID_TRANSFER_YEARS");
 });
