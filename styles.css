@@ -1,4 +1,4 @@
-/* QT DNS asset build: 2026.12.19-transfer-r10 */
+/* QT DNS asset build: 2026.12.19-mail-r8 */
 :root {
   color-scheme: light;
   --page: #f5f7fb;
@@ -994,3 +994,24 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 @media(max-width:390px){.mail-title-row{align-items:flex-start}.mail-capability-tag{font-size:10px}.mail-mode-tabs button{font-size:11px}.mail-record-tools{grid-template-columns:1fr 1fr}.mail-record-tools input{grid-column:1/-1}.mail-steps{font-size:9px}}
 .mail-inline-edit{display:flex;gap:7px;margin-top:10px}.mail-inline-edit input{flex:1;min-width:0;min-height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12px}
 .mail-field input[type=search]{min-height:42px}.mail-dns-row{margin:5px 0;padding:7px 9px;border-radius:8px;background:#fff;color:#66758a;font-size:10px;overflow-wrap:anywhere}
+/* Domain email onboarding r8 */
+.mail-hero-clean{gap:12px;padding:14px 16px;background:linear-gradient(145deg,#f7faff,#fff 72%)}
+.mail-hero-clean>p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+.mail-onboarding{gap:13px}
+.mail-domain-summary{padding:12px 13px;border:1px solid var(--line);border-radius:12px;background:#f7f9fc;color:#526176;font-size:12px;line-height:1.6}
+.mail-accept{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);font-size:12px;line-height:1.55}
+.mail-accept input{width:20px;height:20px;min-width:20px;margin:0;accent-color:var(--brand)}
+.mail-dns-checks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}
+.mail-dns-check{display:block;padding:8px 4px;border-radius:9px;text-align:center;font-size:10px;font-weight:750;background:#f1f3f6;color:#697586}
+.mail-dns-check.is-good{background:#eaf7ef;color:#187448}
+.mail-dns-check.is-pending{background:#fff6e8;color:#94651b}
+.mail-dns-row{display:grid;grid-template-columns:1fr;gap:6px;padding:10px;margin:7px 0;border:1px solid #e8edf3;border-radius:10px;background:#fff}
+.mail-dns-row b{font-size:11px;color:var(--ink)}
+.mail-dns-row span{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.mail-dns-row .mail-text-button{justify-self:start;padding:0;min-height:38px}
+.mail-primary:disabled,.mail-action-button:disabled{opacity:.45;cursor:not-allowed}
+.mail-record-meta{overflow-wrap:anywhere}
+.mail-confirm-dialog .hosting-dialog-actions{display:flex;gap:9px}
+.mail-confirm-dialog .hosting-dialog-actions button{flex:1}
+.mail-result-dialog [data-result-body]{user-select:text}
+@media(max-width:390px){.mail-dns-checks{grid-template-columns:repeat(2,minmax(0,1fr))}.mail-hero-clean{padding:13px}.mail-steps{font-size:9px}}
