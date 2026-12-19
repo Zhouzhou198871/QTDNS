@@ -34,3 +34,10 @@ test("20MB quota is enforced per user across deployed sites",async t=>{
 test("public repository URLs and branches are strictly validated",async()=>{
  const {safeRepo,safeBranch}=require("./static-sites");assert.equal(safeRepo("https://github.com/openai/openai-cookbook"),"https://github.com/openai/openai-cookbook.git");assert.equal(safeRepo("https://gitlab.com/group/project"),"https://gitlab.com/group/project.git");assert.equal(safeBranch("main"),"main");assert.throws(()=>safeRepo("https://evil.example/repo"),/REPOSITORY_URL_INVALID/);assert.throws(()=>safeBranch("../main"),/BRANCH_INVALID/);
 });
+
+test("site project metadata is persisted and requested custom domains stay explicitly pending",async t=>{
+ const m=await manager(t),result=await m.createFromHtml("u1",{name:"品牌页",html:"<h1>ok</h1>",config:{siteType:"landing",template:"business",domain:"www.example.com",entryFile:"index.html"}});
+ assert.equal(result.site.config.siteType,"landing");assert.equal(result.site.config.template,"business");assert.equal(result.site.domainBinding.domain,"www.example.com");assert.equal(result.site.domainBinding.status,"pending");
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
