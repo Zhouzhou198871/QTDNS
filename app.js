@@ -105,16 +105,17 @@
     $("#followGateStatus").textContent = admin ? "管理员白名单已由服务端确认。" : ready ? "两项群成员资格已由服务器核验通过。" : "等待服务器核验两个群组成员资格。";
   }
 
-  async function loadAccountLimits() {
+  async function loadAccountBalance() {
     const balance=$("#balance"), state=$("#accountState");
-    if(!safeW||!safeW.initData){balance.textContent="登录后可查看";state.textContent="当前为浏览模式，账户资产需登录后读取";$("#upstreamBalanceState").textContent="上游余额：登录后查询真实状态";return;}
+    if(!safeW||!safeW.initData){balance.textContent="登录后可查看";state.textContent="当前为浏览模式，内部余额、积分和领取资格需登录后读取";$("#upstreamBalanceState").textContent="上游余额：登录后查询真实状态";return;}
     state.textContent="正在读取内部资产…";
     try {
-      const data=await apiRequest("/api/v1/account/limits");
-      balance.textContent="$"+Number(data.walletBalance||0).toFixed(2);
-      state.textContent="内部积分 "+Number(data.points||0)+" · 免费领取资格 "+Number(data.claimCredits||0)+" 次 · 域名 "+Number(data.domainCount||0)+" 个";
+      const data=await apiRequest("/api/v1/account/balance");
+      const balances=Array.isArray(data.walletBalances)?data.walletBalances:[];
+      balance.textContent=balances.length?balances.map(x=>Number(x.amount).toFixed(2)+" "+x.currency).join(" / "):"0.00（暂无返现入账）";
+      state.textContent="内部积分 "+Number(data.points||0)+" · 可领取资格 "+Number(data.claimCredits||0)+" 次 · 域名 "+Number(data.domainCount||0)+" 个";
       $("#upstreamBalanceState").textContent=String(data.upstreamBalance&&data.upstreamBalance.message||"上游余额暂不可读取");
-    } catch(error) { balance.textContent="$0.00";state.textContent="内部资产暂不可读取，可点击刷新重试";$("#upstreamBalanceState").textContent="上游余额："+(error.message||"暂不可读取"); }
+    } catch(error) { balance.textContent="暂不可读取";state.textContent="内部账本读取失败，可点击刷新重试";$("#upstreamBalanceState").textContent="上游余额："+(error.message||"暂不可读取"); }
   }
   let inviteCode="";
   async function loadBenefits() {
@@ -123,7 +124,7 @@
     try {const [account,invites]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/v1/invites")]);$("#myPoints").textContent=String(account.points||0);$("#myClaimCredits").textContent=String(account.claimCredits||0)+" 次";$("#myInviteCount").textContent=String(invites.qualified||0)+" 人";inviteCode=String(invites.code||"");$("#myInviteProgress").textContent="有效邀请 "+Number(invites.qualified||0)+" 人；5 人解锁下线消费 5% 返现，10 / 15 / 20 人分别额外奖励 2 / 4 / 6 次领取资格。";status.textContent="权益数据已从服务端账本读取；群内每日签到 +10 积分。";}catch(error){status.textContent=error.message||"权益账本暂不可用，可点击刷新重试。";}
   }
   $("#refreshBenefits")?.addEventListener("click",loadBenefits);
-  async function redeemPoints(days,button){button.disabled=true;const old=button.textContent;button.textContent="兑换中…";$("#benefitsStatus").textContent="正在提交积分兑换…";try{const result=await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{days}});$("#benefitsStatus").textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("积分兑换成功");await loadBenefits();await loadAccountLimits();}catch(error){$("#benefitsStatus").textContent=error.message||"兑换未完成";}finally{button.disabled=false;button.textContent=old;}}
+  async function redeemPoints(days,button){button.disabled=true;const old=button.textContent;button.textContent="兑换中…";$("#benefitsStatus").textContent="正在提交积分兑换…";try{const result=await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{days}});$("#benefitsStatus").textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("积分兑换成功");await loadBenefits();await loadAccountBalance();}catch(error){$("#benefitsStatus").textContent=error.message||"兑换未完成";}finally{button.disabled=false;button.textContent=old;}}
   $("#redeem90")?.addEventListener("click",e=>redeemPoints(90,e.currentTarget));
   $("#redeem180")?.addEventListener("click",e=>redeemPoints(180,e.currentTarget));
   $("#copyInviteCode")?.addEventListener("click",async()=>{if(!inviteCode){await loadBenefits();}if(!inviteCode){toast("暂时无法读取邀请编号");return;}try{await navigator.clipboard.writeText(inviteCode);toast("邀请编号已复制");}catch{toast("复制失败，请稍后重试");}});
@@ -141,9 +142,6 @@
       if (!data.authenticated) throw new Error(data.message || "身份验证失败");
       renderMembership(data.membership);
       $("#accountState").textContent = "账号已验证";
-      loadAccountLimits();
-      loadBenefits();
-      window.setTimeout(loadAccountLimits,1800);
       $("#accountSecurityText").textContent = "身份凭证有效，群成员状态由服务器实时核验。";
       $("#boundState").textContent = "已绑定并登录";
       $("#homeMiniappState").textContent = data.membership && data.membership.adminWhitelist ? "管理员白名单" : data.membership && data.membership.verified ? "已通过社群核验" : "等待社群核验";
@@ -158,12 +156,15 @@
   }
   $("#retryMembershipCheck").addEventListener("click", runMembershipCheck);
   if (safeW && safeW.initData) {
+    // Account ledgers load independently; group checks gate only entitlement operations.
+    loadAccountBalance();
+    loadBenefits();
     runMembershipCheck();
     window.setInterval(runMembershipCheck, 60000);
   } else {
     document.body.classList.remove("membership-pending", "membership-restricted");
     $("#membershipCheckMessage").textContent = "当前为浏览模式；从机器人小程序入口进入后可完成账号核验。";
-    loadAccountLimits();
+    loadAccountBalance();
   }
 
   $("#homeTransferShortcut")?.addEventListener("click", () => { renderPage("domains"); $("#openTransferForm")?.click(); });

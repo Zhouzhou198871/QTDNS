@@ -36,10 +36,10 @@ test("domain, order, DNS and account queue actions expose live filters and serve
   assert.match(app, /managedQueueList/);
 });
 
-test("homepage does not render a service-status false-positive card and uses server account limits", () => {
+test("homepage does not render false service status and uses the real account balance endpoint", () => {
   assert.doesNotMatch(html, /服务状态|接入情况|未发现待接入项目|检查连接|服务端已接入/);
-  assert.match(html, /内部账户余额/);
-  assert.match(app, /apiRequest\("\/api\/v1\/account\/limits"\)/);
+  assert.match(html, /内部返现余额/);
+  assert.match(app, /apiRequest\("\/api\/v1\/account\/balance"\)/);
   assert.match(app, /walletBalance/);
   assert.match(app, /upstreamBalance/);
   assert.doesNotMatch(app, /dailyUserRemaining|singleOrderLimit|dailyGlobalRemaining/);
@@ -69,3 +69,7 @@ test("homepage renders immediately without membership or splash overlays",()=>{a
 test("points and invite controls are real server-backed actions",()=>{for(const id of ["myPoints","myClaimCredits","myInviteCount","redeem90","redeem180","copyInviteCode","bindInvite","copyCheckinCommand"])assert.ok(html.includes(id));assert.match(app,/apiRequest\("\/api\/v1\/points\/redeem"/);assert.match(app,/apiRequest\("\/api\/v1\/invites\/bind"/);});
 
 test("formal domain search performs debounced availability and suffix-change lookup",()=>{assert.match(app,/formalSearchTimer/);assert.match(app,/requestSubmit\(\)/);assert.match(app,/#domainSuffix.*addEventListener\("change"/s);});
+
+test("account balance UI uses ledger currencies and never invents a zero balance on request failure",()=>{assert.match(app,/apiRequest\("\/api\/v1\/account\/balance"\)/);assert.match(app,/暂不可读取/);assert.doesNotMatch(app,/balance\.textContent="\$0\.00"/);});
+
+test("account balance and benefits load independently of the asynchronous membership check",()=>{const branch=app.slice(app.indexOf('if (safeW && safeW.initData)'),app.indexOf('homeTransferShortcut'));assert.ok(branch.indexOf('loadAccountBalance()')<branch.indexOf('runMembershipCheck()'));assert.ok(branch.indexOf('loadBenefits()')<branch.indexOf('runMembershipCheck()'));});
