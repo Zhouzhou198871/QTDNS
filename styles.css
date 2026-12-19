@@ -1,4 +1,4 @@
-/* QT DNS asset build: 2026.12.19-transfer-r4 */
+/* QT DNS asset build: 2026.12.19-transfer-r5 */
 :root {
   color-scheme: light;
   --page: #f5f7fb;
@@ -889,7 +889,7 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .gift-domain-tools{display:grid;grid-template-columns:minmax(0,1fr) 112px 104px;gap:7px}.gift-domain-tools select{min-width:0;min-height:42px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-subtle);color:var(--ink);font-size:11px}@media(max-width:420px){.gift-domain-tools{grid-template-columns:minmax(0,1fr) 1fr}.gift-domain-tools input{grid-column:1/-1}}
 
 
-/* QT DNS asset build: 2026.12.19-transfer-r4 */
+/* QT DNS asset build: 2026.12.19-transfer-r5 */
 /* QT DNS domain transfer workspace */
 .transfer-page{display:grid;gap:14px;padding-bottom:calc(24px + env(safe-area-inset-bottom));}
 .transfer-hero{padding:17px;border:1px solid #e5eaf2;border-radius:20px;background:linear-gradient(145deg,#fff 0%,#f2f6ff 100%);box-shadow:0 8px 26px rgba(31,65,119,.06);}
