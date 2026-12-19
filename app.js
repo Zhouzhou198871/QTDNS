@@ -897,8 +897,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r4";
       const actions = document.createElement("div");
       actions.className = "commerce-card-actions";
       const recordsButton = document.createElement("button");
-      recordsButton.type = "button";
-      recordsButton.className = "text-button";
+      recordsButton.type = "button";      recordsButton.className = "text-button";
       recordsButton.textContent = "管理解析";
       recordsButton.addEventListener("click", () => {
         $("#recordDomain").value = item.domain;
@@ -998,3 +997,635 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-cloud-console-r4";
       });
       actions.append(remove);
       card.append(heading, note, actions);
+      list.append(card);
+    });
+  }
+
+  async function loadSubdomainClaims() {
+    if (!safeW || !safeW.initData) return;
+    const data = await apiRequest("/api/v1/subdomains/claims");
+    subdomainIntents.splice(0, subdomainIntents.length, ...(data.claims || []).map((claim) => ({
+      domain: claim.domain, claimId: claim.id, status: claim.status,
+    })));
+    renderSubdomainIntents();
+  }
+
+  async function loadAdminPools() {
+    const list=$("#adminPoolList"),status=$("#adminPoolStatus");if(!list||!status)return;
+    status.textContent="正在读取基础池配置…";list.replaceChildren();
+    try {
+      const data=await apiRequest("/api/v1/admin/subdomains/pools");
+      for(const pool of data.pools||[]){const row=document.createElement("label");row.className="commerce-status";const name=document.createElement("span");name.textContent=pool.suffix;const toggle=document.createElement("input");toggle.type="checkbox";toggle.checked=Boolean(pool.enabled);toggle.addEventListener("change",async()=>{toggle.disabled=true;try{const result=await apiRequest("/api/v1/admin/subdomains/pools",{method:"PUT",body:{pools:[{suffix:pool.suffix,enabled:toggle.checked}]}});const saved=(result.pools||[]).find(x=>x.suffix===pool.suffix);toggle.checked=Boolean(saved&&saved.enabled);status.textContent=pool.suffix+(toggle.checked?" 已启用":" 已停用");await loadSubdomainOptions();}catch(error){toggle.checked=!toggle.checked;status.textContent=error.message||"基础池设置失败";}finally{toggle.disabled=false;}});row.append(name,toggle);list.append(row);}
+      status.textContent="基础池配置已从持久化存储读取；关闭后用户不能选择或领取。";
+    }catch(error){status.textContent=error.message||"基础池配置暂不可用";}
+  }
+  $("#refreshAdminPools")?.addEventListener("click",loadAdminPools);
+
+  async function loadSubdomainOptions() {
+    const suffixSelect = $("#subdomainSuffix");
+    const homeSuffixSelect = $("#homeSubdomainSuffix");
+    const submitButton = $("#previewSubdomainClaim");
+    [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>{select.replaceChildren(new Option("正在加载基础池…", ""));select.disabled=true;});
+    submitButton.disabled = true;
+    if (!apiBase) {
+      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>select.replaceChildren(new Option("基础池暂不可用", "")));
+      $("#subdomainOptionsStatus").textContent = "服务暂未配置；没有可验证的领取基础池。";
+      return;
+    }
+    $("#subdomainOptionsStatus").textContent = "正在加载可领取后缀…";
+    try {
+      const data = await apiRequest("/api/v1/subdomains/options");
+      if (!Array.isArray(data.suffixes)) throw new Error("领取后缀响应格式无效。");
+      const suffixes = data.suffixes.map((value) => {
+        const normalized = normalizeDomain(String(value).replace(/^\./, ""));
+        if (!normalized) throw new Error("领取后缀列表包含无效域名。");
+        return `.${normalized}`;
+      });
+      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>{select.replaceChildren(new Option("选择基础池", ""));suffixes.forEach(suffix=>select.add(new Option(suffix,suffix)));select.disabled=suffixes.length===0;});
+      submitButton.disabled = suffixes.length === 0;
+      $("#subdomainOptionsStatus").textContent = suffixes.length
+        ? "选择后缀并提交后，系统会自动校验领取资格。"
+        : "当前暂无可领取后缀。";
+    } catch (error) {
+      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>select.replaceChildren(new Option("基础池暂不可用", "")));
+      $("#subdomainOptionsStatus").textContent = `无法读取领取选项：${error.message}`;
+      if($("#homeSubdomainStatus"))$("#homeSubdomainStatus").textContent="基础池暂不可用，请重试。";
+    }
+  }
+
+  async function submitSubdomainClaim(prefix,suffix,statusElement,button) {
+    if(!safeW||!safeW.initData){statusElement.textContent="请从小程序入口登录后提交领取。";return false;}
+    button.disabled=true;const oldText=button.textContent;button.textContent="提交中…";statusElement.textContent="正在提交领取申请…";
+    try {
+      const token=await apiRequest("/api/v1/subdomains/token");
+      const result=await apiRequest("/api/v1/subdomains/claims",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{domain:prefix+suffix,claimToken:token.claimToken}});
+      const claim=result.claim||result;
+      subdomainIntents.unshift({domain:claim.domain||prefix+suffix,claimId:claim.id,status:claim.status});
+      renderSubdomainIntents();
+      statusElement.textContent=result.dnsPending?"已提交："+(claim.domain||prefix+suffix)+"；DNS 进入待处理队列。":"领取成功："+(claim.domain||prefix+suffix)+"。";
+      await loadDomains().catch(()=>{});toast("领取申请已提交");return true;
+    } catch(error) {statusElement.textContent=error.message||"领取未成功，请重试。";return false;}
+    finally {button.textContent=oldText;button.disabled=false;}
+  }
+  let homeSubdomainCheckTimer=null,homeSubdomainCheckSequence=0;
+  async function checkHomeSubdomain() {
+    const prefix=$("#homeSubdomainPrefix").value.trim().toLowerCase(),suffix=$("#homeSubdomainSuffix").value,button=$("#homeSubdomainClaim"),status=$("#homeSubdomainStatus"),seq=++homeSubdomainCheckSequence;
+    button.disabled=true;
+    if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)||!suffix){status.textContent="请选择基础池并输入 1–63 位合法前缀。";return;}
+    status.textContent="正在查询前缀占用状态…";
+    try {const data=await apiRequest("/api/v1/subdomains/check?prefix="+encodeURIComponent(prefix)+"&suffix="+encodeURIComponent(suffix));if(seq!==homeSubdomainCheckSequence)return;status.textContent=data.reason+(data.domain?"："+data.domain:"");button.disabled=!data.available;}
+    catch(error){if(seq!==homeSubdomainCheckSequence)return;status.textContent=error.message||"暂时无法校验，请重试。";button.disabled=true;}
+  }
+  ["#homeSubdomainPrefix"].forEach(sel=>$(sel).addEventListener("input",()=>{clearTimeout(homeSubdomainCheckTimer);homeSubdomainCheckTimer=setTimeout(checkHomeSubdomain,220);}));
+  $("#homeSubdomainSuffix").addEventListener("change",checkHomeSubdomain);
+  $("#homeSubdomainClaim").addEventListener("click",async()=>{const ok=await submitSubdomainClaim($("#homeSubdomainPrefix").value.trim().toLowerCase(),$("#homeSubdomainSuffix").value,$("#homeSubdomainStatus"),$("#homeSubdomainClaim"));if(ok){$("#homeSubdomainPrefix").value="";$("#homeSubdomainClaim").disabled=true;}});
+  loadSubdomainOptions();
+
+  $("#refreshDomains").addEventListener("click", loadDomains);
+  $("#refreshOrders").addEventListener("click", loadOrders);
+  const domainAssetSearch=document.createElement("input");domainAssetSearch.type="search";domainAssetSearch.placeholder="搜索我的域名";domainAssetSearch.setAttribute("aria-label","搜索我的域名");
+  const domainAssetFilter=document.createElement("select");domainAssetFilter.setAttribute("aria-label","筛选域名状态");
+  domainAssetFilter.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">到期</option><option value="pending">处理中</option>';
+  const domainFilterRow=document.createElement("div");domainFilterRow.className="record-toolbar";domainFilterRow.append(domainAssetSearch,domainAssetFilter);
+  $("#domainList").before(domainFilterRow);
+  const applyDomainAssetFilter=()=>{document.querySelectorAll("#domainList .commerce-card").forEach(card=>{const t=card.textContent.toLowerCase();card.hidden=Boolean((domainAssetSearch.value&&!t.includes(domainAssetSearch.value.toLowerCase()))||(domainAssetFilter.value&&!t.toLowerCase().includes(domainAssetFilter.value)));});};
+  domainAssetSearch.addEventListener("input",applyDomainAssetFilter);domainAssetFilter.addEventListener("change",applyDomainAssetFilter);
+  $("#openSubdomainDialog").addEventListener("click", () => openService("subdomains"));
+  $("#openDedicatedSubdomainPage")?.addEventListener("click", () => openService("subdomains"));
+  $("#closeSubdomainDialog").addEventListener("click", () => $("#subdomainDialog").close());
+  $("#cancelSubdomain").addEventListener("click", () => $("#subdomainDialog").close());
+  $("#subdomainPrefix").addEventListener("input", () => {
+    const prefix=$("#subdomainPrefix").value.trim().toLowerCase(),suffix=$("#subdomainSuffix").value;
+    const valid=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix);
+    $("#subdomainPrefix").setCustomValidity(valid?"":"前缀需为 1–63 位字母、数字或连字符。");
+    $("#subdomainOptionsStatus").textContent=valid&&suffix?"预览："+prefix+suffix+"；提交后将自动校验。":"输入有效前缀以预览完整域名。";
+  });
+  $("#subdomainSuffix").addEventListener("change",()=>$("#subdomainPrefix").dispatchEvent(new Event("input")));
+  const claimSearch=document.createElement("input");claimSearch.type="search";claimSearch.placeholder="搜索领取域名或状态";claimSearch.setAttribute("aria-label","搜索领取记录");$("#subdomainIntentList").before(claimSearch);
+  claimSearch.addEventListener("input",()=>document.querySelectorAll("#subdomainIntentList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(claimSearch.value.toLowerCase())));
+  $("#subdomainForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const prefix=$("#subdomainPrefix").value.trim().toLowerCase(),suffix=$("#subdomainSuffix").value,button=$("#previewSubdomainClaim");
+    if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)){ $("#subdomainPrefix").setCustomValidity("前缀需为 1–63 位字母、数字或连字符。");$("#subdomainPrefix").reportValidity();return; }
+    $("#subdomainPrefix").setCustomValidity("");
+    if(!suffix||$("#subdomainSuffix").disabled){$("#subdomainOptionsStatus").textContent="请选择当前开放的基础池。";return;}
+    const ok=await submitSubdomainClaim(prefix,suffix,$("#subdomainClaimStatus"),button);
+    if(ok)$("#subdomainDialog").close();
+  });
+
+  const suffixGroups={popular:".com .net .org .cn .com.cn .net.cn .org.cn .top .xyz .vip .club .shop .site .online .tech .store .app .dev .io .ai .co .me .cc .tv .info .biz .pro .ltd .link .work .art .fun .live .cloud .host .space .website .today .life .world .email .news .blog .icu .ink .win",region:".cn .com.cn .hk .tw .us .uk .co.uk .jp .kr .sg .de .fr .ru .au .ca .cc .tv .me .io .ai",idn:".中国 .公司 .网络 .中文网 .商城 .在线 .网址 .我爱你 .集团 .世界 .网站 .信息 .移动 .商店 .娱乐 .游戏 .网店 .商标 .招聘 .点评 .餐厅 .公益 .政务 .机构 .香港 .台湾 .澳門"};
+  document.querySelectorAll("[data-suffix-group]").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll("[data-suffix-group]").forEach(x=>x.classList.toggle("active",x===btn));const opts=$("#suffixOptions");opts.replaceChildren(...suffixGroups[btn.dataset.suffixGroup].split(" ").map(s=>new Option(s,s)));}));
+  let formalSearchTimer=null;
+  $("#domainInput").addEventListener("input",()=>{if(formalSearchTimer)clearTimeout(formalSearchTimer);const value=$("#domainInput").value.trim();if(value.length<2)return;formalSearchTimer=window.setTimeout(()=>$("#domainSearchForm").requestSubmit(),650);});
+  $("#domainSuffix").addEventListener("change",()=>{if($("#domainInput").value.trim().length>=2)$("#domainSearchForm").requestSubmit();});
+  $("#domainSearchForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = $("#domainInput").value.trim().replace(/\s/g, "");
+    if (!name) {
+      invalidateCurrentSearch();
+      $("#searchMessage").textContent = "请输入想查询的域名名称。";
+      $("#domainInput").focus();
+      return;
+    }
+    const suffixRaw=String($("#domainSuffix").value||".com").trim(); const suffix=suffixRaw.startsWith(".")?suffixRaw:"."+suffixRaw; const candidate=name.includes(".")?name:name+suffix;
+    if(name.includes(".")){const found=[...$("#suffixOptions").options].map(x=>x.value).sort((x,y)=>y.length-x.length).find(x=>name.toLowerCase().endsWith(x.toLowerCase()));if(found)$("#domainSuffix").value=found;}
+    const displayDomain=candidate;
+    const domain = normalizeDomain(candidate);
+    if (!domain) {
+      invalidateCurrentSearch();
+      $("#searchMessage").textContent = "请输入有效域名，例如 晴天.中国 或 example.com。";
+      $("#domainInput").focus();
+      return;
+    }
+    const sequence = ++searchSequence;
+    const years = Number($("#domainYears").value);
+    currentSearch = { domain, years, available: null };
+    rememberRecentSearch(displayDomain);
+    $("#domainSearchResult").hidden = false;
+    $("#searchResultDomain").textContent = displayDomain;
+    $("#addDomainToCart").disabled = true;
+    $("#searchResultStatus").textContent = apiBase
+      ? "正在通过业务服务查询可用性和价格……"
+      : "暂时无法查询，请稍后重试。";
+    $("#searchMessage").textContent = apiBase
+      ? "正在查询线上域名服务。"
+      : `已检查格式：${domain}。未查询线上可用性，也未获取价格。`;
+
+    if (!apiBase) {
+      $("#addDomainToCart").disabled = true;
+      return;
+    }
+
+    try {
+      $("#addDomainToCart").textContent="加入待购清单";
+      const localSearch=await apiRequest("/api/v1/subdomains/search?q="+encodeURIComponent(name));
+      const localItems=Array.isArray(localSearch.items)?localSearch.items:[];
+      const exactLocal=localItems.find(item=>String(item.domain||"").toLowerCase()===domain);
+      if(exactLocal || (localItems.length && !name.includes("."))){
+        if(sequence!==searchSequence)return;
+        const matches=exactLocal?[exactLocal]:localItems;
+        const picker=document.createElement("select");picker.id="internalDomainMatch";picker.setAttribute("aria-label","选择匹配的内部二级域名");
+        for(const item of matches)picker.add(new Option(item.domain,item.domain));
+        const resultBox=$("#domainSearchResult"), oldPicker=$("#internalDomainMatch");if(oldPicker)oldPicker.remove();
+        $("#searchResultDomain").textContent=matches[0].domain;
+        resultBox.insertBefore(picker,$("#searchResultStatus"));
+        const selected=()=>matches.find(x=>x.domain===picker.value)||matches[0];
+        currentSearch={domain:selected().domain,years,available:false,internal:true};
+        picker.addEventListener("change",()=>{currentSearch.domain=picker.value;$("#searchResultDomain").textContent=picker.value;});
+        $("#searchResultStatus").textContent="找到 "+matches.length+" 个匹配域名。";
+        $("#searchMessage").textContent="选择域名后可查看详情和管理。";
+        $("#addDomainToCart").textContent="查看我的域名";
+        $("#addDomainToCart").disabled=false;return;
+      }
+      const result = await apiRequest("/api/v1/domains/availability", {
+        method: "POST",
+        body: { domain, years },
+      });
+      if (sequence !== searchSequence) return;
+      if (typeof result.available !== "boolean") {
+        throw new Error("可用性查询响应缺少有效的 available 状态。");
+      }
+      currentSearch.available = result.available;
+      if (result.available) {
+        let quote = Array.isArray(result.pricing) ? result.pricing.find((item) => item.operation === "register") : null;
+        let price = quote ? ` 参考报价：${String(quote.currency || "")} ${String(quote.price)}。` : "";
+        try {
+          const priced=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain,years}});
+          if(sequence!==searchSequence)return;
+          currentSearch.quoteId=priced.quoteId;
+          currentSearch.price=priced.price;
+          currentSearch.currency=priced.currency;
+          price=` 报价：${String(priced.currency||"")} ${String(priced.price)}。`;
+        } catch (quoteError) { price=" 报价暂不可用："+(quoteError.message||"请稍后重试")+"。"; }
+        $("#searchResultStatus").textContent = `域名可注册。${price}`;
+        $("#searchMessage").textContent = "可用性查询完成，加入清单仍不会购买域名。";
+        $("#addDomainToCart").disabled = !currentSearch.quoteId;
+      } else {
+        $("#searchResultStatus").textContent = "该域名当前不可注册。";
+        $("#searchMessage").textContent = "域名不可注册，请尝试其他名称或后缀。";
+        $("#addDomainToCart").disabled = true;
+      }
+    } catch (error) {
+      if (sequence !== searchSequence) return;
+      currentSearch.available = null;
+      $("#searchResultStatus").textContent = "查询服务暂不可用，请稍后重试。";
+      $("#searchMessage").textContent = "暂时无法确认域名状态，请稍后重试。";
+      $("#addDomainToCart").disabled = true;
+    }
+  });
+
+  $("#addDomainToCart").addEventListener("click", () => {
+    if(currentSearch&&currentSearch.internalClaimable){showTab("domains");$("#openSubdomainDialog").click();return;}
+    if(currentSearch&&currentSearch.internal){showTab("domains");if(typeof domainAssetSearch!=="undefined"){domainAssetSearch.value=currentSearch.domain;domainAssetSearch.dispatchEvent(new Event("input"));}return;}
+    if (!currentSearch || currentSearch.available !== true || !currentSearch.quoteId) return;
+    if (purchaseCart.some((item) => item.domain === currentSearch.domain)) {
+      $("#cartStatus").textContent = `${currentSearch.domain} 已在待购清单中。`;
+      return;
+    }
+    purchaseCart.push({
+      domain: currentSearch.domain,
+      years: currentSearch.years,
+      availability: "已查询可用性与报价", quoteId: currentSearch.quoteId, price: currentSearch.price, currency: currentSearch.currency,
+    });
+    renderPurchaseCart();
+    $("#cartStatus").textContent = "已加入待购清单。";
+  });
+
+  $("#createOrderDraft").addEventListener("click",async()=>{
+    if(!purchaseCart.length)return;
+    const button=$("#createOrderDraft"),old=button.textContent;
+    button.disabled=true;button.textContent="提交中…";
+    try{
+      for(const item of [...purchaseCart]){
+        const quote=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain:item.domain,years:item.years}});
+        await apiRequest("/api/v1/orders",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:item.domain,years:item.years,quoteId:quote.quoteId}});
+      }
+      purchaseCart.splice(0,purchaseCart.length);renderPurchaseCart();await loadOrders();
+      $("#cartStatus").textContent="购买申请已创建，请在我的订单查看状态。";toast("申请已提交");
+    }catch(error){$("#cartStatus").textContent=error.message||"提交失败，请稍后重试。";}
+    finally{button.disabled=purchaseCart.length===0;button.textContent=old;}
+  });
+  renderPurchaseCart();
+
+  renderPurchaseCart();
+  renderOrderList();
+
+  const recordDomainInput = $("#recordDomain");
+  let recordDrafts = [];
+  const recordList = $("#recordList");
+  const recordSearch = $("#recordSearch");
+  const recordTypeFilter = $("#recordTypeFilter");
+  const recordForm = $("#recordDraftForm");
+  function renderRecordDrafts() {
+    const domain = normalizeDomain(recordDomainInput.value);
+    const domainDrafts = domain
+      ? recordDrafts.filter((record) => record.domain === domain)
+      : recordDrafts;
+    const query = recordSearch.value.trim().toLowerCase();
+    const type = recordTypeFilter.value;
+    const drafts = domainDrafts.filter((record) => {
+      const matchesType = type === "all" || record.type === type;
+      const name = record.host === "@" ? record.domain : `${record.host}.${record.domain}`;
+      const matchesQuery = !query || `${name} ${record.value}`.toLowerCase().includes(query);
+      return matchesType && matchesQuery;
+    });
+    $("#recordDomainLabel").textContent = domain || "全部域名";
+    $("#recordCount").textContent = String(domainDrafts.length);
+    recordList.replaceChildren();
+
+    if (drafts.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-card";
+      const icon = document.createElement("div");
+      icon.className = "empty-icon";
+      icon.textContent = "⌘";
+      const title = document.createElement("b");
+      const hasFilters = Boolean(query) || type !== "all";
+      title.textContent = hasFilters
+        ? "没有匹配的解析记录"
+        : domain
+          ? "还没有本地草稿"
+          : "先输入域名";
+      const description = document.createElement("p");
+      description.textContent = hasFilters
+        ? "试试其他关键词或记录类型。"
+        : domain
+          ? "点击“新增本地草稿”整理一条待配置记录。"
+          : "输入域名后，可以创建仅供本页预览的 DNS 记录草稿。";
+      empty.append(icon, title, description);
+      recordList.append(empty);
+      return;
+    }
+
+    drafts.forEach((record) => {
+      const card = document.createElement("article");
+      card.className = "record-card";
+      const heading = document.createElement("div");
+      heading.className = "record-card-heading";
+      const name = document.createElement("b");
+      name.textContent = `${record.host === "@" ? record.domain : `${record.host}.${record.domain}`} · ${record.type}`;
+      const badge = document.createElement("span");
+      badge.className = "draft-badge";
+      badge.textContent = record.serverRecord ? "已同步" : "本地草稿 · 未同步";
+      heading.append(name, badge);
+
+      const value = document.createElement("div");
+      value.className = "record-card-value";
+      value.textContent = record.value;
+      const meta = document.createElement("div");
+      meta.className = "record-card-meta";
+      const ttl = document.createElement("span");
+      ttl.textContent = `TTL ${record.ttl} 秒${record.priority !== null ? ` · 优先级 ${record.priority}` : ""}`;
+      const actions = document.createElement("div");
+      actions.className = "record-card-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "编辑";
+      edit.setAttribute("aria-label", `编辑 ${name.textContent}`);
+      edit.addEventListener("click", () => openRecordDraftDialog(record));
+      const duplicate = document.createElement("button");
+      duplicate.type = "button";
+      duplicate.textContent = "复制";
+      duplicate.setAttribute("aria-label", `复制 ${name.textContent}`);
+      duplicate.addEventListener("click", () => {
+        recordDrafts.unshift({ ...record, id: `${Date.now()}-${Math.random()}` });
+        renderRecordDrafts();
+        $("#recordStatus").textContent = "已复制到当前页面的本地草稿，尚未提交到 解析服务。";
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "移除";
+      remove.setAttribute("aria-label", `移除 ${name.textContent}`);
+      remove.addEventListener("click", async () => {
+        try {
+          if (record.serverRecord) {
+            await apiRequest("/api/v1/domains/" + encodeURIComponent(record.domain) + "/dns-records/" + encodeURIComponent(record.id), { method: "DELETE" });
+          }
+          const index = recordDrafts.findIndex((item) => item.id === record.id);
+          if (index >= 0) recordDrafts.splice(index, 1);
+          renderRecordDrafts();
+          $("#recordStatus").textContent = record.serverRecord ? "解析记录已删除。" : "本地草稿已移除。";
+        } catch (error) { $("#recordStatus").textContent = error.message || "删除失败。"; }
+      });
+      actions.append(edit, duplicate, remove);
+      meta.append(ttl, actions);
+      const domainLabel = document.createElement("p");
+      domainLabel.className = "record-card-domain";
+      domainLabel.textContent = "仅在当前页面暂存，不会提交至 解析服务。";
+      card.append(heading, domainLabel, value, meta);
+      recordList.append(card);
+    });
+  }
+
+  function updateRecordDomainHint() {
+    const entered = recordDomainInput.value.trim();
+    const domain = normalizeDomain(entered);
+    $("#recordDomainHint").textContent = domain
+      ? `当前草稿域名：${domain}。所有草稿只在当前页面暂存。`
+      : entered
+        ? "域名格式不正确，请输入完整域名，例如 example.com。"
+        : "输入域名后，可在此页面整理未同步的解析草稿。";
+    renderRecordDrafts();
+  }
+
+  recordDomainInput.addEventListener("input", updateRecordDomainHint);
+  recordDomainInput.addEventListener("change", updateRecordDomainHint);
+
+  function openRecordDraftDialog(record = null) {
+    const domain = record ? record.domain : normalizeDomain(recordDomainInput.value);
+    if (!domain) {
+      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
+      recordDomainInput.focus();
+      return;
+    }
+    $("#draftDomain").value = domain;
+    $("#draftType").value = record ? record.type : "A";
+    $("#draftHost").value = record ? record.host : "@";
+    $("#draftValue").value = record ? record.value : "";
+    $("#draftTtl").value = String(record ? record.ttl : 300);
+    $("#draftPriority").value = String(record && record.priority !== null ? record.priority : 10);
+    $("#draftPriorityField").hidden = !record || record.type !== "MX";
+    $("#draftPriority").required = Boolean(record && record.type === "MX");
+    $("#recordDialogTitle").textContent = record ? "编辑解析草稿" : "新增解析草稿";
+    $("#saveRecordDraft").textContent = record ? "保存修改" : "保存本地草稿";
+    if (record) {
+      recordForm.dataset.editingId = record.id;
+    } else {
+      delete recordForm.dataset.editingId;
+    }
+    $("#recordDialog").showModal();
+    $("#draftHost").focus();
+  }
+
+  $("#addRecord").addEventListener("click", () => openRecordDraftDialog());
+  $("#closeRecordDialog").addEventListener("click", () => $("#recordDialog").close());
+  $("#cancelRecordDraft").addEventListener("click", () => $("#recordDialog").close());
+  $("#recordDialog").addEventListener("close", () => {
+    delete recordForm.dataset.editingId;
+    $("#recordDraftForm").reset();
+    $("#recordDialogTitle").textContent = "新增解析草稿";
+    $("#saveRecordDraft").textContent = "保存本地草稿";
+    $("#draftPriorityField").hidden = true;
+    $("#draftPriority").required = false;
+  });
+  $("#draftType").addEventListener("change", (event) => {
+    const isMx = event.target.value === "MX";
+    $("#draftPriorityField").hidden = !isMx;
+    $("#draftPriority").required = isMx;
+    $("#draftValue").setCustomValidity("");
+  });
+  $("#draftHost").addEventListener("input", () => $("#draftHost").setCustomValidity(""));
+  $("#draftValue").addEventListener("input", () => $("#draftValue").setCustomValidity(""));
+
+  $("#recordDraftForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const type = $("#draftType").value;
+    const domain = normalizeDomain($("#draftDomain").value);
+    const host = $("#draftHost").value.trim();
+    const value = $("#draftValue").value.trim();
+    const hostLabels = host.split(".");
+    const validHost = host === "@" || (
+      host.length <= 253 &&
+      hostLabels.every((label) => label.length > 0 && label.length <= 63 && /^[a-z0-9_-]+$/i.test(label))
+    );
+
+    if (!validHost) {
+      $("#draftHost").setCustomValidity("主机记录只能包含字母、数字、连字符或下划线。");
+      $("#draftHost").reportValidity();
+      return;
+    }
+    $("#draftHost").setCustomValidity("");
+
+    let validValue = Boolean(value);
+    let valueError = "请填写记录值。";
+    if (type === "A") {
+      validValue = value.split(".").length === 4 && value.split(".").every((part) => {
+        const number = Number(part);
+        return /^\d{1,3}$/.test(part) && number >= 0 && number <= 255;
+      });
+      valueError = "A 记录需要有效的 IPv4 地址。";
+    } else if (type === "AAAA") {
+      try {
+        new URL(`http://[${value}]/`);
+        validValue = value.includes(":");
+      } catch {
+        validValue = false;
+      }
+      valueError = "AAAA 记录需要有效的 IPv6 地址。";
+    } else if (type === "CNAME" || type === "MX") {
+      validValue = Boolean(normalizeDomain(value));
+      valueError = `${type} 记录需要有效的目标域名。`;
+    }
+
+    if (!validValue) {
+      $("#draftValue").setCustomValidity(valueError);
+      $("#draftValue").reportValidity();
+      return;
+    }
+    $("#draftValue").setCustomValidity("");
+
+    const record = {
+      domain,
+      type,
+      host,
+      value,
+      ttl: Number($("#draftTtl").value),
+      priority: type === "MX" ? Number($("#draftPriority").value) : null,
+    };
+    const editingId = recordForm.dataset.editingId;
+    if (editingId) {
+      const index = recordDrafts.findIndex((item) => item.id === editingId);
+      if (index < 0) {
+        $("#recordStatus").textContent = "未找到要编辑的本地草稿，未保存修改。";
+        $("#recordDialog").close();
+        return;
+      }
+      recordDrafts[index] = { ...record, id: editingId };
+    } else {
+      recordDrafts.unshift({ ...record, id: `${Date.now()}-${Math.random()}` });
+    }
+    const recordsForDomain = recordDrafts.filter((item) => item.domain === domain).map((item) => ({
+      type: item.type, name: item.host, address: item.value, ttl: item.ttl,
+    }));
+    try {
+      const result = await apiRequest("/api/v1/domains/" + encodeURIComponent(domain) + "/dns-records", {
+        method: "PUT", body: { items: recordsForDomain },
+      });
+      recordDrafts = recordDrafts.map((item) => item.domain === domain ? { ...item, id: item.host + "|" + item.type + "|" + item.value, serverRecord: true } : item);
+      $("#recordStatus").textContent = result.dryRun ? "记录已保存，等待处理。" : "记录已提交，正在更新。";
+      toast("DNS 解析已保存");
+    } catch (error) {
+      $("#recordStatus").textContent = "本地草稿已保存，但线上提交失败：" + (error.message || "未知错误");
+      toast("解析暂存成功，线上写入未完成");
+    }
+    renderRecordDrafts();
+    $("#recordDialog").close();
+  });
+
+  recordSearch.addEventListener("input", renderRecordDrafts);
+  recordTypeFilter.addEventListener("change", renderRecordDrafts);
+
+  $("#refreshRecords").addEventListener("click", async () => {
+    const domain = normalizeDomain(recordDomainInput.value);
+    if (!domain) {
+      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
+      recordDomainInput.focus(); return;
+    }
+    try {
+      const data = await apiRequest("/api/v1/domains/" + encodeURIComponent(domain) + "/dns-records");
+      recordDrafts = recordDrafts.filter((r) => r.domain !== domain);
+      for (const item of data.items || []) {
+        const host = item.name || "@";
+        const value = item.address || item.text || "";
+        recordDrafts.push({
+          id: item.id || host + "|" + item.type + "|" + value, domain, type: item.type,
+          host, value, ttl: Number(item.ttl || 300), priority: item.priority ?? null, serverRecord: true,
+        });
+      }
+      renderRecordDrafts();
+      $("#recordStatus").textContent = "已读取 " + domain + " 的 " + (data.items || []).length + " 条记录。";
+      toast("线上解析记录已同步");
+    } catch (error) { $("#recordStatus").textContent = error.message || "线上解析读取失败。"; }
+  });
+
+  $("#clearRecordDrafts").addEventListener("click", () => {
+    const domain = normalizeDomain(recordDomainInput.value);
+    if (!domain) {
+      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
+      recordDomainInput.focus();
+      return;
+    }
+    const count = recordDrafts.filter((record) => record.domain === domain).length;
+    if (count === 0) {
+      $("#recordStatus").textContent = `没有可清空的 ${domain} 本地草稿。`;
+      return;
+    }
+    if (!window.confirm(`确定移除 ${domain} 的 ${count} 条本地草稿吗？线上 DNS 记录不会受影响。`)) return;
+    for (let index = recordDrafts.length - 1; index >= 0; index -= 1) {
+      if (recordDrafts[index].domain === domain) recordDrafts.splice(index, 1);
+    }
+    renderRecordDrafts();
+    $("#recordStatus").textContent = `${domain} 的本地草稿已清空，线上 DNS 记录未受影响。`;
+  });
+
+  $("#exportRecordDrafts").addEventListener("click", () => {
+    const domain = normalizeDomain(recordDomainInput.value);
+    if (!domain) {
+      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
+      recordDomainInput.focus();
+      return;
+    }
+    const drafts = recordDrafts.filter((record) => record.domain === domain);
+    if (drafts.length === 0) {
+      $("#recordStatus").textContent = `没有可导出的 ${domain} 本地草稿。`;
+      return;
+    }
+    const csvValue = (value) => {
+      const text = String(value);
+      const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      ["Domain", "Host", "Type", "Value", "TTL", "Priority"],
+      ...drafts.map((record) => [
+        record.domain,
+        record.host,
+        record.type,
+        record.value,
+        record.ttl,
+        record.priority === null ? "" : record.priority,
+      ]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(csvValue).join(",")).join("\r\n")}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${domain}-dns-drafts.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    $("#recordStatus").textContent = `已导出 ${drafts.length} 条 ${domain} 本地草稿；文件不包含线上 DNS 数据。`;
+  });
+
+  renderRecordDrafts();
+
+  renderSubdomainIntents();
+  if (initialPage === "domains") loadDomains();
+  if (initialPage === "orders") loadOrders();
+  if (initialPage === "home") { loadDomains(); loadOrders(); }
+
+  // Live service panels: all submissions are persisted server-side and unsupported
+  // provider actions are explicitly routed to the internal fulfillment queue.
+  function servicePanel(pageId, id, heading, description) {
+    const page=document.getElementById(pageId); if(!page || document.getElementById(id)) return document.getElementById(id);
+    const section=document.createElement("section"); section.className="commerce-section"; section.id=id;
+    const h=document.createElement("h3"); h.textContent=heading;
+    const p=document.createElement("p"); p.className="commerce-card-summary"; p.textContent=description;
+    section.append(h,p); page.append(section); return section;
+  }
+  const domainOps=servicePanel("page-domains","domainOpsPanel","我的域名","搜索并筛选当前账号名下的域名资产。");
+  if(domainOps){
+    const domainSearch=document.createElement("input");domainSearch.type="search";domainSearch.placeholder="搜索我的域名";domainSearch.setAttribute("aria-label","搜索我的域名");
+    const domainStatus=document.createElement("select");domainStatus.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">已到期</option><option value="pending">处理中</option>';
+    const filterDomains=()=>{document.querySelectorAll("#domainList .commerce-card").forEach(card=>{const t=card.textContent.toLowerCase();card.hidden=Boolean((domainSearch.value&&!t.includes(domainSearch.value.toLowerCase()))||(domainStatus.value&&!t.includes(domainStatus.value)));});};
+    domainSearch.addEventListener("input",filterDomains);domainStatus.addEventListener("change",filterDomains);domainOps.append(domainSearch,domainStatus);
+  }
+  const recordTools=servicePanel("page-records","recordToolsPanel","解析模板与批量工具","使用模板或批量编辑解析记录，并在提交后查看状态。");
+  if(recordTools){
+    const template=document.createElement("select");template.innerHTML='<option value="">选择解析模板</option><option value="web">网站 A + www CNAME</option><option value="mail">邮件 MX + SPF</option><option value="srv">SRV 示例</option>';
+    const bulk=document.createElement("textarea");bulk.rows=4;bulk.placeholder="批量记录，每行：类型,主机,记录值,TTL,优先级";
+    const apply=document.createElement("button");apply.type="button";apply.textContent="应用模板";
+    const submit=document.createElement("button");submit.type="button";submit.textContent="提交批量解析";
+    const output=document.createElement("output");
+    template.addEventListener("change",()=>{const d=normalizeDomain(recordDomainInput.value);if(!d){output.textContent="请先填写解析域名。";return;}const rows={web:['A,@,192.0.2.10,300,','CNAME,www,'+d+',300,'],mail:['MX,@,mail.'+d+',3600,10','TXT,@,"v=spf1 mx -all",3600,'],srv:['_service._tcp,SRV,0 5 5060 sip.'+d+',3600,']};bulk.value=(rows[template.value]||[]).join('\n');});
+    apply.addEventListener("click",()=>{const lines=bulk.value.split(/\r?\n/).filter(Boolean);if(!lines.length){output.textContent="请先选择模板或填写批量记录。";return;}output.textContent='已载入 '+lines.length+' 行；点击提交批量解析进行校验。';});
+    submit.addEventListener("click",async()=>{const domain=normalizeDomain(recordDomainInput.value);if(!domain){output.textContent="请先填写有效域名。";return;}const items=[];for(const line of bulk.value.split(/\r?\n/).filter(Boolean)){const parts=line.split(',');let [type,name,address,ttl,priority]=parts;if(type==="_service._tcp"){[name,type,address,ttl]=parts;}type=String(type||"").trim().toUpperCase();items.push({type,name:String(name||"").trim(),address:String(address||"").replace(/^"|"$/g,""),ttl:Number(ttl||300),priority:priority===""||priority===undefined?undefined:Number(priority)});}try{const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/dns-records',{method:"PUT",body:{items}});output.textContent=result.dryRun?"记录已保存，等待处理。":result.applied?"批量记录已提交。":"请求已提交，请刷新查看状态。";}catch(err){output.textContent=err.message||"批量提交失败。";}});
+    recordTools.append(template,bulk,apply,submit,output);
+  }
+  const homeTools=null;
+
+  document.getElementById("homePurchaseShortcut")?.addEventListener("click",()=>{renderPage("home");document.getElementById("domainInput")?.focus();document.querySelector(".search-panel")?.scrollIntoView({behavior:"smooth",block:"center"});});
+  const transferButton=document.getElementById("openTransferForm");
+  if(transferButton)transferButton.addEventListener("click",()=>openService("transfer"));
+  if (initialPage === "me") { /* panels are initialized above */ }
+  // SafeW identity and group membership are verified together at initial launch.
+})();
