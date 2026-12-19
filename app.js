@@ -14,7 +14,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
   const legalContent = {
     terms:{title:"用户服务协议",sections:[
       ["服务说明","QT DNS（晴天域礼）为用户提供域名可用性查询、二级域名领取、DNS 解析管理、积分与邀请权益，以及托管/网络等服务的申请与状态查询。"],
-      ["账号与身份","用户通过 SafeW/机器人小程序进入，需遵守平台账号与社群规则；权益操作可能需要完成群成员与身份核验。"],
+      ["账号与身份","用户通过 QT DNS 小程序或机器人进入，需遵守平台账号与社群规则；权益操作可能需要完成群成员与身份核验。"],
       ["二级域名","免费二级域名由平台提供基础池，用户选择前缀领取；域名所有权归平台所有，用户享有约定期限内的使用权。平台不承诺免费域名永久有效。"],
       ["使用规范","禁止将域名或解析用于钓鱼、诈骗、赌博、色情、侵权、恶意软件、DDoS、垃圾信息、非法代理等违法违规用途。违规可立即冻结、停止解析或回收。"],
       ["期限与回收","首次领取初始 30 天；按规则满足条件可自动升级至 60 天、90 天；积分可兑换 90 天、180 天。退出任一受监控交流群将立即冻结，24 小时内未恢复将自动回收并释放前缀。"],
@@ -22,7 +22,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
       ["责任限制","因用户提供错误信息、违规使用、主动泄露账号或不可抗力造成的损失，平台在法律法规允许范围内不承担责任。"]
     ]},
     privacy:{title:"隐私政策",sections:[
-      ["我们收集的信息","SafeW/机器人用户标识、昵称/用户名、群成员状态、签到与积分记录、二级域名领取与解析记录、订单与申请记录、邀请关系，以及用于反刷号风控的 IP、设备标识与异常行为日志。"],
+      ["我们收集的信息","QT DNS 小程序或机器人用户标识、昵称/用户名、群成员状态、签到与积分记录、二级域名领取与解析记录、订单与申请记录、邀请关系，以及用于反刷号风控的 IP、设备标识与异常行为日志。"],
       ["信息用途","身份与群成员核验、发放与回收权益、域名与解析管理、订单处理、反欺诈与安全风控、客服支持与服务改进。"],
       ["信息共享","除完成域名解析、基础设施申请或法律法规要求外，不向无关第三方出售或提供你的个人信息；合作服务仅作为后端技术处理，不在前端展示。"],
       ["信息存储与保护","数据保存在服务端受控环境，敏感配置不进入公开代码库；我们采取权限控制、日志审计与最小化访问措施。"],
@@ -32,10 +32,10 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
     safety:{title:"使用与安全规范",sections:[
       ["仅限合法合规用途","个人主页、正常网站/应用、技术测试、合法代理/网络服务申请等；禁止任何违法违规与滥用行为。"],
       ["公平使用","禁止批量注册小号、互刷邀请、设备伪装、攻击接口、滥用查询频率、恶意占用前缀。"],
-      ["域名规范","二级域名不得用于冒充官方、仿冒知名品牌、传播恶意内容或诱导欺诈。"],
+      ["域名规范","二级域名不得用于冒充本平台、仿冒知名品牌、传播恶意内容或诱导欺诈。"],
       ["平台处置","平台有权对异常账号采取限制领取、冻结域名、撤销奖励、封禁账号等措施。"],
       ["异常反馈","发现异常请立即通过官方客服 qingtian_boss 反馈。"],
-      ["安全与反诈提醒","官方客服仅为 qingtian_boss，不会主动索要验证码、密码、支付密码或私钥。请勿点击陌生链接或向他人透露机器人/账号凭证；所有域名与解析变更请在官方小程序内操作。不要将二级域名或站点用于收集他人隐私、仿冒登录页或传播恶意程序。如遇冒充客服、索要钱财或异常扣费，请立即停止操作并通过官方客服核实。"]
+      ["安全与反诈提醒","官方客服仅为 qingtian_boss，不会主动索要验证码、密码、支付密码或私钥。请勿点击陌生链接或向他人透露机器人/账号凭证；所有域名与解析变更请在QT DNS 小程序内操作。不要将二级域名或站点用于收集他人隐私、仿冒登录页或传播恶意程序。如遇冒充客服、索要钱财或异常扣费，请立即停止操作并通过官方客服核实。"]
     ]},
     points:{title:"积分与邀请规则",sections:[
       ["每日签到","每日在指定交流群签到 +10 积分；非指定群或异常签到不计入。"],
@@ -53,7 +53,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
       ["权益记录","积分、返现与资格以服务端记录为准，异常交易将复核并撤销。"]
     ]},
     contact:{title:"联系客服",sections:[
-      ["官方客服","官方客服：qingtian_boss。请通过 SafeW 搜索官方账号联系。"],
+      ["官方客服","官方客服：qingtian_boss。请通过本平台内的客服入口联系。"],
       ["账号安全","官方客服不会主动索要验证码、密码、支付密码或私钥。请勿向任何人透露账号凭证。"],
       ["问题反馈","联系时请简要说明问题、相关域名或订单编号，并避免发送密码、验证码及其他敏感凭证。"]
     ]}
@@ -428,9 +428,9 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
         const setValidation=(state,message)=>{validation.dataset.state=state;validation.querySelector("span").textContent=message;};
         const renderPools=()=>{poolGrid.querySelectorAll("[data-pool]").forEach(card=>{const suffix=card.dataset.pool,enabled=poolsFresh&&activePools.includes(suffix),cached=!poolsFresh&&activePools.includes(suffix);card.classList.toggle("selected",suffix===selectedPool);card.setAttribute("aria-pressed",String(suffix===selectedPool));const label=card.querySelector("[data-pool-state]");label.textContent=poolsFresh?(enabled?"已开放":"暂未开放"):cached?"缓存 · 待确认":"状态同步中";card.disabled=poolsFresh&&!enabled;});};
         const updatePreview=()=>{const v=prefixInput.value.trim().toLowerCase();preview.textContent=v&&selectedPool?v+selectedPool:"选择基础池并输入前缀";$r("#copyClaimPreview").disabled=!(v&&selectedPool);};
-        const updateClaimButton=()=>{const v=prefixInput.value.trim().toLowerCase();let why="";if(!safeW||!safeW.initData)why="请从官方小程序登录后领取。";else if(!accountReady)why="正在读取账户权益，请稍候。";else if(!membership||!membership.verified)why="请先加入指定群并完成签到，群成员状态通过后即可领取。";else if(credits<1)why="当前可领取资格为 0；完成指定群首次签到或使用积分兑换可获得资格。";else if(!poolsFresh)why="基础池状态尚未确认，请刷新后重试。";else if(!activePools.includes(selectedPool))why="当前基础池暂未开放，请选择其他基础池。";else if(!v)why="请输入你想要的域名前缀。";else if(v.length>63||!isPrefixValid(v))why="前缀格式不正确：仅支持 1–63 位字母、数字或连字符，且不能以连字符开头或结尾。";else if(checking)why="正在实时校验前缀，请稍候。";else if(!checkResult||checkResult.prefix!==v||checkResult.suffix!==selectedPool)why="等待实时校验结果。";else if(!checkResult.available)why=checkResult.reason||"该前缀当前不可领取。";else if(claimSubmitting)why="正在提交领取申请，请勿重复操作。";claimButton.disabled=Boolean(why);reason.textContent=why||"资格与前缀均已确认，可以提交领取。";};
+        const updateClaimButton=()=>{const v=prefixInput.value.trim().toLowerCase();let why="";if(!safeW||!safeW.initData)why="请从QT DNS 小程序登录后领取。";else if(!accountReady)why="正在读取账户权益，请稍候。";else if(!membership||!membership.verified)why="请先加入指定群并完成签到，群成员状态通过后即可领取。";else if(credits<1)why="当前可领取资格为 0；完成指定群首次签到或使用积分兑换可获得资格。";else if(!poolsFresh)why="基础池状态尚未确认，请刷新后重试。";else if(!activePools.includes(selectedPool))why="当前基础池暂未开放，请选择其他基础池。";else if(!v)why="请输入你想要的域名前缀。";else if(v.length>63||!isPrefixValid(v))why="前缀格式不正确：仅支持 1–63 位字母、数字或连字符，且不能以连字符开头或结尾。";else if(checking)why="正在实时校验前缀，请稍候。";else if(!checkResult||checkResult.prefix!==v||checkResult.suffix!==selectedPool)why="等待实时校验结果。";else if(!checkResult.available)why=checkResult.reason||"该前缀当前不可领取。";else if(claimSubmitting)why="正在提交领取申请，请勿重复操作。";claimButton.disabled=Boolean(why);reason.textContent=why||"资格与前缀均已确认，可以提交领取。";};
         const refreshPools=async()=>{if(poolsLoading)return;poolsLoading=true;$r("#refreshClaimPools").disabled=true;$r("#refreshClaimPools").textContent="刷新中…";try{const data=await apiRequest("/api/v1/subdomains/options");if(!Array.isArray(data.suffixes))throw new Error("基础池列表格式异常");activePools=data.suffixes.map(x=>"."+String(x).replace(/^\./,"" )).filter(x=>poolCatalog.includes(x));poolsFresh=true;try{localStorage.setItem("qtdns-subdomain-pools-v1",JSON.stringify(activePools));}catch{}if(!activePools.includes(selectedPool)&&activePools.length)selectedPool=activePools[0];renderPools();setValidation("idle",activePools.length?"基础池状态已更新；输入前缀即可开始校验。":"当前暂无开放的基础池，请稍后刷新。");}catch(error){poolsFresh=false;renderPools();setValidation("error","基础池加载失败，请点击“刷新列表”重试。" );}finally{poolsLoading=false;$r("#refreshClaimPools").disabled=false;$r("#refreshClaimPools").textContent="刷新列表";updatePreview();updateClaimButton();}};
-        const refreshAccount=async()=>{if(!safeW||!safeW.initData){accountReady=true;membership={verified:false};credits=0;points=0;$r("#claimCreditValue").textContent="登录后查看";$r("#claimPointsValue").textContent="登录后查看";$r("#claimMembershipValue").textContent="未登录";$r("#claimGateText").textContent="请从官方小程序登录后查看领取资格。";updateClaimButton();return;}try{const [account,gate]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/safew/auth",{method:"POST",body:{initData:safeW.initData}})]);credits=Number(account.claimCredits||0);points=Number(account.points||0);membership=gate.membership||account.membership||{verified:false};accountReady=true;$r("#claimCreditValue").textContent=credits+" 次";$r("#claimPointsValue").textContent=points;$r("#claimMembershipValue").textContent=membership.verified?"已通过":"待完成";$r("#claimGateText").textContent=membership.verified?(credits>0?"领取资格已就绪，可以选择基础池并创建域名。":"当前暂无领取资格；请在指定群完成首次签到，或使用积分兑换领取天数。") : "尚未完成指定群成员核验；请加入指定群并签到，完成后点击刷新状态。";const gateActions=$r("#claimGateActions");gateActions.replaceChildren();const group=(membership.groups||[]).find(x=>x.key==="qingtian"&&x.url)|| (membership.groups||[]).find(x=>!x.joined&&x.url);if((!membership.verified||credits<1)&&group){const link=document.createElement("a");link.href=group.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="去指定群签到";gateActions.append(link);}const refresh=serviceNode("button",{type:"button"},"刷新状态");refresh.addEventListener("click",refreshAccount);gateActions.append(refresh);}catch(error){accountReady=false;$r("#claimGateText").textContent="账户权益暂时无法读取，请点击下方重试。";$r("#claimMembershipValue").textContent="暂不可用";}updateClaimButton();};
+        const refreshAccount=async()=>{if(!safeW||!safeW.initData){accountReady=true;membership={verified:false};credits=0;points=0;$r("#claimCreditValue").textContent="登录后查看";$r("#claimPointsValue").textContent="登录后查看";$r("#claimMembershipValue").textContent="未登录";$r("#claimGateText").textContent="请从QT DNS 小程序登录后查看领取资格。";updateClaimButton();return;}try{const [account,gate]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/safew/auth",{method:"POST",body:{initData:safeW.initData}})]);credits=Number(account.claimCredits||0);points=Number(account.points||0);membership=gate.membership||account.membership||{verified:false};accountReady=true;$r("#claimCreditValue").textContent=credits+" 次";$r("#claimPointsValue").textContent=points;$r("#claimMembershipValue").textContent=membership.verified?"已通过":"待完成";$r("#claimGateText").textContent=membership.verified?(credits>0?"领取资格已就绪，可以选择基础池并创建域名。":"当前暂无领取资格；请在指定群完成首次签到，或使用积分兑换领取天数。") : "尚未完成指定群成员核验；请加入指定群并签到，完成后点击刷新状态。";const gateActions=$r("#claimGateActions");gateActions.replaceChildren();const group=(membership.groups||[]).find(x=>x.key==="qingtian"&&x.url)|| (membership.groups||[]).find(x=>!x.joined&&x.url);if((!membership.verified||credits<1)&&group){const link=document.createElement("a");link.href=group.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="去指定群签到";gateActions.append(link);}const refresh=serviceNode("button",{type:"button"},"刷新状态");refresh.addEventListener("click",refreshAccount);gateActions.append(refresh);}catch(error){accountReady=false;$r("#claimGateText").textContent="账户权益暂时无法读取，请点击下方重试。";$r("#claimMembershipValue").textContent="暂不可用";}updateClaimButton();};
         const refreshClaims=async()=>{if(claimsLoading)return;claimsLoading=true;$r("#refreshClaimRecords").disabled=true;$r("#refreshClaimRecords").textContent="刷新中…";recordList.innerHTML='<div class="subpage-record-skeleton"></div><div class="subpage-record-skeleton"></div>';$r("#claimRecordsState").textContent="正在读取领取记录…";try{const data=await apiRequest("/api/v1/subdomains/claims");claims=Array.isArray(data.claims)?data.claims:[];renderClaims();$r("#claimRecordsState").textContent=claims.length?"共 "+claims.length+" 条领取记录":"暂时没有领取记录";}catch(error){recordList.innerHTML='<div class="subpage-empty"><b>领取记录暂时无法加载</b><p>请检查网络连接后重试，已有记录不会受影响。</p><button type="button" id="retryClaimRecords">重新加载</button></div>';$r("#claimRecordsState").textContent="加载失败";$r("#retryClaimRecords")?.addEventListener("click",refreshClaims);}finally{claimsLoading=false;$r("#refreshClaimRecords").disabled=false;$r("#refreshClaimRecords").textContent="刷新记录";}};
         const renderClaims=()=>{recordList.replaceChildren();const query=$r("#claimRecordSearch").value.trim().toLowerCase(),filter=$r("#claimRecordFilter").value;const rows=claims.filter(item=>{const state=item.status==="pending_dns"||item.status==="queued"?"active":item.status;return(!query||(String(item.domain||"")+" "+String(item.suffix||"")).toLowerCase().includes(query))&&(filter==="all"||state===filter);});if(!rows.length){const empty=document.createElement("div");empty.className="subpage-empty";empty.innerHTML=claims.length?"<b>没有匹配的记录</b><p>试试修改搜索内容或状态筛选。</p>":"<b>还没有领取记录</b><p>完成指定群首次签到即可获得 1 次免费领取资格。选择基础池、填写前缀并通过校验，就能创建你的第一个二级域名。</p>";if(!claims.length){const go=document.createElement("button");go.type="button";go.textContent="返回顶部开始领取";go.addEventListener("click",()=>prefixInput.scrollIntoView({behavior:"smooth",block:"center"}));empty.append(go);}recordList.append(empty);return;}for(const item of rows){const card=document.createElement("article");card.className="subpage-record-card";const head=document.createElement("div");head.className="subpage-record-head";const name=document.createElement("strong");name.textContent=item.domain||"域名记录";const badge=document.createElement("span");badge.className="subpage-status-badge status-"+String(item.status||"unknown");badge.textContent=statusLabel[item.status]||"状态更新中";head.append(name,badge);const meta=document.createElement("div");meta.className="subpage-record-meta";const expires=Number(item.expiresAt||0),days=expires?Math.max(0,Math.ceil((expires-Date.now())/86400000)):null;const suffix=poolCatalog.find(x=>String(item.domain||"").endsWith(x))||"—";meta.innerHTML=`<span>有效期：${days===null?"暂不可用":days+" 天剩余"}</span><span>到期：${expires?new Date(expires).toLocaleDateString():"待更新"}</span><span>领取：${item.createdAt?new Date(item.createdAt).toLocaleString():"—"}</span><span>基础池：${suffix}</span>`;const actions=document.createElement("div");actions.className="subpage-record-actions";const copy=serviceNode("button",{type:"button"},"复制");copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(item.domain);toast("域名已复制");}catch{toast("复制失败，请长按域名复制");}});const dns=serviceNode("button",{type:"button"},"去解析");dns.disabled=item.status==="frozen"||item.status==="reclaimed";dns.addEventListener("click",()=>{if(dns.disabled)return;$("#recordDomain").value=item.domain;updateRecordDomainHint();$("#recordStatus").textContent="已选择二级域名；请按页面提示管理解析记录。";showTab("records");});const detail=document.createElement("details");const summary=document.createElement("summary");summary.textContent="查看详情";const body=document.createElement("p");body.textContent="域名："+item.domain+"；状态："+(statusLabel[item.status]||item.status||"未知")+"；领取时间："+String(item.createdAt||"暂不可用")+"；有效期："+(item.durationDays||30)+" 天。";detail.append(summary,body);actions.append(copy,dns,detail);card.append(head,meta,actions);recordList.append(card);}};
         const runCheck=async()=>{const value=prefixInput.value.trim().toLowerCase(),seq=++checkSeq;checkResult=null;checking=false;updatePreview();if(!value){setValidation("idle","输入前缀后将自动检查格式、保留词与占用状态。");updateClaimButton();return;}if(value.length>63||!isPrefixValid(value)){setValidation("error","前缀格式不正确：仅支持 1–63 位字母、数字或连字符，且首尾不能为连字符。");updateClaimButton();return;}if(!poolsFresh||!activePools.includes(selectedPool)){setValidation("error","当前基础池状态尚未确认或暂未开放，请刷新列表后重试。");updateClaimButton();return;}checking=true;setValidation("loading","正在检查格式、保留词与占用状态…");updateClaimButton();try{const data=await apiRequest("/api/v1/subdomains/check?prefix="+encodeURIComponent(value)+"&suffix="+encodeURIComponent(selectedPool));if(seq!==checkSeq)return;checkResult={prefix:value,suffix:selectedPool,available:Boolean(data.available),reason:String(data.reason||"")};setValidation(data.available?"success":"error",data.reason|| (data.available?"该前缀可以领取。":"该前缀暂不可领取。"));}catch(error){if(seq!==checkSeq)return;checkResult={prefix:value,suffix:selectedPool,available:false,reason:error.message||"暂时无法校验，请稍后重试。"};setValidation("error","暂时无法校验，请点击输入框后重试。" );}finally{if(seq===checkSeq){checking=false;updateClaimButton();}}};
@@ -491,7 +491,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
         renderRecent();renderSuffixes();updatePreview();refreshDrafts();
       }else if(key==="gift"){
         const shell=serviceNode("section",{class:"gift-workspace"});
-        shell.innerHTML=`<div class="gift-hero"><div class="gift-hero-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 14h22v14H5zM3.5 9.5h25v5h-25zM16 9.5v18"/><path d="M16 9.5c-7 0-8-6-4-6 3 0 4 6 4 6Zm0 0c7 0 8-6 4-6-3 0-4 6-4 6Z"/></svg></div><div><h2>域名赠送</h2><p>支持站内好友赠送过户；正式域名可在符合条件时获取转移码；免费二级域名仅限站内流转。</p></div></div><div class="gift-capabilities"><span>站内过户</span><span>符合条件可转出</span><span>申请记录可查</span><span>防误赠确认</span></div><div class="gift-tabs" role="tablist" aria-label="赠送与转出方式"><button type="button" class="active" data-gift-mode="internal" role="tab" aria-selected="true">站内赠送</button><button type="button" data-gift-mode="external" role="tab" aria-selected="false">正式域名转出</button><button type="button" data-gift-mode="link" role="tab" aria-selected="false">好友领取链接</button></div><div class="gift-domain-section"><div class="gift-section-heading"><div><b>我的域名</b><small>选择可办理的域名，冻结或锁定资产不可选择</small></div><button type="button" class="text-button" id="giftRefreshDomains">刷新</button></div><div class="gift-domain-tools"><input id="giftDomainSearch" type="search" placeholder="搜索完整域名" aria-label="搜索我的域名"><select id="giftDomainTypeFilter" aria-label="筛选域名类型"><option value="">全部类型</option><option value="formal">正式域名</option><option value="secondary">免费二级域名</option></select><select id="giftDomainStatusFilter" aria-label="筛选域名状态"><option value="">全部状态</option><option value="available">可办理</option><option value="blocked">不可办理</option></select></div><div class="gift-domain-grid" id="giftDomainGrid"><div class="skeleton-card">正在读取域名资产…</div><div class="skeleton-card">正在读取域名资产…</div></div><p class="gift-load-state" id="giftDomainState" role="status" aria-live="polite">正在同步你的域名资产。</p></div><div class="gift-mode-panel" id="giftModePanel"></div><div class="gift-records"><div class="gift-section-heading"><div><b>申请记录</b><small>赠送、领取链接与转出申请统一管理</small></div><button type="button" class="text-button" id="giftRefreshRecords">刷新记录</button></div><div class="gift-record-tools"><input id="giftRecordSearch" type="search" placeholder="搜索域名或接收方" aria-label="搜索申请记录"><select id="giftRecordFilter" aria-label="筛选申请状态"><option value="">全部状态</option><option value="pending_confirmation">待确认</option><option value="completed">已完成</option><option value="rejected">已拒绝</option><option value="cancelled">已撤销</option><option value="expired">已过期</option><option value="transfer_code_issued">转出中</option></select></div><div id="giftRecordList" class="gift-record-list"><div class="skeleton-card">正在读取申请记录…</div></div></div><details class="gift-rules"><summary>办理规则与安全说明</summary><div><h4>站内赠送</h4><p>仅可赠送本人名下状态正常、未冻结且未锁定的域名。接收方须为本站有效用户，不能赠送给自己。接收方确认后完成归属变更；接收后仍按群成员状态与平台规则执行，退群或违规可能触发冻结或回收。</p><h4>正式域名转出</h4><p>仅本人名下的正式域名，在满足注册局及注册商转出条件时可申请获取转移码。接收方需在外部注册商发起转入。完成转出后，本站将不再提供该域名的解析、冻结或回收管理。</p><h4>免费二级域名</h4><p>二级域名归平台所有，不支持转出到外部注册商；仅支持站内赠送或通过本站领取链接交由好友绑定领取。</p><h4>安全防刷</h4><p>禁止小号互赠、倒卖违规域名或绕开风控。异常申请可能被限制、撤销或回收。</p><p class="gift-support">官方客服：<b>qingtian_boss</b></p></div></details><p class="gift-safety-note">请核对域名与接收方信息。转移码属于敏感凭据，请勿公开发送。</p><dialog class="gift-confirm-dialog" id="giftConfirmDialog"><div class="gift-confirm-body"><div class="gift-dialog-heading"><b id="giftConfirmTitle">确认办理</b><button type="button" id="giftConfirmClose" aria-label="关闭">×</button></div><div id="giftConfirmSummary"></div><p>请确认信息无误后继续。提交后将按对应流程处理。</p><div class="gift-dialog-actions"><button type="button" class="secondary-button" id="giftConfirmCancel">再检查一下</button><button type="button" id="giftConfirmSubmit">确认提交</button></div></div></dialog>`;
+        shell.innerHTML=`<div class="gift-hero"><div class="gift-hero-icon" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 14h22v14H5zM3.5 9.5h25v5h-25zM16 9.5v18"/><path d="M16 9.5c-7 0-8-6-4-6 3 0 4 6 4 6Zm0 0c7 0 8-6 4-6-3 0-4 6-4 6Z"/></svg></div><div><h2>域名赠送</h2><p>支持站内好友赠送过户；正式域名满足条件后可获取转移码；免费二级域名仅限站内流转。</p></div></div><div class="gift-capabilities"><span>站内过户</span><span>符合条件可转出</span><span>申请记录可查</span><span>防误赠确认</span></div><div class="gift-tabs" role="tablist" aria-label="赠送与转出方式"><button type="button" class="active" data-gift-mode="internal" role="tab" aria-selected="true">站内赠送</button><button type="button" data-gift-mode="external" role="tab" aria-selected="false">正式域名转出</button><button type="button" data-gift-mode="link" role="tab" aria-selected="false">好友领取链接</button></div><div class="gift-domain-section"><div class="gift-section-heading"><div><b>我的域名</b><small>选择可办理的域名，冻结或锁定资产不可选择</small></div><button type="button" class="text-button" id="giftRefreshDomains">刷新</button></div><div class="gift-domain-tools"><input id="giftDomainSearch" type="search" placeholder="搜索完整域名" aria-label="搜索我的域名"><select id="giftDomainTypeFilter" aria-label="筛选域名类型"><option value="">全部类型</option><option value="formal">正式域名</option><option value="secondary">免费二级域名</option></select><select id="giftDomainStatusFilter" aria-label="筛选域名状态"><option value="">全部状态</option><option value="available">可办理</option><option value="blocked">不可办理</option></select></div><div class="gift-domain-grid" id="giftDomainGrid"><div class="skeleton-card">正在读取域名资产…</div><div class="skeleton-card">正在读取域名资产…</div></div><p class="gift-load-state" id="giftDomainState" role="status" aria-live="polite">正在同步你的域名资产。</p></div><div class="gift-mode-panel" id="giftModePanel"></div><div class="gift-records"><div class="gift-section-heading"><div><b>申请记录</b><small>赠送、领取链接与转出申请统一管理</small></div><button type="button" class="text-button" id="giftRefreshRecords">刷新记录</button></div><div class="gift-record-tools"><input id="giftRecordSearch" type="search" placeholder="搜索域名或接收方" aria-label="搜索申请记录"><select id="giftRecordFilter" aria-label="筛选申请状态"><option value="">全部状态</option><option value="pending_confirmation">待确认</option><option value="completed">已完成</option><option value="rejected">已拒绝</option><option value="cancelled">已撤销</option><option value="expired">已过期</option><option value="transfer_code_issued">转出中</option></select></div><div id="giftRecordList" class="gift-record-list"><div class="skeleton-card">正在读取申请记录…</div></div></div><details class="gift-rules"><summary>办理规则与安全说明</summary><div><h4>站内赠送</h4><p>仅可赠送本人名下状态正常、未冻结且未锁定的域名。接收方须为本站有效用户，不能赠送给自己。接收方确认后完成归属变更；接收后仍按群成员状态与平台规则执行，退群或违规可能触发冻结或回收。</p><h4>正式域名转出</h4><p>仅本人名下的正式域名，在满足域名转出条件时可申请获取转移码。接收方需在其他服务平台发起转入。完成转出后，本站将不再提供该域名的解析、冻结或回收管理。</p><h4>免费二级域名</h4><p>二级域名归平台所有，不支持转出到其他服务平台；仅支持站内赠送或通过本站领取链接交由好友绑定领取。</p><h4>安全防刷</h4><p>禁止小号互赠、倒卖违规域名或绕开风控。异常申请可能被限制、撤销或回收。</p><p class="gift-support">官方客服：<b>qingtian_boss</b></p></div></details><p class="gift-safety-note">请核对域名与接收方信息。转移码属于敏感凭据，请勿公开发送。</p><dialog class="gift-confirm-dialog" id="giftConfirmDialog"><div class="gift-confirm-body"><div class="gift-dialog-heading"><b id="giftConfirmTitle">确认办理</b><button type="button" id="giftConfirmClose" aria-label="关闭">×</button></div><div id="giftConfirmSummary"></div><p>请确认信息无误后继续。提交后将按对应流程处理。</p><div class="gift-dialog-actions"><button type="button" class="secondary-button" id="giftConfirmCancel">再检查一下</button><button type="button" id="giftConfirmSubmit">确认提交</button></div></div></dialog>`;
         root.append(shell);
         const $g=(selector)=>shell.querySelector(selector),domainGrid=$g("#giftDomainGrid"),domainState=$g("#giftDomainState"),modePanel=$g("#giftModePanel"),recordList=$g("#giftRecordList");
         let domains=[],selectedDomain="",mode="internal",records=[],linkItems=[],currentRecipient=null,currentLink=null,currentAuthCode="",pendingAction=null,domainsFresh=false;
@@ -513,9 +513,9 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
             form.querySelectorAll("[data-note]").forEach(b=>b.addEventListener("click",()=>{form.elements.note.value=b.dataset.note;}));
             form.addEventListener("submit",e=>{e.preventDefault();const id=recipientInput.value.trim(),assetNow=selected();if(!assetNow||!canUse){out.textContent="请选择状态正常且可赠送的域名。";return;}if(!/^\d{4,20}$/.test(id)){out.textContent="请输入有效的数字用户编号。";return;}if(!currentRecipient||currentRecipient.id!==id){out.textContent="请先查询并确认接收方账号。";return;}if(currentRecipient.id===String(safeUser?.id||"")){out.textContent="不能赠送给自己。";return;}const note=form.elements.note.value.trim();confirm("确认站内赠送",`<p><b>${escapeHtml(assetNow.domain)}</b></p><p>接收方：${escapeHtml(currentRecipient.name)}（${escapeHtml(currentRecipient.id)}）</p><p>赠送说明：${escapeHtml(note||"未填写")}</p><p>接收方确认后，域名将转至对方账号；后续冻结与回收规则继续生效。</p>`,async()=>{const result=await apiRequest("/api/v1/domain-gifts",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:assetNow.domain,recipientId:id,note}});out.textContent="赠送申请已提交，等待接收方确认。";toast("赠送申请已提交");await Promise.all([loadRecords(),loadDomains()]);});});modePanel.append(form);
           }else if(mode==="external"){
-            const form=serviceNode("div",{class:"gift-form"});form.innerHTML='<div class="gift-form-heading"><b>正式域名转出</b><small>仅支持本人名下的正式域名；免费二级域名不支持外部转出。</small></div><div class="gift-transfer-readiness"></div><button type="button" data-auth-code '+(!canUse||!asset||typeLabel(asset)!=="正式域名"?'disabled':'')+'>获取转移码</button><div class="gift-auth-code" hidden><b>转移码已获取</b><code></code><button type="button" data-copy-auth>复制转移码</button><p>请在外部注册商发起转入。转出完成后，本站将不再提供解析、冻结或回收管理。</p></div><output aria-live="polite"></output>';
-            const ready=form.querySelector(".gift-transfer-readiness"),btn=form.querySelector("[data-auth-code]"),out=form.querySelector("output");if(!asset)ready.textContent="请选择正式域名。";else if(typeLabel(asset)!=="正式域名")ready.textContent="二级域名归平台所有，不支持转出到外部注册商。";else ready.textContent=canUse?"域名状态正常，正在以当前账号核验转出条件。":"当前域名状态不满足转出条件。";
-            btn.addEventListener("click",()=>confirm("确认获取正式域名转移码",`<p><b>${asset.domain}</b></p><p>转移码是域名控制凭据。获取后请仅提交给你信任的目标注册商。</p><p>转出完成后，本站将不再提供该域名的解析、冻结或回收管理。</p>`,async()=>{btn.disabled=true;out.textContent="正在核验转出条件…";try{const result=await apiRequest("/api/v1/domain-transfers/auth-code",{method:"POST",body:{domain:asset.domain}});currentAuthCode=result.authCode;const box=form.querySelector(".gift-auth-code");box.hidden=false;box.querySelector("code").textContent=currentAuthCode.length>8?currentAuthCode.slice(0,3)+"••••"+currentAuthCode.slice(-3):"••••••";box.querySelector("[data-copy-auth]").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(currentAuthCode);toast("转移码已复制");}catch{toast("复制失败，请手动复制");}});out.textContent=result.expiresAt?"有效期至："+fmtDate(result.expiresAt):"转移码已获取，请妥善保管。";toast("转移码已获取");await loadRecords();}catch(e){out.textContent="当前服务暂不可用，请稍后重试。";}finally{btn.disabled=false;}}));modePanel.append(form);
+            const form=serviceNode("div",{class:"gift-form"});form.innerHTML='<div class="gift-form-heading"><b>正式域名转出</b><small>仅支持本人名下的正式域名；免费二级域名不支持外部转出。</small></div><div class="gift-transfer-readiness"></div><button type="button" data-auth-code '+(!canUse||!asset||typeLabel(asset)!=="正式域名"?'disabled':'')+'>获取转移码</button><div class="gift-auth-code" hidden><b>转移码已获取</b><code></code><button type="button" data-copy-auth>复制转移码</button><p>请在其他服务平台发起转入。转出完成后，本站将不再提供解析、冻结或回收管理。</p></div><output aria-live="polite"></output>';
+            const ready=form.querySelector(".gift-transfer-readiness"),btn=form.querySelector("[data-auth-code]"),out=form.querySelector("output");if(!asset)ready.textContent="请选择正式域名。";else if(typeLabel(asset)!=="正式域名")ready.textContent="二级域名归平台所有，不支持转出到其他平台。";else ready.textContent=canUse?"域名状态正常，正在以当前账号核验转出条件。":"当前域名状态不满足转出条件。";
+            btn.addEventListener("click",()=>confirm("确认获取正式域名转移码",`<p><b>${asset.domain}</b></p><p>转移码是域名控制凭据。获取后请仅提交给你信任的目标服务平台。</p><p>转出完成后，本站将不再提供该域名的解析、冻结或回收管理。</p>`,async()=>{btn.disabled=true;out.textContent="正在核验转出条件…";try{const result=await apiRequest("/api/v1/domain-transfers/auth-code",{method:"POST",body:{domain:asset.domain}});currentAuthCode=result.authCode;const box=form.querySelector(".gift-auth-code");box.hidden=false;box.querySelector("code").textContent=currentAuthCode.length>8?currentAuthCode.slice(0,3)+"••••"+currentAuthCode.slice(-3):"••••••";box.querySelector("[data-copy-auth]").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(currentAuthCode);toast("转移码已复制");}catch{toast("复制失败，请手动复制");}});out.textContent=result.expiresAt?"有效期至："+fmtDate(result.expiresAt):"转移码已获取，请妥善保管。";toast("转移码已获取");await loadRecords();}catch(e){out.textContent="当前服务暂不可用，请稍后重试。";}finally{btn.disabled=false;}}));modePanel.append(form);
           }else{
             const form=serviceNode("form",{class:"gift-form"});form.innerHTML='<div class="gift-form-heading"><b>生成好友领取链接</b><small>好友进入 QT DNS 并绑定账号后领取；链接仅可使用一次。</small></div><label>有效期<select name="validHours"><option value="1">1 小时</option><option value="24" selected>24 小时</option><option value="72">3 天</option><option value="168">7 天</option></select></label><div class="gift-preview">领取成功后域名归好友账号所有，仍受本站规则约束。</div><button type="submit" '+(!canUse?'disabled':'')+'>生成一次性领取链接</button><output aria-live="polite"></output><div class="gift-link-result" hidden></div>';
             form.addEventListener("submit",e=>{e.preventDefault();if(!canUse||!asset)return;confirm("生成一次性领取链接",`<p><b>${asset.domain}</b></p><p>有效期：${form.elements.validHours.value} 小时</p><p>链接仅能成功领取一次，领取后自动失效。</p>`,async()=>{const result=await apiRequest("/api/v1/domain-gifts/links",{method:"POST",body:{domain:asset.domain,validHours:Number(form.elements.validHours.value)}});currentLink=result.link;const box=form.querySelector(".gift-link-result");box.hidden=false;box.replaceChildren(serviceNode("b",{},"领取链接已生成"),serviceNode("input",{readonly:"readonly",value:currentLink.url,ariaLabel:"一次性领取链接"}));const copy=serviceNode("button",{type:"button"},"复制领取链接");copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(currentLink.url);toast("领取链接已复制");}catch{toast("复制失败，请手动复制");}});box.append(copy,serviceNode("p",{},"有效期至："+fmtDate(currentLink.expiresAt)+" · 限领取 1 次"));form.querySelector("output").textContent="链接已生成，请发送给好友。";await loadRecords();});});modePanel.append(form);
@@ -532,35 +532,45 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
         page.innerHTML=`
         <section class="transfer-hero"><div class="transfer-hero-top"><a href="#home" class="transfer-back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6M9 12h12"/></svg>返回首页</a><b>QT DNS</b></div><div class="transfer-title-row"><div><h2>域名转入</h2><p>填写域名与转移码，校验条件后提交转入申请并查询进度。</p></div><svg viewBox="0 0 32 32"><path d="M16 4v17m-6-6 6 6 6-6M5 22v5h22v-5"/></svg></div><div class="transfer-capabilities"><span>进度可查</span><span>EPP 安全校验</span><span>自动续期说明</span><span>失败可重提</span></div></section>
         <section class="transfer-steps"><div class="active"><i>1</i><span>填写信息</span></div><b></b><div><i>2</i><span>条件校验</span></div><b></b><div><i>3</i><span>确认提交</span></div><b></b><div><i>4</i><span>跟踪进度</span></div></section>
-        <section class="transfer-card"><header><div><h3>转入信息</h3><p>请填写完整域名及原注册商提供的授权码</p></div><small>必填信息</small></header>
+        <section class="transfer-card"><header><div><h3>转入信息</h3><p>请填写完整域名及有效转移码</p></div><small>必填信息</small></header>
         <label class="transfer-field"><span>转入域名</span><div class="transfer-input-wrap"><input id="transferDomain" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="example.com 或 晴天.中国" maxlength="253"><button type="button" data-clear="transferDomain">清空</button></div><small>支持完整正式域名；自动识别网址前缀与中文域名。</small><output id="transferDomainState">等待输入域名</output></label>
-        <label class="transfer-field"><span>转移码 <em>EPP / Auth Code</em></span><div class="transfer-input-wrap"><input id="transferAuthCode" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="256" placeholder="粘贴原注册商提供的转移码"><button type="button" id="transferCodeToggle">显示</button><button type="button" data-clear="transferAuthCode">清空</button></div><small>仅在服务端加密保存与安全处理，页面不会明文回显；提交后仅显示脱敏标记。</small><output id="transferCodeState">等待输入转移码</output></label>
-        <label class="transfer-field"><span>转入年限 / 续期说明</span><select id="transferYears" disabled><option value="1">1 年（官方接口提供的转入报价周期）</option></select><small>官方转入请求不接收自选年限参数；实际有效期按对应注册局规则计算。</small></label>
-        <label class="transfer-field"><span>补充说明 <em>选填</em></span><textarea id="transferDetails" maxlength="500" rows="3" placeholder="可填写原注册商、特殊情况或办理备注"></textarea><small class="transfer-count"><span id="transferDetailsCount">0</span>/500</small></label></section>
-        <section class="transfer-card"><header><div><h3>条件校验与报价</h3><p>提交前请先确认域名满足转入条件</p></div><small id="transferQuoteState">等待域名校验</small></header><div class="transfer-condition"><b>实时转入报价</b><p id="transferQuoteText">输入正式域名后可读取注册商实时转入报价；若暂不可读取，将明确提示。</p><p id="transferPreflightText">原注册商解锁状态由注册商在实际提交时校验，本页不会伪造预检结果。</p></div><div class="transfer-confirm-check"><input id="transferEligibility" type="checkbox"><label for="transferEligibility">我已确认域名注册满 60 天、已解除转移锁、已获取有效 EPP 转移码，不在 60 天转移锁定期内，且原注册商未拒绝转出。</label></div><p id="transferSubmitReason" class="transfer-disabled-reason">请填写有效域名、转移码并确认转入条件。</p><button id="transferSubmit" class="transfer-submit" type="button" disabled>提交转入申请</button><p class="transfer-no-charge">转入接口按官方支持的 1 年转入报价办理；提交不会触发域名注册购买或 DNS 修改。转入费用由注册商按实际转入请求结算，自动转入开关默认关闭。</p></section>
+        <label class="transfer-field"><span>转移码 <em>EPP / Auth Code</em></span><div class="transfer-input-wrap"><input id="transferAuthCode" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="256" placeholder="粘贴域名当前管理平台提供的转移码"><button type="button" id="transferCodeToggle">显示</button><button type="button" data-clear="transferAuthCode">清空</button></div><small>仅在服务端加密保存与安全处理，页面不会明文回显；提交后仅显示脱敏标记。</small><output id="transferCodeState">等待输入转移码</output></label>
+        <label class="transfer-field"><span>转入年限 / 续期说明</span><select id="transferYears" aria-label="选择转入年限"><option value="1" selected>1 年</option></select><small>转入周期：1 年（最终以转入成功后的到期时间为准）。</small></label>
+        <label class="transfer-field"><span>补充说明 <em>选填</em></span><textarea id="transferDetails" maxlength="500" rows="3" placeholder="可填写相关情况或办理备注"></textarea><small class="transfer-count"><span id="transferDetailsCount">0</span>/500</small></label></section>
+        <section class="transfer-card"><header><div><h3>条件校验与报价</h3><p>提交前请先确认域名满足转入条件</p></div><small id="transferQuoteState">等待域名校验</small></header><details class="transfer-condition-details"><summary aria-expanded="false"><span>条件校验与费用说明</span><span>展开查看</span></summary><div class="transfer-condition"><b>实时转入条件与费用</b><p id="transferQuoteText">输入正式域名后，系统将实时校验转入条件与费用；暂不可查询时请稍后重试。</p><p id="transferPreflightText">域名解锁状态将在提交前由系统进一步核验；当前页面不会显示未经确认的结果。</p></div></details><label class="transfer-confirm-check" for="transferEligibility"><input id="transferEligibility" type="checkbox"><span>我已确认域名注册满 60 天、已解除转移锁、已获取有效 EPP 转移码，不在 60 天转移锁定期内，且原服务平台未拒绝转出。</span></label><button id="transferSubmitReason" class="transfer-disabled-reason" type="button" aria-live="polite">请填写有效域名、转移码并确认转入条件。</button><button id="transferSubmit" class="transfer-submit" type="button" disabled>提交转入申请</button><p class="transfer-no-charge">转入周期：1 年（最终以转入成功后的到期时间为准）。提交申请不会触发域名购买、扣款或 DNS 修改。</p></section>
         <section class="transfer-records"><header><div><h3>转入申请记录</h3><p>按域名或申请编号查找办理进度</p></div><button type="button" id="transferRefresh">刷新</button></header><div class="transfer-record-tools"><input id="transferRecordSearch" type="search" placeholder="搜索域名 / 申请编号"><select id="transferRecordFilter"><option value="">全部状态</option><option value="pending_review">待处理</option><option value="transferring">转移中</option><option value="completed">已转入</option><option value="failed">失败</option><option value="cancelled">已取消</option></select></div><div id="transferRecordList"><div class="transfer-skeleton"></div><div class="transfer-skeleton"></div></div><p id="transferRecordState" role="status">正在读取申请记录…</p></section>
-        <details class="transfer-rules"><summary>转入规则与安全说明</summary><div><h4>转入条件</h4><p>域名通常需注册满 60 天，状态正常且未锁定；需获取有效 EPP / Auth Code，并由原注册商解除转移锁。部分后缀及注册局规则可能另有要求。</p><h4>费用与续期</h4><p>转入通常包含 1 年续期；实际费用与续期结果以服务端校验和最终确认页为准。</p><h4>等待周期</h4><p>转入需原注册商确认，一般需等待数天。期间请勿同时续费或修改域名联系人等关键信息。</p><h4>安全提示</h4><p>转移码属于敏感凭据，仅用于本次转入，请勿在非官方渠道泄露；本页不明文回显。</p><h4>失败与回滚</h4><p>申请未受理或条件不满足时不会产生购买或扣款；失败后可修正条件重新提交。</p><p>官方客服：<b>qingtian_boss</b></p></div></details><p class="transfer-footer-note">QT DNS · 晴天域礼 | 请妥善保管域名授权信息。</p>
+        <section class="transfer-rules" aria-label="转入规则与说明"><h3>转入规则与说明</h3><details class="transfer-rule-item"><summary aria-expanded="false">转入条件</summary><div><p>域名通常需注册满 60 天，状态正常且未锁定；需获取有效 EPP / Auth Code，并解除转移锁。部分域名后缀可能另有要求。</p></div></details><details class="transfer-rule-item"><summary aria-expanded="false">费用与续期</summary><div><p>转入默认按 1 年周期办理，具体到期时间以提交结果和系统显示为准。</p></div></details><details class="transfer-rule-item"><summary aria-expanded="false">等待周期</summary><div><p>转入一般需等待数天。办理期间请勿同时续费或修改域名联系人等关键信息。</p></div></details><details class="transfer-rule-item"><summary aria-expanded="false">安全提示</summary><div><p>转移码属于敏感凭据，仅用于本次转入，请勿在非本平台渠道泄露；本页不明文回显。</p></div></details><details class="transfer-rule-item"><summary aria-expanded="false">失败与重新提交</summary><div><p>申请未受理或条件不满足时不会产生购买或扣款；失败后可修正条件重新提交。</p></div></details><p class="transfer-support">官方客服：<b>qingtian_boss</b></p></section><p class="transfer-footer-note">QT DNS · 晴天域礼 | 请妥善保管域名授权信息。</p>
         <dialog id="transferConfirmDialog" class="transfer-dialog"><div><button id="transferDialogClose" type="button">×</button><small>提交前确认</small><h3>确认提交转入申请？</h3><div id="transferConfirmSummary"></div><p>请确认域名可转出且授权码有效。提交后进入待处理队列，不代表已完成转移。</p><button id="transferDialogCancel" class="transfer-secondary" type="button">返回修改</button><button id="transferDialogConfirm" class="transfer-submit" type="button">确认提交</button></div></dialog>
-        <dialog id="transferSuccessDialog" class="transfer-dialog"><div><h3>申请已提交</h3><p>已收到申请，当前状态为待处理。</p><div id="transferSuccessSummary"></div><button id="transferSuccessCopy" class="transfer-secondary" type="button">复制申请编号</button><button id="transferSuccessClose" class="transfer-secondary" type="button">返回办理页</button><button id="transferSuccessView" class="transfer-submit" type="button">查看进度</button></div></dialog>`;
+        <dialog id="transferCancelDialog" class="transfer-dialog"><div><button id="transferCancelClose" type="button">×</button><h3>撤销转入申请</h3><p>确认撤销这条尚未完成的申请？</p><button id="transferCancelNo" class="transfer-secondary" type="button">暂不撤销</button><button id="transferCancelYes" class="transfer-submit" type="button">确认撤销</button></div></dialog><dialog id="transferRetryDialog" class="transfer-dialog"><div><button id="transferRetryClose" type="button">×</button><h3>重新提交转入申请</h3><p>如需更正转移码，请填写新的 EPP / Auth Code；留空则沿用已加密保存的转移码。</p><input id="transferRetryCode" type="password" autocomplete="new-password" maxlength="50" placeholder="新的转移码（选填）"><button id="transferRetryNo" class="transfer-secondary" type="button">返回</button><button id="transferRetryYes" class="transfer-submit" type="button">确认重新提交</button></div></dialog><dialog id="transferSuccessDialog" class="transfer-dialog"><div><h3>申请已提交</h3><p>已收到申请，当前状态为待处理。</p><div id="transferSuccessSummary"></div><button id="transferSuccessCopy" class="transfer-secondary" type="button">复制申请编号</button><button id="transferSuccessClose" class="transfer-secondary" type="button">返回办理页</button><button id="transferSuccessView" class="transfer-submit" type="button">查看进度</button></div></dialog>`;
         root.append(page);
         const $t=q=>page.querySelector(q),domainInput=$t("#transferDomain"),codeInput=$t("#transferAuthCode"),submit=$t("#transferSubmit"),recordList=$t("#transferRecordList");
         const pools=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
         const parseDomain=value=>{let raw=String(value||"").trim().replace(/^https?:\/\//i,"").replace(/^www\./i,"").split(/[/?#]/)[0].replace(/\.$/,"");if(!raw)return {status:"empty"};let d="";try{d=new URL("http://"+raw).hostname.toLowerCase();}catch{return {status:"invalid"};}if(!d||d.length>253||d.split(".").length<2||d.split(".").some(x=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))||!/^(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i.test(d.split(".").at(-1)))return {status:"invalid"};if(pools.some(x=>d===x||d.endsWith("."+x)))return {status:"secondary",domain:d};return {status:"valid",domain:d};};
         const codeValid=()=>/^[\x21-\x7e]{1,50}$/.test(codeInput.value.trim()),maskCode=v=>v.length>8?v.slice(0,2)+"••••"+v.slice(-2):"••••••";
-        let rows=[],busy=false,lastTransferId="";const labels={pending_review:"待处理",queued_for_manual_delivery:"待处理",submitting:"正在提交",transferring:"转移中",completed:"已转入",failed:"失败",cancelled:"已取消"};
+        let rows=[],busy=false,lastTransferId="";const labels={pending_review:"待处理",queued_for_manual_delivery:"待处理",submitting:"待处理",transferring:"转移中",completed:"已转入",failed:"失败",cancelled:"已取消"};
         const validate=()=>{const d=parseDomain(domainInput.value),c=codeValid(),ok=d.status==="valid"&&c&&$t("#transferEligibility").checked&&!busy,ds=$t("#transferDomainState"),cs=$t("#transferCodeState");ds.className="transfer-validation "+(d.status==="valid"?"is-valid":d.status==="empty"?"is-pending":"is-invalid");ds.textContent=d.status==="valid"?"格式正确 · "+d.domain:d.status==="secondary"?"疑似二级域名不可转入":d.status==="empty"?"等待输入域名":"格式错误，请输入完整正式域名";cs.className="transfer-validation "+(c?"is-valid":codeInput.value?"is-invalid":"");cs.textContent=c?"转移码格式正确":codeInput.value?"转移码格式不符（1–50 位可见字符）":"等待输入转移码";submit.disabled=!ok;$t("#transferSubmitReason").textContent=ok?"信息完整，可以提交。":d.status==="secondary"?"免费二级域名基础池不支持转入。":d.status==="invalid"?"请修正域名格式。":!c?"请输入有效转移码。":!$t("#transferEligibility").checked?"请确认域名满足转入条件。":"正在提交，请勿重复操作。";return {d,c,ok};};
-        const loadTransferQuote=async()=>{const d=parseDomain(domainInput.value),state=$t("#transferQuoteState"),text=$t("#transferQuoteText");if(d.status!=="valid"){state.textContent="等待域名校验";text.textContent="输入正式域名后读取实时转入报价。";return;}state.textContent="正在查询…";text.textContent="正在读取实时转入报价…";try{const q=await apiRequest("/api/v1/domain-transfers/in/quote?domain="+encodeURIComponent(d.domain));state.textContent="实时报价";text.textContent="转入费用："+q.quote.amount+" "+q.quote.currency+"（"+q.quote.years+" 年）";}catch{state.textContent="暂不可读取";text.textContent="当前暂不可读取实时转入报价，请稍后重试；不会显示估算价格。";}};domainInput.addEventListener("blur",loadTransferQuote);domainInput.addEventListener("input",validate);codeInput.addEventListener("input",validate);$t("#transferEligibility").addEventListener("change",validate);
+        const loadTransferQuote=async(sequence=++quoteSequence)=>{const d=parseDomain(domainInput.value),state=$t("#transferQuoteState"),text=$t("#transferQuoteText");if(d.status!=="valid"){state.textContent="等待域名校验";text.textContent="输入正式域名后读取实时转入报价。";return;}state.textContent="正在查询…";text.textContent="正在读取实时转入报价…";try{const q=await apiRequest("/api/v1/domain-transfers/in/quote?domain="+encodeURIComponent(d.domain));if(sequence!==quoteSequence)return;state.textContent="实时报价";text.textContent="转入费用："+q.quote.amount+" "+q.quote.currency+"（"+q.quote.years+" 年）";}catch{if(sequence!==quoteSequence)return;state.textContent="暂不可读取";text.textContent="暂时无法查询转入条件，可提交申请后由系统复核。";}};let quoteTimer=null,quoteSequence=0;const safeQuote=async()=>{const sequence=++quoteSequence;await loadTransferQuote(sequence);};domainInput.addEventListener("blur",safeQuote);domainInput.addEventListener("input",()=>{validate();quoteSequence++;clearTimeout(quoteTimer);quoteTimer=setTimeout(safeQuote,500);});codeInput.addEventListener("input",validate);$t("#transferEligibility").addEventListener("change",validate);
         page.querySelectorAll("[data-clear]").forEach(b=>b.addEventListener("click",()=>{const x=$t("#"+b.dataset.clear);x.value="";x.dispatchEvent(new Event("input"));x.focus();}));
         $t("#transferCodeToggle").addEventListener("click",()=>{const show=codeInput.type==="password";codeInput.type=show?"text":"password";$t("#transferCodeToggle").textContent=show?"隐藏":"显示";});
         $t("#transferDetails").addEventListener("input",()=>{$t("#transferDetailsCount").textContent=String($t("#transferDetails").value.length);});
+        $t("#transferSubmitReason").addEventListener("click",()=>{const d=parseDomain(domainInput.value);if(d.status!=="valid")domainInput.focus();else if(!codeValid())codeInput.focus();else $t("#transferEligibility").focus();});
+        page.querySelectorAll(".transfer-page details").forEach(item=>{const summary=item.querySelector("summary");const sync=()=>summary.setAttribute("aria-expanded",String(item.open));item.addEventListener("toggle",sync);sync();});
         $t(".transfer-back").addEventListener("click",e=>{e.preventDefault();showTab("home");});
-        const render=()=>{recordList.replaceChildren();const q=$t("#transferRecordSearch").value.trim().toLowerCase(),f=$t("#transferRecordFilter").value,list=rows.filter(x=>(!f||x.status===f)&&(!q||(x.domain+" "+x.id).toLowerCase().includes(q)));if(!list.length){const empty=serviceNode("div",{class:"transfer-empty"});empty.innerHTML='<svg viewBox="0 0 64 64"><path d="M12 18h40v34H12zM20 18v-6h24v6M20 31h24M20 39h16"/></svg><b>'+(rows.length?"没有匹配的申请记录":"还没有转入申请")+'</b><p>'+(rows.length?"请调整搜索词或状态筛选。":"填写上方域名与转移码，完成确认后即可发起申请；进度会显示在这里。")+'</p>';recordList.append(empty);return;}for(const x of list){const card=serviceNode("article",{class:"transfer-record-card"}),head=serviceNode("div",{class:"transfer-record-card-head"});head.append(serviceNode("b",{},x.domain),serviceNode("span",{class:"transfer-status"},labels[x.status]||"待处理"));card.append(head,serviceNode("p",{},"申请编号："+x.id),serviceNode("p",{},"提交时间："+new Date(x.createdAt).toLocaleString()+" · "+(x.years||1)+" 年"),serviceNode("p",{},"转移码："+(x.maskedAuthCode||"已加密保存")+" · "+(x.estimatedCompletion||"等待进度更新")));if(x.failReason)card.append(serviceNode("p",{},"处理说明："+x.failReason));const acts=serviceNode("div",{class:"transfer-record-actions"}),detail=serviceNode("button",{type:"button",class:"transfer-secondary"},"查看详情"),copy=serviceNode("button",{type:"button",class:"transfer-secondary"},"复制编号");detail.addEventListener("click",async()=>{try{const d=await apiRequest("/api/v1/domain-transfers/in/"+encodeURIComponent(x.id));toast((labels[d.item.status]||"待处理")+" · "+d.item.domain);}catch(e){toast(e.message||"详情暂时无法读取");}});copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(x.id);toast("申请编号已复制");}catch{toast("复制失败");}});acts.append(detail,copy);if(["pending_review","queued_for_manual_delivery"].includes(x.status)){const cancel=serviceNode("button",{type:"button",class:"transfer-secondary"},"撤销申请");cancel.addEventListener("click",async()=>{if(!window.confirm("确认撤销这条未完成的转入申请？"))return;cancel.disabled=true;try{await apiRequest("/api/v1/domain-transfers/in/"+encodeURIComponent(x.id)+"/cancel",{method:"POST",body:{}});toast("申请已撤销");await loadRows();}catch(e){toast(e.message||"撤销失败");}finally{cancel.disabled=false;}});acts.append(cancel);}if(x.status==="failed"){const retry=serviceNode("button",{type:"button"},"重新提交");retry.addEventListener("click",async()=>{const replacement=window.prompt("如需修正转移码，请粘贴新的 EPP 转移码；留空则沿用原转移码。","");if(replacement===null)return;retry.disabled=true;try{await apiRequest("/api/v1/domain-transfers/in/"+encodeURIComponent(x.id)+"/retry",{method:"POST",body:replacement.trim()?{authCode:replacement.trim()}:{}});toast("已重新提交");await loadRows();}catch(e){toast(e.message||"请检查转移码后重试");}finally{retry.disabled=false;}});acts.append(retry);}card.append(acts);recordList.append(card);}};
+        const render=()=>{recordList.replaceChildren();const q=$t("#transferRecordSearch").value.trim().toLowerCase(),f=$t("#transferRecordFilter").value,list=rows.filter(x=>(!f||x.status===f)&&(!q||(x.domain+" "+x.id).toLowerCase().includes(q)));if(!list.length){const empty=serviceNode("div",{class:"transfer-empty"});empty.innerHTML='<svg viewBox="0 0 64 64"><path d="M12 18h40v34H12zM20 18v-6h24v6M20 31h24M20 39h16"/></svg><b>'+(rows.length?"没有匹配的申请记录":"还没有转入申请")+'</b><p>'+(rows.length?"请调整搜索词或状态筛选。":"填写上方域名与转移码，完成确认后即可发起申请；进度会显示在这里。")+'</p>';recordList.append(empty);return;}for(const x of list){const card=serviceNode("article",{class:"transfer-record-card"}),head=serviceNode("div",{class:"transfer-record-card-head"});head.append(serviceNode("b",{},x.domain),serviceNode("span",{class:"transfer-status"},labels[x.status]||"待处理"));card.append(head,serviceNode("p",{},"申请编号："+x.id),serviceNode("p",{},"提交时间："+new Date(x.createdAt).toLocaleString()+" · "+(x.years||1)+" 年"),serviceNode("p",{},"转移码："+(x.maskedAuthCode||"已加密保存")+" · "+(x.estimatedCompletion||"等待进度更新")));if(x.failReason)card.append(serviceNode("p",{},"处理说明："+x.failReason));const acts=serviceNode("div",{class:"transfer-record-actions"}),detail=serviceNode("details",{class:"transfer-record-detail"}),detailSummary=serviceNode("summary",{},"查看详情"),detailBody=serviceNode("div",{class:"transfer-record-detail-body"}),copy=serviceNode("button",{type:"button",class:"transfer-secondary"},"复制编号");detailSummary.setAttribute("aria-expanded","false");detailBody.append(serviceNode("p",{},"域名："+x.domain),serviceNode("p",{},"申请编号："+x.id),serviceNode("p",{},"当前状态："+(labels[x.status]||"待处理")),serviceNode("p",{},"提交时间："+new Date(x.createdAt).toLocaleString()),serviceNode("p",{},"转移码："+(x.maskedAuthCode||"已加密保存")),serviceNode("p",{},"进度："+(x.estimatedCompletion||"等待系统更新")));if(x.failReason)detailBody.append(serviceNode("p",{},"处理说明："+x.failReason));detail.append(detailSummary,detailBody);detail.addEventListener("toggle",()=>detailSummary.setAttribute("aria-expanded",String(detail.open)));copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(x.id);toast("申请编号已复制");}catch{toast("复制失败，请手动复制申请编号");}});acts.append(detail,copy);if(["pending_review","queued_for_manual_delivery"].includes(x.status)){const cancel=serviceNode("button",{type:"button",class:"transfer-secondary"},"撤销申请");cancel.addEventListener("click",()=>{pendingCancelId=x.id;$t("#transferCancelDialog").showModal();});acts.append(cancel);}if(x.status==="failed"){const retry=serviceNode("button",{type:"button",class:"transfer-secondary"},"重新提交");retry.addEventListener("click",()=>{pendingRetryId=x.id;$t("#transferRetryCode").value="";$t("#transferRetryDialog").showModal();});acts.append(retry);}card.append(acts);recordList.append(card);}};
         const loadRows=async()=>{const refresh=$t("#transferRefresh");refresh.disabled=true;$t("#transferRecordState").textContent="正在读取申请记录…";recordList.innerHTML='<div class="transfer-skeleton"></div><div class="transfer-skeleton"></div>';try{const d=await apiRequest("/api/v1/domain-transfers/in");rows=d.items||[];$t("#transferRecordState").textContent="已同步 "+rows.length+" 条申请记录";render();}catch{recordList.replaceChildren(serviceNode("div",{class:"transfer-empty"},"申请记录暂时无法加载，请点击刷新重试。"));$t("#transferRecordState").textContent="加载失败";}finally{refresh.disabled=false;}};
         $t("#transferRecordSearch").addEventListener("input",render);$t("#transferRecordFilter").addEventListener("change",render);$t("#transferRefresh").addEventListener("click",loadRows);
+        let pendingCancelId="",pendingRetryId="";
+        const cancelDialog=$t("#transferCancelDialog"),retryDialog=$t("#transferRetryDialog");
+        $t("#transferCancelClose").addEventListener("click",()=>close(cancelDialog));$t("#transferCancelNo").addEventListener("click",()=>close(cancelDialog));
+        $t("#transferCancelYes").addEventListener("click",async()=>{if(!pendingCancelId)return;const b=$t("#transferCancelYes");b.disabled=true;b.textContent="正在撤销…";try{await apiRequest("/api/v1/domain-transfers/in/"+encodeURIComponent(pendingCancelId)+"/cancel",{method:"POST",body:{}});toast("申请已撤销");close(cancelDialog);pendingCancelId="";await loadRows();}catch(e){toast(e.message||"撤销失败，请稍后重试");}finally{b.disabled=false;b.textContent="确认撤销";}});
+        $t("#transferRetryClose").addEventListener("click",()=>close(retryDialog));$t("#transferRetryNo").addEventListener("click",()=>close(retryDialog));
+        $t("#transferRetryYes").addEventListener("click",async()=>{if(!pendingRetryId)return;const b=$t("#transferRetryYes"),replacement=$t("#transferRetryCode").value.trim();if(replacement&&!/^[\x21-\x7e]{1,50}$/.test(replacement)){toast("转移码格式不符，请检查后重试");$t("#transferRetryCode").focus();return;}b.disabled=true;b.textContent="正在提交…";try{await apiRequest("/api/v1/domain-transfers/in/"+encodeURIComponent(pendingRetryId)+"/retry",{method:"POST",body:replacement?{authCode:replacement}:{}});toast("已重新提交");close(retryDialog);pendingRetryId="";await loadRows();}catch(e){toast(e.message||"请检查转移码后重试");}finally{b.disabled=false;b.textContent="确认重新提交";}});
+        for(const d of [cancelDialog,retryDialog])d.addEventListener("click",e=>{if(e.target===d)close(d);});
+
         const confirmDialog=$t("#transferConfirmDialog"),successDialog=$t("#transferSuccessDialog"),close=d=>{if(d.open)d.close();};
         $t("#transferDialogClose").addEventListener("click",()=>close(confirmDialog));$t("#transferDialogCancel").addEventListener("click",()=>close(confirmDialog));
-        $t("#transferSubmit").addEventListener("click",()=>{const v=validate();if(!v.ok)return;$t("#transferConfirmSummary").replaceChildren(serviceNode("p",{},"域名："+v.d.domain),serviceNode("p",{},"转移码："+maskCode(codeInput.value.trim())),serviceNode("p",{},"转入周期：官方接口按 1 年报价，最终有效期以注册局规则为准"),serviceNode("p",{},"等待周期：一般需数天，以原注册商处理为准"));confirmDialog.showModal();});
-        $t("#transferDialogConfirm").addEventListener("click",async()=>{if(busy)return;const v=validate();if(!v.ok){close(confirmDialog);return;}busy=true;validate();const b=$t("#transferDialogConfirm");b.disabled=true;b.textContent="正在提交…";try{const d=await apiRequest("/api/v1/domain-transfers/in",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:v.d.domain,authCode:codeInput.value.trim(),years:1,details:$t("#transferDetails").value}});lastTransferId=d.item.id;codeInput.value="";$t("#transferEligibility").checked=false;$t("#transferDetails").value="";$t("#transferDetailsCount").textContent="0";close(confirmDialog);$t("#transferSuccessSummary").replaceChildren(serviceNode("p",{},"域名："+d.item.domain),serviceNode("p",{},"申请编号："+d.item.id),serviceNode("p",{},"当前状态："+String(d.notice||"已受理")));successDialog.showModal();await loadRows();}catch(e){toast(e.message||"申请未提交，请检查信息后重试");}finally{busy=false;b.disabled=false;b.textContent="确认提交";validate();}});
+        $t("#transferSubmit").addEventListener("click",()=>{const v=validate();if(!v.ok)return;$t("#transferConfirmSummary").replaceChildren(serviceNode("p",{},"域名："+v.d.domain),serviceNode("p",{},"转移码："+maskCode(codeInput.value.trim())),serviceNode("p",{},"转入周期：1 年（最终以转入成功后的到期时间为准）"),serviceNode("p",{},"等待周期：一般需数天，以原服务平台处理为准"));confirmDialog.showModal();});
+        $t("#transferDialogConfirm").addEventListener("click",async()=>{if(busy)return;const v=validate();if(!v.ok){close(confirmDialog);return;}busy=true;validate();const b=$t("#transferDialogConfirm");b.disabled=true;b.textContent="正在提交…";try{const d=await apiRequest("/api/v1/domain-transfers/in",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:v.d.domain,authCode:codeInput.value.trim(),years:Number($t("#transferYears").value)||1,details:$t("#transferDetails").value}});lastTransferId=d.item.id;codeInput.value="";$t("#transferEligibility").checked=false;$t("#transferDetails").value="";$t("#transferDetailsCount").textContent="0";close(confirmDialog);$t("#transferSuccessSummary").replaceChildren(serviceNode("p",{},"域名："+d.item.domain),serviceNode("p",{},"申请编号："+d.item.id),serviceNode("p",{},"当前状态："+String(d.notice||"已受理")));successDialog.showModal();await loadRows();}catch(e){toast(e.message||"申请未提交，请检查信息后重试");}finally{busy=false;b.disabled=false;b.textContent="确认提交";validate();}});
         $t("#transferSuccessCopy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(lastTransferId);toast("申请编号已复制");}catch{toast("复制失败，请在结果卡中手动复制编号");}});$t("#transferSuccessClose").addEventListener("click",()=>close(successDialog));$t("#transferSuccessView").addEventListener("click",()=>{close(successDialog);$t("#transferRecordList").scrollIntoView({behavior:"smooth",block:"start"});});for(const d of [confirmDialog,successDialog])d.addEventListener("click",e=>{if(e.target===d)close(d);});
         validate();loadRows();
       }else if(key==="gift-legacy-disabled"){
@@ -822,7 +832,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
         showTab("records");
       });
       actions.append(recordsButton);
-      const detail=document.createElement("details");const summary=document.createElement("summary");summary.textContent="域名详情";const info=document.createElement("p");info.textContent="域名："+item.domain+" · 状态："+(item.managementMode?"管理员预置 · 外部解析人工队列":String(item.status||"未知"))+" · "+(item.ownershipVerified===false?"注册商控制权未验证":"到期："+String(item.expiresAt||"暂无数据"));detail.append(summary,info);actions.append(detail);
+      const detail=document.createElement("details");const summary=document.createElement("summary");summary.textContent="域名详情";const info=document.createElement("p");info.textContent="域名："+item.domain+" · 状态："+(item.managementMode?"本平台维护 · 解析申请处理中":String(item.status||"未知"))+" · "+(item.ownershipVerified===false?"域名管理权尚未验证":"到期："+String(item.expiresAt||"暂无数据"));detail.append(summary,info);actions.append(detail);
       for(const [label,action] of [["续费申请","renew"],["NS申请","nameservers"],["域名锁","domain_lock"],["隐私保护","whois_privacy"]]){
         const button=document.createElement("button");button.type="button";button.className="text-button";button.textContent=label;
         button.addEventListener("click",async()=>{button.disabled=true;try{const result=await apiRequest("/api/v1/domains/"+encodeURIComponent(item.domain)+"/actions",{method:"POST",body:{action,payload:{source:"domain_asset"}}});toast(result.notice||"已进入内部处理队列");}catch(e){toast(e.message||"申请未提交");}finally{button.disabled=false;}});
@@ -988,603 +998,3 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r6";
     } catch(error) {statusElement.textContent=error.message||"领取未成功，请重试。";return false;}
     finally {button.textContent=oldText;button.disabled=false;}
   }
-  let homeSubdomainCheckTimer=null,homeSubdomainCheckSequence=0;
-  async function checkHomeSubdomain() {
-    const prefix=$("#homeSubdomainPrefix").value.trim().toLowerCase(),suffix=$("#homeSubdomainSuffix").value,button=$("#homeSubdomainClaim"),status=$("#homeSubdomainStatus"),seq=++homeSubdomainCheckSequence;
-    button.disabled=true;
-    if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)||!suffix){status.textContent="请选择基础池并输入 1–63 位合法前缀。";return;}
-    status.textContent="正在查询前缀占用状态…";
-    try {const data=await apiRequest("/api/v1/subdomains/check?prefix="+encodeURIComponent(prefix)+"&suffix="+encodeURIComponent(suffix));if(seq!==homeSubdomainCheckSequence)return;status.textContent=data.reason+(data.domain?"："+data.domain:"");button.disabled=!data.available;}
-    catch(error){if(seq!==homeSubdomainCheckSequence)return;status.textContent=error.message||"暂时无法校验，请重试。";button.disabled=true;}
-  }
-  ["#homeSubdomainPrefix"].forEach(sel=>$(sel).addEventListener("input",()=>{clearTimeout(homeSubdomainCheckTimer);homeSubdomainCheckTimer=setTimeout(checkHomeSubdomain,220);}));
-  $("#homeSubdomainSuffix").addEventListener("change",checkHomeSubdomain);
-  $("#homeSubdomainClaim").addEventListener("click",async()=>{const ok=await submitSubdomainClaim($("#homeSubdomainPrefix").value.trim().toLowerCase(),$("#homeSubdomainSuffix").value,$("#homeSubdomainStatus"),$("#homeSubdomainClaim"));if(ok){$("#homeSubdomainPrefix").value="";$("#homeSubdomainClaim").disabled=true;}});
-  loadSubdomainOptions();
-
-  $("#refreshDomains").addEventListener("click", loadDomains);
-  $("#refreshOrders").addEventListener("click", loadOrders);
-  const orderSearchInput=$("#orderSearchInput"),orderStatusFilter=$("#orderStatusFilter");
-  const filterOrders=()=>document.querySelectorAll("#orderList .commerce-card").forEach(card=>{const text=card.textContent.toLowerCase();card.hidden=Boolean((orderSearchInput?.value&&!text.includes(orderSearchInput.value.toLowerCase()))||(orderStatusFilter?.value&&!text.includes(orderStatusFilter.value)));});
-  orderSearchInput?.addEventListener("input",filterOrders);orderStatusFilter?.addEventListener("change",filterOrders);
-  const domainAssetSearch=document.createElement("input");domainAssetSearch.type="search";domainAssetSearch.placeholder="搜索我的域名";domainAssetSearch.setAttribute("aria-label","搜索我的域名");
-  const domainAssetFilter=document.createElement("select");domainAssetFilter.setAttribute("aria-label","筛选域名状态");
-  domainAssetFilter.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">到期</option><option value="pending">处理中</option>';
-  const domainFilterRow=document.createElement("div");domainFilterRow.className="record-toolbar";domainFilterRow.append(domainAssetSearch,domainAssetFilter);
-  $("#domainList").before(domainFilterRow);
-  const applyDomainAssetFilter=()=>{document.querySelectorAll("#domainList .commerce-card").forEach(card=>{const t=card.textContent.toLowerCase();card.hidden=Boolean((domainAssetSearch.value&&!t.includes(domainAssetSearch.value.toLowerCase()))||(domainAssetFilter.value&&!t.toLowerCase().includes(domainAssetFilter.value)));});};
-  domainAssetSearch.addEventListener("input",applyDomainAssetFilter);domainAssetFilter.addEventListener("change",applyDomainAssetFilter);
-  $("#openSubdomainDialog").addEventListener("click", () => openService("subdomains"));
-  $("#openDedicatedSubdomainPage")?.addEventListener("click", () => openService("subdomains"));
-  $("#closeSubdomainDialog").addEventListener("click", () => $("#subdomainDialog").close());
-  $("#cancelSubdomain").addEventListener("click", () => $("#subdomainDialog").close());
-  $("#subdomainPrefix").addEventListener("input", () => {
-    const prefix=$("#subdomainPrefix").value.trim().toLowerCase(),suffix=$("#subdomainSuffix").value;
-    const valid=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix);
-    $("#subdomainPrefix").setCustomValidity(valid?"":"前缀需为 1–63 位字母、数字或连字符。");
-    $("#subdomainOptionsStatus").textContent=valid&&suffix?"预览："+prefix+suffix+"；提交后将自动校验。":"输入有效前缀以预览完整域名。";
-  });
-  $("#subdomainSuffix").addEventListener("change",()=>$("#subdomainPrefix").dispatchEvent(new Event("input")));
-  const claimSearch=document.createElement("input");claimSearch.type="search";claimSearch.placeholder="搜索领取域名或状态";claimSearch.setAttribute("aria-label","搜索领取记录");$("#subdomainIntentList").before(claimSearch);
-  claimSearch.addEventListener("input",()=>document.querySelectorAll("#subdomainIntentList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(claimSearch.value.toLowerCase())));
-  $("#subdomainForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const prefix=$("#subdomainPrefix").value.trim().toLowerCase(),suffix=$("#subdomainSuffix").value,button=$("#previewSubdomainClaim");
-    if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)){ $("#subdomainPrefix").setCustomValidity("前缀需为 1–63 位字母、数字或连字符。");$("#subdomainPrefix").reportValidity();return; }
-    $("#subdomainPrefix").setCustomValidity("");
-    if(!suffix||$("#subdomainSuffix").disabled){$("#subdomainOptionsStatus").textContent="请选择当前开放的基础池。";return;}
-    const ok=await submitSubdomainClaim(prefix,suffix,$("#subdomainClaimStatus"),button);
-    if(ok)$("#subdomainDialog").close();
-  });
-
-  const suffixGroups={popular:".com .net .org .cn .com.cn .net.cn .org.cn .top .xyz .vip .club .shop .site .online .tech .store .app .dev .io .ai .co .me .cc .tv .info .biz .pro .ltd .link .work .art .fun .live .cloud .host .space .website .today .life .world .email .news .blog .icu .ink .win",region:".cn .com.cn .hk .tw .us .uk .co.uk .jp .kr .sg .de .fr .ru .au .ca .cc .tv .me .io .ai",idn:".中国 .公司 .网络 .中文网 .商城 .在线 .网址 .我爱你 .集团 .世界 .网站 .信息 .移动 .商店 .娱乐 .游戏 .网店 .商标 .招聘 .点评 .餐厅 .公益 .政务 .机构 .香港 .台湾 .澳門"};
-  document.querySelectorAll("[data-suffix-group]").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll("[data-suffix-group]").forEach(x=>x.classList.toggle("active",x===btn));const opts=$("#suffixOptions");opts.replaceChildren(...suffixGroups[btn.dataset.suffixGroup].split(" ").map(s=>new Option(s,s)));}));
-  let formalSearchTimer=null;
-  $("#domainInput").addEventListener("input",()=>{if(formalSearchTimer)clearTimeout(formalSearchTimer);const value=$("#domainInput").value.trim();if(value.length<2)return;formalSearchTimer=window.setTimeout(()=>$("#domainSearchForm").requestSubmit(),650);});
-  $("#domainSuffix").addEventListener("change",()=>{if($("#domainInput").value.trim().length>=2)$("#domainSearchForm").requestSubmit();});
-  $("#domainSearchForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const name = $("#domainInput").value.trim().replace(/\s/g, "");
-    if (!name) {
-      invalidateCurrentSearch();
-      $("#searchMessage").textContent = "请输入想查询的域名名称。";
-      $("#domainInput").focus();
-      return;
-    }
-    const suffixRaw=String($("#domainSuffix").value||".com").trim(); const suffix=suffixRaw.startsWith(".")?suffixRaw:"."+suffixRaw; const candidate=name.includes(".")?name:name+suffix;
-    if(name.includes(".")){const found=[...$("#suffixOptions").options].map(x=>x.value).sort((x,y)=>y.length-x.length).find(x=>name.toLowerCase().endsWith(x.toLowerCase()));if(found)$("#domainSuffix").value=found;}
-    const displayDomain=candidate;
-    const domain = normalizeDomain(candidate);
-    if (!domain) {
-      invalidateCurrentSearch();
-      $("#searchMessage").textContent = "请输入有效域名，例如 晴天.中国 或 example.com。";
-      $("#domainInput").focus();
-      return;
-    }
-    const sequence = ++searchSequence;
-    const years = Number($("#domainYears").value);
-    currentSearch = { domain, years, available: null };
-    rememberRecentSearch(displayDomain);
-    $("#domainSearchResult").hidden = false;
-    $("#searchResultDomain").textContent = displayDomain;
-    $("#addDomainToCart").disabled = true;
-    $("#searchResultStatus").textContent = apiBase
-      ? "正在通过业务服务查询可用性和价格……"
-      : "暂时无法查询，请稍后重试。";
-    $("#searchMessage").textContent = apiBase
-      ? "正在查询线上域名服务。"
-      : `已检查格式：${domain}。未查询线上可用性，也未获取价格。`;
-
-    if (!apiBase) {
-      $("#addDomainToCart").disabled = true;
-      return;
-    }
-
-    try {
-      $("#addDomainToCart").textContent="加入待购清单";
-      const localSearch=await apiRequest("/api/v1/subdomains/search?q="+encodeURIComponent(name));
-      const localItems=Array.isArray(localSearch.items)?localSearch.items:[];
-      const exactLocal=localItems.find(item=>String(item.domain||"").toLowerCase()===domain);
-      if(exactLocal || (localItems.length && !name.includes("."))){
-        if(sequence!==searchSequence)return;
-        const matches=exactLocal?[exactLocal]:localItems;
-        const picker=document.createElement("select");picker.id="internalDomainMatch";picker.setAttribute("aria-label","选择匹配的内部二级域名");
-        for(const item of matches)picker.add(new Option(item.domain,item.domain));
-        const resultBox=$("#domainSearchResult"), oldPicker=$("#internalDomainMatch");if(oldPicker)oldPicker.remove();
-        $("#searchResultDomain").textContent=matches[0].domain;
-        resultBox.insertBefore(picker,$("#searchResultStatus"));
-        const selected=()=>matches.find(x=>x.domain===picker.value)||matches[0];
-        currentSearch={domain:selected().domain,years,available:false,internal:true};
-        picker.addEventListener("change",()=>{currentSearch.domain=picker.value;$("#searchResultDomain").textContent=picker.value;});
-        $("#searchResultStatus").textContent="找到 "+matches.length+" 个匹配域名。";
-        $("#searchMessage").textContent="选择域名后可查看详情和管理。";
-        $("#addDomainToCart").textContent="查看我的域名";
-        $("#addDomainToCart").disabled=false;return;
-      }
-      const result = await apiRequest("/api/v1/domains/availability", {
-        method: "POST",
-        body: { domain, years },
-      });
-      if (sequence !== searchSequence) return;
-      if (typeof result.available !== "boolean") {
-        throw new Error("可用性查询响应缺少有效的 available 状态。");
-      }
-      currentSearch.available = result.available;
-      if (result.available) {
-        let quote = Array.isArray(result.pricing) ? result.pricing.find((item) => item.operation === "register") : null;
-        let price = quote ? ` 参考报价：${String(quote.currency || "")} ${String(quote.price)}。` : "";
-        try {
-          const priced=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain,years}});
-          if(sequence!==searchSequence)return;
-          currentSearch.quoteId=priced.quoteId;
-          currentSearch.price=priced.price;
-          currentSearch.currency=priced.currency;
-          price=` 报价：${String(priced.currency||"")} ${String(priced.price)}。`;
-        } catch (quoteError) { price=" 报价暂不可用："+(quoteError.message||"请稍后重试")+"。"; }
-        $("#searchResultStatus").textContent = `域名可注册。${price}`;
-        $("#searchMessage").textContent = "可用性查询完成，加入清单仍不会购买域名。";
-        $("#addDomainToCart").disabled = !currentSearch.quoteId;
-      } else {
-        $("#searchResultStatus").textContent = "该域名当前不可注册。";
-        $("#searchMessage").textContent = "域名不可注册，请尝试其他名称或后缀。";
-        $("#addDomainToCart").disabled = true;
-      }
-    } catch (error) {
-      if (sequence !== searchSequence) return;
-      currentSearch.available = null;
-      $("#searchResultStatus").textContent = "查询服务暂不可用，请稍后重试。";
-      $("#searchMessage").textContent = "暂时无法确认域名状态，请稍后重试。";
-      $("#addDomainToCart").disabled = true;
-    }
-  });
-
-  $("#addDomainToCart").addEventListener("click", () => {
-    if(currentSearch&&currentSearch.internalClaimable){showTab("domains");$("#openSubdomainDialog").click();return;}
-    if(currentSearch&&currentSearch.internal){showTab("domains");if(typeof domainAssetSearch!=="undefined"){domainAssetSearch.value=currentSearch.domain;domainAssetSearch.dispatchEvent(new Event("input"));}return;}
-    if (!currentSearch || currentSearch.available !== true || !currentSearch.quoteId) return;
-    if (purchaseCart.some((item) => item.domain === currentSearch.domain)) {
-      $("#cartStatus").textContent = `${currentSearch.domain} 已在待购清单中。`;
-      return;
-    }
-    purchaseCart.push({
-      domain: currentSearch.domain,
-      years: currentSearch.years,
-      availability: "已查询可用性与报价", quoteId: currentSearch.quoteId, price: currentSearch.price, currency: currentSearch.currency,
-    });
-    renderPurchaseCart();
-    $("#cartStatus").textContent = "已加入待购清单。";
-  });
-
-  $("#createOrderDraft").addEventListener("click",async()=>{
-    if(!purchaseCart.length)return;
-    const button=$("#createOrderDraft"),old=button.textContent;
-    button.disabled=true;button.textContent="提交中…";
-    try{
-      for(const item of [...purchaseCart]){
-        const quote=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain:item.domain,years:item.years}});
-        await apiRequest("/api/v1/orders",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:item.domain,years:item.years,quoteId:quote.quoteId}});
-      }
-      purchaseCart.splice(0,purchaseCart.length);renderPurchaseCart();await loadOrders();
-      $("#cartStatus").textContent="购买申请已创建，请在我的订单查看状态。";toast("申请已提交");
-    }catch(error){$("#cartStatus").textContent=error.message||"提交失败，请稍后重试。";}
-    finally{button.disabled=purchaseCart.length===0;button.textContent=old;}
-  });
-  renderPurchaseCart();
-
-  renderPurchaseCart();
-  renderOrderList();
-
-  const recordDomainInput = $("#recordDomain");
-  let recordDrafts = [];
-  const recordList = $("#recordList");
-  const recordSearch = $("#recordSearch");
-  const recordTypeFilter = $("#recordTypeFilter");
-  const recordForm = $("#recordDraftForm");
-  function renderRecordDrafts() {
-    const domain = normalizeDomain(recordDomainInput.value);
-    const domainDrafts = domain
-      ? recordDrafts.filter((record) => record.domain === domain)
-      : recordDrafts;
-    const query = recordSearch.value.trim().toLowerCase();
-    const type = recordTypeFilter.value;
-    const drafts = domainDrafts.filter((record) => {
-      const matchesType = type === "all" || record.type === type;
-      const name = record.host === "@" ? record.domain : `${record.host}.${record.domain}`;
-      const matchesQuery = !query || `${name} ${record.value}`.toLowerCase().includes(query);
-      return matchesType && matchesQuery;
-    });
-    $("#recordDomainLabel").textContent = domain || "全部域名";
-    $("#recordCount").textContent = String(domainDrafts.length);
-    recordList.replaceChildren();
-
-    if (drafts.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "empty-card";
-      const icon = document.createElement("div");
-      icon.className = "empty-icon";
-      icon.textContent = "⌘";
-      const title = document.createElement("b");
-      const hasFilters = Boolean(query) || type !== "all";
-      title.textContent = hasFilters
-        ? "没有匹配的解析记录"
-        : domain
-          ? "还没有本地草稿"
-          : "先输入域名";
-      const description = document.createElement("p");
-      description.textContent = hasFilters
-        ? "试试其他关键词或记录类型。"
-        : domain
-          ? "点击“新增本地草稿”整理一条待配置记录。"
-          : "输入域名后，可以创建仅供本页预览的 DNS 记录草稿。";
-      empty.append(icon, title, description);
-      recordList.append(empty);
-      return;
-    }
-
-    drafts.forEach((record) => {
-      const card = document.createElement("article");
-      card.className = "record-card";
-      const heading = document.createElement("div");
-      heading.className = "record-card-heading";
-      const name = document.createElement("b");
-      name.textContent = `${record.host === "@" ? record.domain : `${record.host}.${record.domain}`} · ${record.type}`;
-      const badge = document.createElement("span");
-      badge.className = "draft-badge";
-      badge.textContent = record.serverRecord ? "已同步" : "本地草稿 · 未同步";
-      heading.append(name, badge);
-
-      const value = document.createElement("div");
-      value.className = "record-card-value";
-      value.textContent = record.value;
-      const meta = document.createElement("div");
-      meta.className = "record-card-meta";
-      const ttl = document.createElement("span");
-      ttl.textContent = `TTL ${record.ttl} 秒${record.priority !== null ? ` · 优先级 ${record.priority}` : ""}`;
-      const actions = document.createElement("div");
-      actions.className = "record-card-actions";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.textContent = "编辑";
-      edit.setAttribute("aria-label", `编辑 ${name.textContent}`);
-      edit.addEventListener("click", () => openRecordDraftDialog(record));
-      const duplicate = document.createElement("button");
-      duplicate.type = "button";
-      duplicate.textContent = "复制";
-      duplicate.setAttribute("aria-label", `复制 ${name.textContent}`);
-      duplicate.addEventListener("click", () => {
-        recordDrafts.unshift({ ...record, id: `${Date.now()}-${Math.random()}` });
-        renderRecordDrafts();
-        $("#recordStatus").textContent = "已复制到当前页面的本地草稿，尚未提交到 解析服务。";
-      });
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "移除";
-      remove.setAttribute("aria-label", `移除 ${name.textContent}`);
-      remove.addEventListener("click", async () => {
-        try {
-          if (record.serverRecord) {
-            await apiRequest("/api/v1/domains/" + encodeURIComponent(record.domain) + "/dns-records/" + encodeURIComponent(record.id), { method: "DELETE" });
-          }
-          const index = recordDrafts.findIndex((item) => item.id === record.id);
-          if (index >= 0) recordDrafts.splice(index, 1);
-          renderRecordDrafts();
-          $("#recordStatus").textContent = record.serverRecord ? "解析记录已删除。" : "本地草稿已移除。";
-        } catch (error) { $("#recordStatus").textContent = error.message || "删除失败。"; }
-      });
-      actions.append(edit, duplicate, remove);
-      meta.append(ttl, actions);
-      const domainLabel = document.createElement("p");
-      domainLabel.className = "record-card-domain";
-      domainLabel.textContent = "仅在当前页面暂存，不会提交至 解析服务。";
-      card.append(heading, domainLabel, value, meta);
-      recordList.append(card);
-    });
-  }
-
-  function updateRecordDomainHint() {
-    const entered = recordDomainInput.value.trim();
-    const domain = normalizeDomain(entered);
-    $("#recordDomainHint").textContent = domain
-      ? `当前草稿域名：${domain}。所有草稿只在当前页面暂存。`
-      : entered
-        ? "域名格式不正确，请输入完整域名，例如 example.com。"
-        : "输入域名后，可在此页面整理未同步的解析草稿。";
-    renderRecordDrafts();
-  }
-
-  recordDomainInput.addEventListener("input", updateRecordDomainHint);
-  recordDomainInput.addEventListener("change", updateRecordDomainHint);
-
-  function openRecordDraftDialog(record = null) {
-    const domain = record ? record.domain : normalizeDomain(recordDomainInput.value);
-    if (!domain) {
-      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
-      recordDomainInput.focus();
-      return;
-    }
-    $("#draftDomain").value = domain;
-    $("#draftType").value = record ? record.type : "A";
-    $("#draftHost").value = record ? record.host : "@";
-    $("#draftValue").value = record ? record.value : "";
-    $("#draftTtl").value = String(record ? record.ttl : 300);
-    $("#draftPriority").value = String(record && record.priority !== null ? record.priority : 10);
-    $("#draftPriorityField").hidden = !record || record.type !== "MX";
-    $("#draftPriority").required = Boolean(record && record.type === "MX");
-    $("#recordDialogTitle").textContent = record ? "编辑解析草稿" : "新增解析草稿";
-    $("#saveRecordDraft").textContent = record ? "保存修改" : "保存本地草稿";
-    if (record) {
-      recordForm.dataset.editingId = record.id;
-    } else {
-      delete recordForm.dataset.editingId;
-    }
-    $("#recordDialog").showModal();
-    $("#draftHost").focus();
-  }
-
-  $("#addRecord").addEventListener("click", () => openRecordDraftDialog());
-  $("#closeRecordDialog").addEventListener("click", () => $("#recordDialog").close());
-  $("#cancelRecordDraft").addEventListener("click", () => $("#recordDialog").close());
-  $("#recordDialog").addEventListener("close", () => {
-    delete recordForm.dataset.editingId;
-    $("#recordDraftForm").reset();
-    $("#recordDialogTitle").textContent = "新增解析草稿";
-    $("#saveRecordDraft").textContent = "保存本地草稿";
-    $("#draftPriorityField").hidden = true;
-    $("#draftPriority").required = false;
-  });
-  $("#draftType").addEventListener("change", (event) => {
-    const isMx = event.target.value === "MX";
-    $("#draftPriorityField").hidden = !isMx;
-    $("#draftPriority").required = isMx;
-    $("#draftValue").setCustomValidity("");
-  });
-  $("#draftHost").addEventListener("input", () => $("#draftHost").setCustomValidity(""));
-  $("#draftValue").addEventListener("input", () => $("#draftValue").setCustomValidity(""));
-
-  $("#recordDraftForm").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const type = $("#draftType").value;
-    const domain = normalizeDomain($("#draftDomain").value);
-    const host = $("#draftHost").value.trim();
-    const value = $("#draftValue").value.trim();
-    const hostLabels = host.split(".");
-    const validHost = host === "@" || (
-      host.length <= 253 &&
-      hostLabels.every((label) => label.length > 0 && label.length <= 63 && /^[a-z0-9_-]+$/i.test(label))
-    );
-
-    if (!validHost) {
-      $("#draftHost").setCustomValidity("主机记录只能包含字母、数字、连字符或下划线。");
-      $("#draftHost").reportValidity();
-      return;
-    }
-    $("#draftHost").setCustomValidity("");
-
-    let validValue = Boolean(value);
-    let valueError = "请填写记录值。";
-    if (type === "A") {
-      validValue = value.split(".").length === 4 && value.split(".").every((part) => {
-        const number = Number(part);
-        return /^\d{1,3}$/.test(part) && number >= 0 && number <= 255;
-      });
-      valueError = "A 记录需要有效的 IPv4 地址。";
-    } else if (type === "AAAA") {
-      try {
-        new URL(`http://[${value}]/`);
-        validValue = value.includes(":");
-      } catch {
-        validValue = false;
-      }
-      valueError = "AAAA 记录需要有效的 IPv6 地址。";
-    } else if (type === "CNAME" || type === "MX") {
-      validValue = Boolean(normalizeDomain(value));
-      valueError = `${type} 记录需要有效的目标域名。`;
-    }
-
-    if (!validValue) {
-      $("#draftValue").setCustomValidity(valueError);
-      $("#draftValue").reportValidity();
-      return;
-    }
-    $("#draftValue").setCustomValidity("");
-
-    const record = {
-      domain,
-      type,
-      host,
-      value,
-      ttl: Number($("#draftTtl").value),
-      priority: type === "MX" ? Number($("#draftPriority").value) : null,
-    };
-    const editingId = recordForm.dataset.editingId;
-    if (editingId) {
-      const index = recordDrafts.findIndex((item) => item.id === editingId);
-      if (index < 0) {
-        $("#recordStatus").textContent = "未找到要编辑的本地草稿，未保存修改。";
-        $("#recordDialog").close();
-        return;
-      }
-      recordDrafts[index] = { ...record, id: editingId };
-    } else {
-      recordDrafts.unshift({ ...record, id: `${Date.now()}-${Math.random()}` });
-    }
-    const recordsForDomain = recordDrafts.filter((item) => item.domain === domain).map((item) => ({
-      type: item.type, name: item.host, address: item.value, ttl: item.ttl,
-    }));
-    try {
-      const result = await apiRequest("/api/v1/domains/" + encodeURIComponent(domain) + "/dns-records", {
-        method: "PUT", body: { items: recordsForDomain },
-      });
-      recordDrafts = recordDrafts.map((item) => item.domain === domain ? { ...item, id: item.host + "|" + item.type + "|" + item.value, serverRecord: true } : item);
-      $("#recordStatus").textContent = result.dryRun ? "记录已保存，等待处理。" : "记录已提交，正在更新。";
-      toast("DNS 解析已保存");
-    } catch (error) {
-      $("#recordStatus").textContent = "本地草稿已保存，但线上提交失败：" + (error.message || "未知错误");
-      toast("解析暂存成功，线上写入未完成");
-    }
-    renderRecordDrafts();
-    $("#recordDialog").close();
-  });
-
-  recordSearch.addEventListener("input", renderRecordDrafts);
-  recordTypeFilter.addEventListener("change", renderRecordDrafts);
-
-  $("#refreshRecords").addEventListener("click", async () => {
-    const domain = normalizeDomain(recordDomainInput.value);
-    if (!domain) {
-      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
-      recordDomainInput.focus(); return;
-    }
-    try {
-      const data = await apiRequest("/api/v1/domains/" + encodeURIComponent(domain) + "/dns-records");
-      recordDrafts = recordDrafts.filter((r) => r.domain !== domain);
-      for (const item of data.items || []) {
-        const host = item.name || "@";
-        const value = item.address || item.text || "";
-        recordDrafts.push({
-          id: item.id || host + "|" + item.type + "|" + value, domain, type: item.type,
-          host, value, ttl: Number(item.ttl || 300), priority: item.priority ?? null, serverRecord: true,
-        });
-      }
-      renderRecordDrafts();
-      $("#recordStatus").textContent = "已读取 " + domain + " 的 " + (data.items || []).length + " 条记录。";
-      toast("线上解析记录已同步");
-    } catch (error) { $("#recordStatus").textContent = error.message || "线上解析读取失败。"; }
-  });
-
-  $("#clearRecordDrafts").addEventListener("click", () => {
-    const domain = normalizeDomain(recordDomainInput.value);
-    if (!domain) {
-      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
-      recordDomainInput.focus();
-      return;
-    }
-    const count = recordDrafts.filter((record) => record.domain === domain).length;
-    if (count === 0) {
-      $("#recordStatus").textContent = `没有可清空的 ${domain} 本地草稿。`;
-      return;
-    }
-    if (!window.confirm(`确定移除 ${domain} 的 ${count} 条本地草稿吗？线上 DNS 记录不会受影响。`)) return;
-    for (let index = recordDrafts.length - 1; index >= 0; index -= 1) {
-      if (recordDrafts[index].domain === domain) recordDrafts.splice(index, 1);
-    }
-    renderRecordDrafts();
-    $("#recordStatus").textContent = `${domain} 的本地草稿已清空，线上 DNS 记录未受影响。`;
-  });
-
-  $("#exportRecordDrafts").addEventListener("click", () => {
-    const domain = normalizeDomain(recordDomainInput.value);
-    if (!domain) {
-      $("#recordDomainHint").textContent = "请先输入有效域名，例如 example.com。";
-      recordDomainInput.focus();
-      return;
-    }
-    const drafts = recordDrafts.filter((record) => record.domain === domain);
-    if (drafts.length === 0) {
-      $("#recordStatus").textContent = `没有可导出的 ${domain} 本地草稿。`;
-      return;
-    }
-    const csvValue = (value) => {
-      const text = String(value);
-      const safeText = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-      return `"${safeText.replace(/"/g, '""')}"`;
-    };
-    const rows = [
-      ["Domain", "Host", "Type", "Value", "TTL", "Priority"],
-      ...drafts.map((record) => [
-        record.domain,
-        record.host,
-        record.type,
-        record.value,
-        record.ttl,
-        record.priority === null ? "" : record.priority,
-      ]),
-    ];
-    const csv = `\uFEFF${rows.map((row) => row.map(csvValue).join(",")).join("\r\n")}`;
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${domain}-dns-drafts.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-    $("#recordStatus").textContent = `已导出 ${drafts.length} 条 ${domain} 本地草稿；文件不包含线上 DNS 数据。`;
-  });
-
-  renderRecordDrafts();
-
-  renderSubdomainIntents();
-  if (initialPage === "domains") loadDomains();
-  if (initialPage === "orders") loadOrders();
-  if (initialPage === "home") { loadDomains(); loadOrders(); }
-
-  // Live service panels: all submissions are persisted server-side and unsupported
-  // provider actions are explicitly routed to the internal fulfillment queue.
-  function servicePanel(pageId, id, heading, description) {
-    const page=document.getElementById(pageId); if(!page || document.getElementById(id)) return document.getElementById(id);
-    const section=document.createElement("section"); section.className="commerce-section"; section.id=id;
-    const h=document.createElement("h3"); h.textContent=heading;
-    const p=document.createElement("p"); p.className="commerce-card-summary"; p.textContent=description;
-    section.append(h,p); page.append(section); return section;
-  }
-  const domainOps=servicePanel("page-domains","domainOpsPanel","域名服务申请","可提交转入、续费、域名锁、隐私、NS 和联系人等服务申请，并查询处理状态。");
-  if(domainOps){
-    const domainSearch=document.createElement("input");domainSearch.type="search";domainSearch.placeholder="搜索我的域名";domainSearch.setAttribute("aria-label","搜索我的域名");
-    const domainStatus=document.createElement("select");domainStatus.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">已到期</option><option value="pending">处理中</option>';
-    const filterDomains=()=>{document.querySelectorAll("#domainList .commerce-card").forEach(card=>{const t=card.textContent.toLowerCase();card.hidden=Boolean((domainSearch.value&&!t.includes(domainSearch.value.toLowerCase()))||(domainStatus.value&&!t.includes(domainStatus.value)));});};
-    domainSearch.addEventListener("input",filterDomains);domainStatus.addEventListener("change",filterDomains);domainOps.append(domainSearch,domainStatus);
-    const form=document.createElement("form"); form.className="stack-form";
-    form.innerHTML='<label>域名<input name="domain" required placeholder="example.com"></label><label>转移码 / EPP Code（仅转入时填写）<input name="authCode" autocomplete="off" maxlength="256" placeholder="转入域名所需授权码"></label><label>操作<select name="action"><option value="transfer_in">域名转入</option><option value="transfer_out">域名转出</option><option value="renew">域名续费</option><option value="auto_renew">自动续费设置</option><option value="domain_lock">域名锁</option><option value="whois_privacy">WHOIS 隐私</option><option value="nameservers">NS 修改</option><option value="contact_update">联系人托管</option><option value="ssl_issue">申请 SSL</option><option value="ssl_renew">续期 SSL</option><option value="force_https">强制 HTTPS</option><option value="dns_propagation">DNS 生效检测</option><option value="mail_auth_check">邮件认证检测</option><option value="expiry_monitor">到期监控</option><option value="park_domain">域名停放</option></select></label><label>申请说明<input name="details" maxlength="500" placeholder="填写必要信息"></label><button type="submit">提交服务申请</button><output aria-live="polite"></output>';
-    form.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(form),domain=normalizeDomain(String(f.get("domain")||""));if(!domain){form.querySelector("output").textContent="域名格式不正确。";return;}const out=form.querySelector("output");out.textContent="正在提交…";try{const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/actions',{method:"POST",body:{action:f.get("action"),payload:{details:f.get("details"),authCode:f.get("authCode")}}});out.textContent=(result.notice||"申请已提交。")+" 状态："+String(result.item?.status||"已提交")+(result.item?.fulfillment==="internal_queue"?"":"");form.reset();}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}});
-    domainOps.append(form);
-  }
-  const orderTools=servicePanel("page-orders","orderToolsPanel","订单检索","按关键词和状态筛选当前账号的订单。取消仅对尚未处理的订单开放。");
-  if(orderTools){
-    const search=document.createElement("input");search.type="search";search.placeholder="搜索订单编号或域名";search.setAttribute("aria-label","搜索订单");
-    const status=document.createElement("select");status.innerHTML='<option value="">全部状态</option><option>quoted</option><option>processing</option><option>payment_confirmed</option><option>succeeded</option><option>failed</option><option>expired</option><option>cancelled</option>';
-    const kind=document.createElement("select");kind.setAttribute("aria-label","订单类型");kind.innerHTML='<option value="">全部类型</option><option value="domain">域名订单</option><option value="service">服务订单</option>';
-    const output=document.createElement("output");output.textContent="输入关键词或选择类型、状态筛选订单列表。";
-    const apply=()=>{let n=0;document.querySelectorAll("#orderList .commerce-card").forEach(card=>{const typeOk=!kind.value||(kind.value==="service"?card.dataset.orderType!=="domain":card.dataset.orderType==="domain");const ok=typeOk&&(!search.value||card.textContent.toLowerCase().includes(search.value.toLowerCase()))&&(!status.value||card.textContent.includes(status.value));card.hidden=!ok;if(ok)n++;});output.textContent='显示 '+n+' 条订单';};
-    search.addEventListener("input",apply);status.addEventListener("change",apply);kind.addEventListener("change",apply);orderTools.append(search,kind,status,output);
-  }
-  const recordTools=servicePanel("page-records","recordToolsPanel","解析模板与批量工具","使用模板或批量编辑解析记录，并在提交后查看状态。");
-  if(recordTools){
-    const template=document.createElement("select");template.innerHTML='<option value="">选择解析模板</option><option value="web">网站 A + www CNAME</option><option value="mail">邮件 MX + SPF</option><option value="srv">SRV 示例</option>';
-    const bulk=document.createElement("textarea");bulk.rows=4;bulk.placeholder="批量记录，每行：类型,主机,记录值,TTL,优先级";
-    const apply=document.createElement("button");apply.type="button";apply.textContent="应用模板";
-    const submit=document.createElement("button");submit.type="button";submit.textContent="提交批量解析";
-    const output=document.createElement("output");
-    template.addEventListener("change",()=>{const d=normalizeDomain(recordDomainInput.value);if(!d){output.textContent="请先填写解析域名。";return;}const rows={web:['A,@,192.0.2.10,300,','CNAME,www,'+d+',300,'],mail:['MX,@,mail.'+d+',3600,10','TXT,@,"v=spf1 mx -all",3600,'],srv:['_service._tcp,SRV,0 5 5060 sip.'+d+',3600,']};bulk.value=(rows[template.value]||[]).join('\n');});
-    apply.addEventListener("click",()=>{const lines=bulk.value.split(/\r?\n/).filter(Boolean);if(!lines.length){output.textContent="请先选择模板或填写批量记录。";return;}output.textContent='已载入 '+lines.length+' 行；点击提交批量解析进行校验。';});
-    submit.addEventListener("click",async()=>{const domain=normalizeDomain(recordDomainInput.value);if(!domain){output.textContent="请先填写有效域名。";return;}const items=[];for(const line of bulk.value.split(/\r?\n/).filter(Boolean)){const parts=line.split(',');let [type,name,address,ttl,priority]=parts;if(type==="_service._tcp"){[name,type,address,ttl]=parts;}type=String(type||"").trim().toUpperCase();items.push({type,name:String(name||"").trim(),address:String(address||"").replace(/^"|"$/g,""),ttl:Number(ttl||300),priority:priority===""||priority===undefined?undefined:Number(priority)});}try{const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/dns-records',{method:"PUT",body:{items}});output.textContent=result.dryRun?"记录已保存，等待处理。":result.applied?"批量记录已提交。":"请求已提交，请刷新查看状态。";}catch(err){output.textContent=err.message||"批量提交失败。";}});
-    recordTools.append(template,bulk,apply,submit,output);
-  }
-  const meTools=servicePanel("page-me","meToolsPanel","托管、工单与增值服务","提交服务申请后，可在这里查看处理状态。");
-  if(meTools){
-    const form=document.createElement("form");form.className="stack-form";
-    form.innerHTML='<label>服务类型<select name="kind"><option value="instances">VPS / VPN / 代理 / 轻容器 / 静态托管</option><option value="tickets">工单 / 申诉</option><option value="monitors">HTTP / SSL / 到期 / DNS 监控</option><option value="mailRoutes">邮件转发 / 别名</option><option value="certificates">SSL 证书</option><option value="backups">备份 / 恢复</option><option value="invites">邀请 / 积分 / 代金券</option></select></label><label>申请标题<input name="title" required maxlength="160" placeholder="例如：创建轻容器实例"></label><label>关联域名<input name="domain" placeholder="example.com"></label><label>需求说明<textarea name="details" rows="3" maxlength="2000" placeholder="填写套餐、配置或问题说明"></textarea></label><button type="submit">提交申请</button><output aria-live="polite"></output></form>';
-    const queueSearch=document.createElement("input");queueSearch.type="search";queueSearch.placeholder="搜索工单、监控、证书、备份或邀请";queueSearch.setAttribute("aria-label","搜索我的服务申请");
-    const queueStatus=document.createElement("select");queueStatus.setAttribute("aria-label","筛选申请状态");queueStatus.innerHTML='<option value="">全部处理状态</option><option value="queued_for_manual_delivery">已提交 / 处理中</option><option value="mock_queued">已提交</option><option value="processed">已处理</option><option value="needs_manual">需人工</option>';
-    const list=document.createElement("div");list.className="commerce-list";const refresh=document.createElement("button");refresh.type="button";refresh.textContent="刷新我的申请";
-    queueSearch.addEventListener("input",()=>document.querySelectorAll("#managedQueueList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(queueSearch.value.toLowerCase())));
-    queueStatus.addEventListener("change",()=>document.querySelectorAll("#managedQueueList .commerce-card").forEach(card=>card.hidden=Boolean(queueStatus.value&&!card.dataset.status?.includes(queueStatus.value))));
-    list.id="managedQueueList";
-    async function loadManaged(){list.replaceChildren();const loading=document.createElement("p");loading.textContent="正在刷新申请与工单…";list.append(loading);const kinds=["instances","tickets","monitors","mailRoutes","certificates","backups","invites","domainActions"];try{const results=await Promise.all(kinds.map(kind=>apiRequest('/api/v1/managed?kind='+kind)));for(const result of results)for(const item of result.items||[]){const card=document.createElement("article");card.className="commerce-card";const title=document.createElement("b");title.textContent=item.title;const state=document.createElement("p");const labels={queued_for_manual_delivery:"已提交 · 处理中",mock_queued:"已提交",needs_manual:"需人工",processed:"已处理",completed:"已处理"};state.textContent='处理状态：'+(labels[item.status]||item.status)+' · '+new Date(item.createdAt).toLocaleString();card.dataset.status=item.status;card.append(title,state);list.append(card);}if(!list.children.length){const empty=document.createElement("p");empty.textContent="暂无服务申请。";list.append(empty);}}catch(err){const msg=document.createElement("p");msg.textContent=err.message||"暂时无法读取申请。";list.append(msg);}}
-    form.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(form),out=form.querySelector("output");out.textContent="正在提交…";try{const result=await apiRequest('/api/v1/managed',{method:"POST",body:{kind:f.get("kind"),title:f.get("title"),domain:f.get("domain"),payload:{details:f.get("details")}}});out.textContent=(result.notice||"申请已创建。")+" 状态："+String(result.item?.status||"已提交")+"。";form.reset();await loadManaged();}catch(err){out.textContent=err.message||"提交失败。";}});
-    const assetHeading=document.createElement("h3");assetHeading.textContent="我的资产";
-    const assetSearch=document.createElement("input");assetSearch.type="search";assetSearch.placeholder="搜索资产域名";assetSearch.setAttribute("aria-label","搜索我的资产");
-    const assetRefresh=document.createElement("button");assetRefresh.type="button";assetRefresh.textContent="刷新资产";
-    const assetList=document.createElement("div");assetList.className="commerce-list";
-    assetSearch.addEventListener("input",()=>document.querySelectorAll("#myAssetList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(assetSearch.value.toLowerCase())));
-    assetList.id="myAssetList";
-    async function loadMyAssets(){assetList.replaceChildren();const loading=document.createElement("p");loading.textContent="正在读取资产…";assetList.append(loading);try{const data=await apiRequest("/api/v1/domains");assetList.replaceChildren();const items=data.domains||[];if(!items.length){const empty=document.createElement("p");empty.textContent="暂无已同步域名资产。";assetList.append(empty);return;}for(const item of items){const card=document.createElement("article");card.className="commerce-card";const name=document.createElement("b");name.textContent=item.domain||item.name||"域名";const state=document.createElement("p");state.textContent="状态："+String(item.status||"状态更新中");card.append(name,state);assetList.append(card);}}catch(err){assetList.replaceChildren();const error=document.createElement("p");error.textContent=err.message||"资产读取失败";const retry=document.createElement("button");retry.type="button";retry.textContent="重试";retry.addEventListener("click",loadMyAssets);assetList.append(error,retry);}}
-    assetRefresh.addEventListener("click",loadMyAssets);
-    refresh.addEventListener("click",loadManaged);meTools.append(form,queueSearch,queueStatus,refresh,list,assetHeading,assetSearch,assetRefresh,assetList);loadManaged();loadMyAssets();
-  }
-  const homeTools=null;
-
-  document.getElementById("homePurchaseShortcut")?.addEventListener("click",()=>{renderPage("home");document.getElementById("domainInput")?.focus();document.querySelector(".search-panel")?.scrollIntoView({behavior:"smooth",block:"center"});});
-  const transferButton=document.getElementById("openTransferForm");
-  if(transferButton)transferButton.addEventListener("click",()=>openService("transfer"));
-  if (initialPage === "me") { /* panels are initialized above */ }
-  // SafeW identity and group membership are verified together at initial launch.
-})();
