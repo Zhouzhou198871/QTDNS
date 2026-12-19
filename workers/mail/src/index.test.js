@@ -37,3 +37,14 @@ test('delivery verification endpoint refuses to claim success without a configur
  const r=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key'}}),env);
  assert.equal(r.status,503);assert.equal((await r.json()).success,false);
 });
+
+test('Worker health checks the actual D1 and R2 bindings before reporting storage ready',async()=>{
+ const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})},EMAIL:{send:async()=>({messageId:'m1'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
+ assert.equal(d.mailStoreReady,true);assert.equal(d.sendReady,true);assert.equal(d.receiveReady,true);
+});
+test('Worker refuses to create mailboxes for domains without verified send and receive routes',async()=>{
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_ALLOWED_DOMAINS:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'false',MAIL_RECEIVING_DOMAINS:'',MAIL_DB:{prepare(){throw new Error('database must not be touched');}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/mailboxes',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({domain:'example.com',prefix:'test',userRef:'u1'})}),env);
+ assert.equal(r.status,503);assert.equal((await r.json()).message,'完整邮箱暂未启用，服务验证完成后即可创建。');
+});

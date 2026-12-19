@@ -848,11 +848,11 @@ function createApiServer(options = {}) {
         return send(res,200,{claims});
       }
       if(req.method==="GET"&&p==="/api/v1/email/status"){
-        const user=await auth(req,{});await emailProvider.probe();const status=emailProvider.getStatus();const permissions=await emailProvider.dns.permissions().catch(()=>({checks:{},missing:['邮件服务权限暂不可核验'],writePermissionsVerified:false}));
+        const user=await auth(req,{});await emailProvider.probe();const status=emailProvider.getStatus();const [permissions,manualDnsPermissions]=await Promise.all([emailProvider.dns.permissions().catch(()=>({checks:{},missing:['邮件服务权限暂不可核验'],writePermissionsVerified:false})),emailProvider.dnshe.permissions().catch(()=>({checks:{},missing:['DNSHE 服务权限暂不可核验'],readVerified:false,writeVerified:false}))]);
         const groups={cloudManaged:["shuji.cc.cd","xiaochu.de5.net","mtproxy.de5.net"],manualDns:["lynli.kz.ci","socks5.kz.ci","lynli.de5.net"]};
         const owned=await read(st=>[...Object.values(st.claims||{}),...Object.values(st.managedDomains||{})].filter(x=>x.userId===user.id).map(x=>{const d=String(x.domain||"").toLowerCase();return {domain:d,type:st.claims?.[d]===x?"secondary":"formal",available:!x.locked&&!['frozen','reclaimed','suspended'].includes(String(x.status||'active'))&&(!x.expiresAt||Date.parse(x.expiresAt)>Date.now()),expiresAt:x.expiresAt||null,status:x.status||'active'};}));
         const domains=await Promise.all(owned.map(async x=>({...x,control:await emailProvider.detectDnsControl(x.domain)})));
-        return send(res,200,{provider:status,permissions,modes:{forward:status.aliasEnabled,mailbox:status.mailboxEnabled,external:false},domains,groups});
+        return send(res,200,{provider:status,permissions,manualDnsPermissions,modes:{forward:status.aliasEnabled,mailbox:status.mailboxEnabled,external:false},domains,groups});
       }
       if(req.method==="POST"&&p==="/api/v1/email/mailboxes"){
         const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").toLowerCase(),prefix=String(b.prefix||"").toLowerCase();

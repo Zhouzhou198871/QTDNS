@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {EmailProvider,ImapSmtpAdapter}=require('./email-provider');
-const {CloudDns}=require('./email-dns');
+const {CloudDns,DnsheDns}=require('./email-dns');
 
 test('provider without credentials stays neutral and does not create fake mailboxes',async()=>{
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'http_mail_api',EMAIL_API_BASE:'',EMAIL_API_KEY:'',ENABLE_REAL_MAIL_PROVISION:'false'});
@@ -141,4 +141,47 @@ test('Email Routing setup cannot mutate DNS unless the independent DNS write swi
  const env={CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',ENABLE_REAL_DNS_WRITE:'false'};
  const dns=new CloudDns(env,async()=>({ok:true,json:async()=>({success:true,result:{enabled:false,status:'unconfigured'}})}));
  await assert.rejects(()=>dns.ensureRoutingReady('example.com'),e=>e.status===423);
+});
+
+test('DNSHE v2 refuses to claim access without the separate API secret',async()=>{
+ const d=new DnsheDns({DNSHE_ENABLED:'true',DNSHE_API_KEY:'key',DNSHE_API_SECRET:''},async()=>{throw new Error('must not call');});
+ const result=await d.permissions();assert.equal(d.enabled,false);assert.equal(result.readVerified,false);assert.ok(result.missing.includes('DNSHE_API_SECRET'));
+});
+test('DNSHE reads only explicitly managed domains and preserves existing record conflicts',async()=>{
+ const calls=[];const d=new DnsheDns({DNSHE_ENABLED:'true',DNSHE_API_KEY:'key',DNSHE_API_SECRET:'secret',ENABLE_REAL_DNS_WRITE:'false'},async(url,opts={})=>{
+  const u=new URL(url);calls.push({url:u.toString(),method:opts.method||'GET',body:opts.body&&JSON.parse(opts.body)});
+  if(u.searchParams.get('endpoint')==='subdomains')return {ok:true,json:async()=>({success:true,subdomains:[{id:71,full_domain:'lynli.kz.ci',status:'active'}],pagination:{has_more:false}})};
+  if(u.searchParams.get('endpoint')==='dns_records')return {ok:true,json:async()=>({success:true,records:[{id:1,type:'MX',name:'lynli.kz.ci',content:'mx.existing.test',priority:10},{id:2,type:'TXT',name:'lynli.kz.ci',content:'v=spf1 include:existing.test ~all'}]})};
+  throw new Error('unexpected endpoint');
+ });
+ const plan=await d.plan('lynli.kz.ci',[{type:'MX',name:'lynli.kz.ci',content:'mx.existing.test',priority:10},{type:'MX',name:'lynli.kz.ci',content:'mx.new.test',priority:20},{type:'TXT',name:'lynli.kz.ci',content:'v=spf1 include:existing.test ~all'}]);
+ assert.equal(plan.actions.filter(x=>x.action==='keep').length,2);assert.equal(plan.conflicts.length,1);assert.equal(plan.subdomainId,71);
+ await assert.rejects(()=>d.apply('lynli.kz.ci',[{type:'TXT',name:'_dmarc.lynli.kz.ci',content:'v=DMARC1; p=none'}]),e=>e.status===423);
+ assert.equal(calls.some(x=>x.method==='POST'),false);
+});
+test('DNSHE writes are idempotent and create only missing records when both safety gates are enabled',async()=>{
+ const calls=[];const d=new DnsheDns({DNSHE_ENABLED:'true',DNSHE_API_KEY:'key',DNSHE_API_SECRET:'secret',ENABLE_REAL_DNS_WRITE:'true'},async(url,opts={})=>{
+  const u=new URL(url);calls.push({endpoint:u.searchParams.get('endpoint'),action:u.searchParams.get('action'),method:opts.method||'GET',body:opts.body&&JSON.parse(opts.body)});
+  if(u.searchParams.get('endpoint')==='subdomains')return {ok:true,json:async()=>({success:true,subdomains:[{id:71,full_domain:'lynli.kz.ci',status:'active'}],pagination:{has_more:false}})};
+  if(u.searchParams.get('endpoint')==='dns_records'&&u.searchParams.get('action')==='list')return {ok:true,json:async()=>({success:true,records:[]})};
+  if(u.searchParams.get('endpoint')==='dns_records'&&u.searchParams.get('action')==='create')return {ok:true,json:async()=>({success:true,id:3})};
+  throw new Error('unexpected endpoint');
+ });
+ const result=await d.apply('lynli.kz.ci',[{type:'TXT',name:'_dmarc.lynli.kz.ci',content:'v=DMARC1; p=none'}]);
+ assert.equal(result.created.length,1);assert.equal(calls.filter(x=>x.method==='POST').length,1);assert.equal(calls.find(x=>x.action==='create').body.subdomain_id,71);
+});
+
+test('routing readiness requires a real ready response even when the write switch is enabled',async()=>{
+ const d=new CloudDns({CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',ENABLE_REAL_DNS_WRITE:'true'},async url=>{
+  if(String(url).includes('/user/tokens/verify'))return {ok:true,json:async()=>({success:true,result:{status:'active'}})};
+  if(String(url).includes('/email/routing/rules'))return {ok:true,json:async()=>({success:true,result:[]})};
+  if(String(url).endsWith('/email/routing'))return {ok:true,json:async()=>({success:true,result:{enabled:false,status:'disabled'}})};
+  return {ok:true,json:async()=>({success:true,result:{id:'z'}})};
+ });
+ assert.equal(await d.verifyRoutingAccess('example.com'),false);
+});
+test('Cloudflare DNS planner accepts A and AAAA without overwriting same-name records',async()=>{
+ const d=new CloudDns({CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}'},async url=>({ok:true,json:async()=>({success:true,result:String(url).includes('/dns_records?')?[{id:'a1',type:'A',name:'mail.example.com',content:'192.0.2.1'}]:[]})}));
+ const p=await d.plan('example.com',[{type:'A',name:'mail.example.com',content:'192.0.2.1'},{type:'A',name:'mail.example.com',content:'192.0.2.2'},{type:'AAAA',name:'mail.example.com',content:'2001:db8::1'}]);
+ assert.equal(p.actions.filter(x=>x.action==='keep').length,1);assert.equal(p.conflicts.length,1);assert.equal(p.actions.filter(x=>x.action==='create').length,1);
 });

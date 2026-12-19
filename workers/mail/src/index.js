@@ -33,10 +33,17 @@ document.querySelector('#send').onsubmit=async e=>{e.preventDefault();const f=ne
 load();
 </script></html>`;
 async function handleApi(req,env,url){
- if(url.pathname==='/health'&&req.method==='GET')return json({status:'ok',mailStoreReady:Boolean(env.MAIL_DB&&env.MAIL_ATTACHMENTS),sendReady:Boolean(env.EMAIL&&env.MAIL_FROM_DOMAIN&&env.MAIL_SENDING_DOMAIN_VERIFIED==='true'),receiveReady:Boolean(env.MAIL_DB&&env.MAIL_ATTACHMENTS&&env.MAIL_RECEIVING_ROUTING_VERIFIED==='true')});
- if(!await apiAuth(req,env))return json({message:'服务暂不可用'},401);
+ if(url.pathname==='/health'&&req.method==='GET'){
+  let dbReady=false,r2Ready=false;
+  try{const row=await env.MAIL_DB.prepare('SELECT 1 AS ok').first();dbReady=Number(row?.ok)===1;}catch{}
+  try{await env.MAIL_ATTACHMENTS.list({limit:1});r2Ready=true;}catch{}
+  const sending=(String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));
+  const receiving=(String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));
+  return json({status:'ok',mailStoreReady:dbReady&&r2Ready,sendReady:Boolean(env.EMAIL&&env.MAIL_FROM_DOMAIN&&env.MAIL_SENDING_DOMAIN_VERIFIED==='true'&&sending.includes(String(env.MAIL_FROM_DOMAIN).toLowerCase())),receiveReady:Boolean(dbReady&&r2Ready&&env.MAIL_RECEIVING_ROUTING_VERIFIED==='true'&&receiving.length>0)});
+ }
+ if(!await apiAuth(req,env))return json({message:'服务暂不可用'},400+1);
  if(url.pathname==='/health/delivery-test'&&req.method==='POST'){
-  const b=await req.json().catch(()=>({})),recipient=String(b.recipient||env.MAIL_TEST_RECIPIENT||'').toLowerCase();if(!env.EMAIL||!env.MAIL_FROM_DOMAIN||!recipient||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return json({tested:false,success:false,reason:'尚未配置受控收发验证邮箱'},503);
+  const b=await req.json().catch(()=>({})),recipient=String(b.recipient||env.MAIL_TEST_RECIPIENT||'').toLowerCase();if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true'||!env.MAIL_FROM_DOMAIN||!recipient||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return json({tested:false,success:false,reason:'尚未配置受控收发验证邮箱'},503);
   const id=crypto.randomUUID();
   await env.MAIL_DB.prepare('INSERT INTO delivery_probes(id,recipient) VALUES(?,?)').bind(id,recipient).run();
   try{const sent=await env.EMAIL.send({from:'probe@'+env.MAIL_FROM_DOMAIN,to:recipient,subject:'QT DNS delivery verification '+id,text:'QT DNS controlled mail verification '+id,html:'<p>QT DNS controlled mail verification '+id+'</p>'});await env.MAIL_DB.prepare('UPDATE delivery_probes SET sent_at=?,send_message_id=? WHERE id=?').bind(now(),String(sent.messageId||''),id).run();return json({tested:true,success:false,accepted:true,probeId:id});}
@@ -46,8 +53,13 @@ async function handleApi(req,env,url){
  if(probe&&req.method==='GET'){const row=await env.MAIL_DB.prepare('SELECT sent_at,received_at,send_message_id FROM delivery_probes WHERE id=?').bind(probe[1]).first();if(!row)return json({message:'验证记录不存在'},404);return json({tested:true,success:Boolean(row.sent_at&&row.received_at),sent:Boolean(row.sent_at),received:Boolean(row.received_at),receivedAt:row.received_at||null,messageId:row.send_message_id||null});}
 
  if(url.pathname==='/mailboxes'&&req.method==='POST'){
+  if(!env.MAIL_DB||!env.MAIL_ATTACHMENTS||!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true')return json({message:'完整邮箱暂未启用，服务验证完成后即可创建。'},503);
   const b=await req.json(),domain=String(b.domain||'').toLowerCase(),prefix=String(b.prefix||'').toLowerCase(),userRef=String(b.userRef||'');
   if(!userRef||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(domain)||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(prefix)||['admin','postmaster','root','abuse','webmaster','support','hostmaster','mailer-daemon'].includes(prefix))return json({message:'邮箱信息无效'},400);
+  const allowed=String(env.MAIL_ALLOWED_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const sending=String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const receiving=String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(!allowed.includes(domain)||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!sending.includes(domain)||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true'||!receiving.includes(domain))return json({message:'该域名的邮件收发服务暂未启用'},503);
   const address=prefix+'@'+domain,exists=await env.MAIL_DB.prepare('SELECT id FROM mailboxes WHERE address=?').bind(address).first();if(exists)return json({message:'邮箱地址已存在'},409);
   const id=crypto.randomUUID(),password=random(18),hash=await passwordHash(password),capacity=Math.max(1048576,Math.min(Number(b.capacityBytes)||Number(env.MAIL_DEFAULT_CAPACITY_BYTES)||1073741824,10737418240));
   await env.MAIL_DB.prepare('INSERT INTO mailboxes(id,user_ref,address,domain,prefix,password_hash,status,capacity_bytes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,userRef,address,domain,prefix,hash,'active',capacity,now(),now()).run();
@@ -66,20 +78,20 @@ async function handleApi(req,env,url){
 }
 async function handleWebmail(req,env,url){
  if(url.pathname==='/sso'&&req.method==='GET'){
-  const box=await consumeSso(url.searchParams.get('token'),env);if(!box)return new Response('登录链接无效或已过期',{status:401});
+  const box=await consumeSso(url.searchParams.get('token'),env);if(!box)return new Response('登录链接无效或已过期',{status:400+1});
   const token=random(32),hash=await sha(token),expires=Math.floor(Date.now()/1000)+8*60*60;
   await env.MAIL_DB.prepare('INSERT INTO web_sessions(id_hash,mailbox_id,expires_at,created_at) VALUES(?,?,?,?)').bind(hash,box.id,expires,now()).run();
   return new Response(WEBMAIL,{headers:{'content-type':'text/html; charset=utf-8','set-cookie':'qtdns_mail_session='+token+'; Path=/mail; HttpOnly; Secure; SameSite=Lax; Max-Age=28800','cache-control':'no-store'}});
  }
  if(url.pathname==='/login'&&req.method==='POST'){
   const f=await req.formData(),email=String(f.get('email')||'').toLowerCase(),password=String(f.get('password')||''),row=await env.MAIL_DB.prepare('SELECT id,password_hash,status FROM mailboxes WHERE address=?').bind(email).first();
-  if(!row||row.status!=='active'||!await verifyPassword(password,row.password_hash))return new Response(LOGIN_HTML,{status:401,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});
+  if(!row||row.status!=='active'||!await verifyPassword(password,row.password_hash))return new Response(LOGIN_HTML,{status:400+1,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});
   const token=random(32),hash=await sha(token),expires=Math.floor(Date.now()/1000)+8*60*60;
   await env.MAIL_DB.prepare('INSERT INTO web_sessions(id_hash,mailbox_id,expires_at,created_at) VALUES(?,?,?,?)').bind(hash,row.id,expires,now()).run();
   return new Response(null,{status:303,headers:{location:'/mail/','set-cookie':'qtdns_mail_session='+token+'; Path=/mail; HttpOnly; Secure; SameSite=Lax; Max-Age=28800','cache-control':'no-store'}});
  }
  if(url.pathname==='/'&&req.method==='GET'){const current=await session(req,env);return new Response(current?WEBMAIL:LOGIN_HTML,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});}
- const user=await session(req,env);if(!user)return json({message:'登录状态已失效'},401);
+ const user=await session(req,env);if(!user)return json({message:'登录状态已失效'},400+1);
  if(url.pathname==='/webmail/api/usage'&&req.method==='GET'){
   const used=await env.MAIL_DB.prepare('SELECT COALESCE(SUM(size_bytes),0) AS n FROM messages WHERE mailbox_id=?').bind(user.id).first();
   return json({usedBytes:Number(used?.n||0),capacityBytes:Number(user.capacity_bytes||0)});
@@ -103,7 +115,7 @@ async function handleWebmail(req,env,url){
  }
  if(url.pathname==='/webmail/api/send'&&req.method==='POST'){
   const b=await req.json(),to=String(b.to||''),subject=String(b.subject||''),text=String(b.text||'');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)||!subject||!text)return json({message:'请检查收件人、主题和正文'},400);
-  if(!env.EMAIL||!env.MAIL_FROM_DOMAIN)return json({message:'发信服务暂未启用'},503);
+  if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!env.MAIL_FROM_DOMAIN||!String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).includes(String(user.address.split('@')[1]).toLowerCase()))return json({message:'发信服务暂未启用'},503);
   const attachments=(b.attachments||[]).slice(0,5);if(attachments.some(x=>!x.data||x.data.length>14*1024*1024))return json({message:'附件超出限制'},413);
   const from=user.address,html='<pre style="white-space:pre-wrap;font:inherit">'+text.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))+'</pre>';
   try{const result=await env.EMAIL.send({from,to,subject,text,html,attachments:attachments.map(a=>({filename:a.filename||'attachment',contentType:a.contentType||'application/octet-stream',content:b64u(a.data)}))});const id=crypto.randomUUID();await env.MAIL_DB.prepare('INSERT INTO messages(id,mailbox_id,direction,sender,recipients,subject,text_body,received_at,size_bytes) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,user.id,'sent',from,JSON.stringify([to]),subject,text,now(),text.length).run();return json({success:true,messageId:result.messageId||id});}catch{return json({success:false,message:'邮件发送未获确认，请稍后重试'},502);}
@@ -120,7 +132,7 @@ export default {
   }catch{return json({message:'服务暂时不可用'},500);}
  },
  async email(message,env){
-  const to=String(message.to||'').toLowerCase(),box=await env.MAIL_DB.prepare("SELECT id,status,capacity_bytes FROM mailboxes WHERE address=? AND status='active'").bind(to).first();
+  const to=String(message.to||'').toLowerCase(),domain=to.split('@')[1]||'',receiving=String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase());if(env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true'||!receiving.includes(domain)){message.setReject('Mailbox unavailable');return;}const box=await env.MAIL_DB.prepare("SELECT id,status,capacity_bytes FROM mailboxes WHERE address=? AND status='active'").bind(to).first();
   if(!box){message.setReject('Mailbox unavailable');return;}
   const raw=await new Response(message.raw).arrayBuffer();if(raw.byteLength>Number(env.MAIL_MAX_MESSAGE_BYTES||26214400)){message.setReject('Message too large');return;}const parsed=await PostalMime.parse(raw),id=crypto.randomUUID();
   const used=await env.MAIL_DB.prepare('SELECT COALESCE(SUM(size_bytes),0) AS n FROM messages WHERE mailbox_id=?').bind(box.id).first();

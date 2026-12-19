@@ -4,21 +4,20 @@ compatibility_date = "2026-12-19"
 workers_dev = true
 
 [vars]
-MAIL_FROM_DOMAIN = ""
+MAIL_FROM_DOMAIN = "xiaochu.de5.net"
+MAIL_ALLOWED_DOMAINS = "shuji.cc.cd,xiaochu.de5.net,mtproxy.de5.net"
+MAIL_SENDING_DOMAINS = ""
+MAIL_RECEIVING_DOMAINS = ""
 MAIL_MAX_MESSAGE_BYTES = "26214400"
 MAIL_DEFAULT_CAPACITY_BYTES = "1073741824"
 MAIL_SENDING_DOMAIN_VERIFIED = "false"
 MAIL_RECEIVING_ROUTING_VERIFIED = "false"
-MAIL_TEST_RECIPIENT = ""
+MAIL_TEST_RECIPIENT = "admin@xiaochu.de5.net"
 
 [[d1_databases]]
 binding = "MAIL_DB"
 database_name = "qtdns-mail"
-database_id = "REPLACE_AFTER_DATABASE_CREATION"
+database_id = "99df42ea-4b84-4cbe-8c53-2f2a8eef8b42"
+migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "MAIL_ATTACHMENTS"
-bucket_name = "qtdns-mail-attachments"
 
-[[send_email]]
-name = "EMAIL"
