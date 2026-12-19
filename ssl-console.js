@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-const GROUP_FALLBACK="https://sfw.bar/DNSJLQ",safeW=window.SafeW&&window.SafeW.WebApp,apiBase=String(window.QTDNS_API_BASE||window.location.origin).replace(/\/+$/,"");
+const GROUP_FALLBACK="https://t.me/DNSJLQ",safeW=window.SafeW&&window.SafeW.WebApp,apiBase=String(window.QTDNS_API_BASE||window.location.origin).replace(/\/+$/,"");
 const $=(s,r=document)=>r.querySelector(s);
 async function request(path){const headers={Accept:"application/json"};if(safeW&&safeW.initData)headers["X-SafeW-Init-Data"]=safeW.initData;try{const id=localStorage.getItem("qtdns-device-id");if(id)headers["X-Device-Id"]=id;}catch{}const response=await fetch(apiBase+path,{headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||"暂时无法读取，请稍后重试。");return data;}
 async function loadOfficialGroup(){try{const data=await request("/api/v1/public/config"),url=String(data.officialGroupUrl||"");if(/^https:\/\//i.test(url)){window.QTDNS_OFFICIAL_GROUP_URL=url;document.querySelectorAll("[data-official-group-link]").forEach(a=>a.href=url);}}catch{}}
