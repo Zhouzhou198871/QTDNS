@@ -15,19 +15,19 @@ test("orders are reachable from My and have a back action plus search/filter/ref
  assert.ok(html.includes('data-back="true"'));assert.ok(app.includes('querySelectorAll("[data-back]")'));assert.ok(html.includes("orderSearchInput"));assert.ok(html.includes("orderStatusFilter"));assert.ok(html.includes("refreshOrders"));
  assert.ok(app.includes('apiRequest("/api/v1/orders")'));
 });
-test("eight automation shortcut cards open independent service views",()=>{
- for(const id of ["subdomains","purchase","transfer","gift","mail","dns","orders","points"])assert.ok(html.includes('data-service="'+id+'"'));
+test("twelve automation shortcut cards open independent service views",()=>{
+ for(const id of ["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","sending","monitoring"])assert.ok(html.includes('data-service="'+id+'"'));
  for(const id of ["subdomains","purchase","transfer","gift","mail","points"])assert.ok(app.includes(id+':{title:'));
  assert.ok(app.includes('dns:{title:"DNS 解析查询"'));
  assert.ok(app.includes('apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/dns-records")'));
  assert.ok(app.includes('form.elements.filter'));
  assert.ok(app.includes('DNS 解析查询'));
- assert.ok(app.includes('if(key==="orders"){const from=navigationStack'));
+ assert.ok(app.includes('if(key==="orders"){const back=$("#orderBackButton")'));
  assert.ok(app.includes("function openService(key)"));
 });
-test("eight shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
+test("twelve shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
  const block=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf('</div>',html.indexOf('<div class="shortcut-grid"'))+6);
- const ids=["subdomains","purchase","transfer","gift","mail","dns","orders","points"];
+ const ids=["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","sending","monitoring"];
  for(const id of ids){
   const start=block.indexOf('data-service="'+id+'"');
   assert.notEqual(start,-1,"missing shortcut card "+id);
@@ -37,9 +37,9 @@ test("eight shortcut cards use accessible local inline SVG icons and preserve th
   assert.ok(card.includes('aria-hidden="true"'),"missing decorative accessibility marker for "+id);
   assert.ok(/<(path|circle|rect|ellipse)\b/.test(card),"SVG has no vector geometry for "+id);
  }
- assert.equal((block.match(/<svg\b/g)||[]).length,8);
+ assert.equal((block.match(/<svg\b/g)||[]).length,12);
  assert.equal((block.match(/<i>/g)||[]).length,0);
- assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,8);
+ assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,12);
  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
  assert.ok(css.includes(".shortcut-icon svg"));
  assert.ok(css.includes("-webkit-line-clamp: 2"));
@@ -362,4 +362,31 @@ test("full customer-facing assets pass the strict QT DNS white-label wording sca
  const source=html+"\n"+app+"\n"+css;
  const forbidden=["Cloudflare","DNSHE","Spaceship","Resend","CloudMail","cf-mail","Mox","Mailcow","Worker","上游","注册商","注册局","接口","401"];
  for(const word of forbidden)assert.equal(source.includes(word),false,"public asset contains "+word);
+});
+test("orders page has one unified filter toolbar, a vector empty state and real detail/cancel interactions",()=>{
+ const section=html.slice(html.indexOf('id="page-orders"'),html.indexOf('</section>',html.indexOf('id="page-orders"')));
+ assert.equal((section.match(/id="orderSearchInput"/g)||[]).length,1);
+ assert.equal((section.match(/id="orderStatusFilter"/g)||[]).length,1);
+ assert.equal((section.match(/id="orderTypeFilter"/g)||[]).length,1);
+ assert.equal(section.includes("订单检索"),false);
+ assert.equal(section.includes('<div class="empty-icon">单</div>'),false);
+ assert.ok(section.includes('<svg viewBox="0 0 72 72"'));
+ assert.ok(section.includes('id="orderConfirmDialog"'));
+ assert.ok(app.includes('orderConfirmYes'));
+ assert.ok(app.includes('orderPageSize=10'));
+ assert.ok(app.includes('normalizedOrderStatus'));
+ assert.ok(app.includes('查看详情'));
+ assert.ok(app.includes('navigator.clipboard.writeText(String(order.id'));
+});
+test("four automation cards have independent routes, status refresh, search and real records",()=>{
+ for(const id of ["ssl","sites","sending","monitoring"]){
+  assert.ok(html.includes('id="page-'+id+'"'));
+  assert.ok(html.includes('id="'+id+'Content"'));
+  assert.ok(app.includes(id+':{title:'));
+  assert.ok(app.includes('apiRequest("/api/v1/automation/"+key)'));
+ }
+ for(const path of ["ssl","sites","sending","monitoring"])assert.ok(html.includes('data-service="'+path+'"'));
+ assert.ok(app.includes('function loadAutomationService'));
+ assert.ok(app.includes('data.items'));
+ assert.ok(app.includes('actionAvailable!==true'));
 });

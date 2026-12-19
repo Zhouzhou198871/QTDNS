@@ -1,8 +1,8 @@
-/* QT DNS asset build: 2026.12.19-mail-r9 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r9";
+/* QT DNS asset build: 2026.12.19-orders-automation-r1 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.19-orders-automation-r1";
 (() => {
   const $ = (selector) => document.querySelector(selector);
-  const pages = ["home", "domains", "orders", "records", "me", "service"];
+  const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "sending", "monitoring"];
   const toast = (message) => {
     const element = $("#toast");
     element.textContent = message;
@@ -372,15 +372,57 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r9";
     gift:{title:"域名赠送",description:"站内好友过户、正式域名转出与好友领取链接。",kind:"gift"},
     mail:{title:"域名邮箱",description:"开通域名邮箱，管理邮箱账号、别名与转发规则。",kind:"mail"},
     points:{title:"积分商城",description:"查看积分、签到方式、兑换和奖励记录。",kind:"points"},
-    dns:{title:"DNS 解析查询",description:"输入本人域名，查询解析记录与当前状态。",kind:"dns"}
+    dns:{title:"DNS 解析查询",description:"输入本人域名，查询解析记录与当前状态。",kind:"dns"},
+    ssl:{title:"SSL 证书",description:"管理本人域名的证书状态、到期提醒与续期记录。",page:"ssl"},
+    sites:{title:"静态站点",description:"选择站点方案、绑定本人域名并查看部署状态。",page:"sites"},
+    sending:{title:"发信服务",description:"查看发信域名认证、测试入口与发送记录。",page:"sending"},
+    monitoring:{title:"监控告警",description:"管理域名、解析、证书与站点的巡检提醒。",page:"monitoring"}
   };
   function serviceNode(tag,attrs={},textValue=""){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs))if(k==="class")n.className=v;else n.setAttribute(k,v);if(textValue)n.textContent=textValue;return n;}
+  const automationServiceMeta={
+    ssl:{title:"证书管理",kind:"ssl",pending:"证书申请与自动续期暂未开启。",empty:"暂无证书记录",action:"申请证书"},
+    sites:{title:"站点部署",kind:"site",pending:"站点部署能力暂未开启。",empty:"暂无站点部署记录",action:"创建站点"},
+    sending:{title:"发信通道",kind:"sending",pending:"发信通道尚未完成验证，测试发送暂不可用。",empty:"暂无发送记录",action:"测试发送"},
+    monitoring:{title:"巡检规则",kind:"monitoring",pending:"自动巡检与通知规则暂未开启。",empty:"暂无监控记录",action:"新增监控规则"}
+  };
+  async function loadAutomationService(key,root){
+    const meta=automationServiceMeta[key];if(!meta||!root)return;
+    root.replaceChildren();
+    const overview=serviceNode("section",{class:"automation-overview"});
+    overview.append(serviceNode("div",{class:"automation-overview-copy"},meta.pending));
+    const badge=serviceNode("span",{class:"automation-state-badge is-pending"},"待开启");
+    overview.append(badge);
+    const action=serviceNode("button",{type:"button",class:"automation-primary",disabled:"disabled"},meta.action);
+    overview.append(action);
+    const toolbar=serviceNode("div",{class:"automation-toolbar"});
+    const search=serviceNode("input",{type:"search",placeholder:"搜索域名、资源或处理摘要","aria-label":"搜索服务记录"});
+    const filter=serviceNode("select",{"aria-label":"筛选记录状态"});
+    filter.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="pending">待处理</option><option value="processing">处理中</option><option value="failed">失败</option><option value="expired">已到期</option>';
+    const refresh=serviceNode("button",{type:"button",class:"automation-refresh"},"刷新状态");
+    toolbar.append(search,filter,refresh);
+    const status=serviceNode("p",{class:"automation-status","role":"status","aria-live":"polite"},"正在读取服务状态…");
+    const list=serviceNode("div",{class:"automation-record-list"});
+    const rules=serviceNode("section",{class:"automation-rule-note"});
+    const ruleText=key==="ssl"?"支持本人域名证书状态、有效期与续期记录；尚未开放时不会显示为已签发。":key==="sites"?"可用于模板页、静态页与跳转页；部署状态以真实记录为准。":key==="sending"?"认证完成后可进行单次测试发送，并查看真实发送结果。":"可监控域名到期、解析变化、网页状态与证书有效期；异常只提醒，不自动修改记录。";
+    rules.append(serviceNode("b",{},meta.title+"说明"),serviceNode("p",{},ruleText));
+    root.append(overview,toolbar,status,list,rules);
+    let rows=[];
+    const labels={active:"正常",pending:"待处理",pending_verification:"待验证",processing:"处理中",failed:"失败",expired:"已到期",disabled:"已停用",deployed:"已部署",succeeded:"已完成"};
+    const render=()=>{list.replaceChildren();const q=search.value.trim().toLowerCase(),st=filter.value;const shown=rows.filter(x=>(!q||(String(x.domain||x.resource||x.name||"")+" "+String(x.summary||x.subject||"")+" "+String(x.id||"")).toLowerCase().includes(q))&&(!st||String(x.status||"pending")===st));for(const item of shown){const card=serviceNode("article",{class:"automation-record"});const head=serviceNode("div",{class:"automation-record-head"});head.append(serviceNode("b",{},String(item.domain||item.resource||item.name||"服务记录")),serviceNode("span",{class:"automation-state-badge "+(item.status==="active"||item.status==="succeeded"||item.status==="deployed"?"is-success":"is-pending")},labels[item.status]||"状态待更新"));card.append(head,serviceNode("p",{},String(item.summary||item.subject||item.description||"记录状态以服务端最新结果为准。")));const metaLine=[item.expiresAt?"到期："+new Date(item.expiresAt).toLocaleString():"",item.updatedAt?"更新："+new Date(item.updatedAt).toLocaleString():"",item.createdAt?"创建："+new Date(item.createdAt).toLocaleString():""].filter(Boolean).join(" · ");if(metaLine)card.append(serviceNode("small",{},metaLine));list.append(card);}if(!shown.length)list.append(serviceNode("div",{class:"automation-empty"},rows.length?"没有符合条件的记录。":meta.empty));};
+    const refreshRows=async()=>{refresh.disabled=true;status.textContent="正在同步最新状态…";try{const data=await apiRequest("/api/v1/automation/"+key);rows=Array.isArray(data.items)?data.items:[];const ready=data.ready===true;badge.textContent=ready?"已就绪":"待开启";badge.classList.toggle("is-success",ready);badge.classList.toggle("is-pending",!ready);overview.querySelector(".automation-overview-copy").textContent=data.notice||meta.pending;action.disabled=!ready||data.actionAvailable!==true;action.onclick=async()=>{if(key!=="sending"||action.disabled)return;action.disabled=true;action.textContent="发送测试中…";try{const result=await apiRequest("/api/v1/automation/sending/test",{method:"POST",body:{}});toast(result.result?.success?"测试发送已确认":"测试发送未完成");await refreshRows();}catch(e){toast(e.message||"测试发送未完成");}finally{action.textContent=meta.action;action.disabled=!ready||data.actionAvailable!==true;}};if(key==="sending"&&data.sendingDomain)overview.append(serviceNode("small",{class:"automation-domain"},"发信域名："+data.sendingDomain));status.textContent=(ready?"服务状态已更新。":"当前服务暂未开放。")+" · "+rows.length+" 条记录";render();}catch(e){rows=[];status.textContent=e.message||"服务状态暂时无法读取，请稍后刷新。";render();}finally{refresh.disabled=false;}};
+    search.addEventListener("input",render);filter.addEventListener("change",render);refresh.addEventListener("click",refreshRows);
+    refreshRows();
+  }
+
+  if(automationServiceMeta[initialPage])loadAutomationService(initialPage,$("#"+initialPage+"Content"));
   async function openService(key){
-    if(key==="orders"){const from=navigationStack[navigationStack.length-1]||"home";const back=$("#orderBackButton");back.dataset.go=from==="me"?"me":from;back.textContent=from==="me"?"‹ 返回我的":"‹ 返回";showTab("orders");return;}
-    const def=serviceDefinitions[key];if(!def)return;const from=navigationStack[navigationStack.length-1]||"home";const back=$("#serviceBackButton");back.dataset.go=from==="service"?"home":from;back.textContent=from==="me"?"‹ 返回我的":from==="domains"?"‹ 返回域名":"‹ 返回首页";
+    if(key==="orders"){const back=$("#orderBackButton");back.dataset.go="home";back.textContent="‹ 返回首页";showTab("orders");return;}
+    const def=serviceDefinitions[key];if(!def)return;const from=navigationStack[navigationStack.length-1]||"home",targetPage=def.page||"service";
+    const back=$("#"+(def.page?key:"service")+"BackButton");if(back){back.dataset.go=from==="service"?"home":from;back.textContent=from==="me"?"‹ 返回我的":from==="domains"?"‹ 返回域名":"‹ 返回首页";}
+    if(def.page){const root=$("#"+key+"Content");showTab(targetPage);await loadAutomationService(key,root);return;}
     $("#servicePageTitle").textContent=def.title;$("#servicePageDescription").textContent=def.description;
     const root=$("#servicePageContent");root.replaceChildren();showTab("service");
-    const loading=serviceNode("div",{class:"skeleton-card"},"正在加载…");root.append(loading);
+    const loading=serviceNode("div",{class:"skeleton-card"});root.append(loading);
     try{
       root.replaceChildren();
       if(key==="dns"){
@@ -720,83 +762,63 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r9";
     });
   }
 
-  function renderOrderList() {
-    const list = $("#orderList");
-    list.replaceChildren();
-    const orders = [
-      ...serverOrders.map((order) => ({ ...order, localDraft: false })),
-      ...localOrderDrafts.map((order) => ({ ...order, localDraft: true })),
-    ];
-    if (orders.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "empty-card";
-      const icon = document.createElement("div");
-      icon.className = "empty-icon";
-      icon.textContent = "单";
-      const title = document.createElement("b");
-      title.textContent = "暂无订单数据";
-      const description = document.createElement("p");
-      description.textContent = "订单状态会在这里同步。";
-      empty.append(icon, title, description);
-      list.append(empty);
-      return;
-    }
-
-    orders.forEach((order) => {
-      const card = document.createElement("article");
-      card.className = "commerce-card";
-      card.dataset.orderType=String(order.kind||order.type||"domain").toLowerCase();
-      const heading = document.createElement("div");
-      heading.className = "commerce-card-heading";
-      const title = document.createElement("b");
-      title.textContent = order.localDraft ? "本地购买意向" : `订单 ${String(order.id || "")}`;
-      const status = document.createElement("span");
-      status.className = order.localDraft ? "draft-badge" : "service-badge";
-      status.textContent = order.localDraft ? "草稿 · 非订单" : String(order.status || "状态未知");
-      heading.append(title, status);
-      const items = document.createElement("p");
-      items.className = "commerce-card-summary";
-      const domains = Array.isArray(order.items) ? order.items.map((item) => (item.domain || "域名") + "（" + (Number(item.years) || 1) + " 年）") : [];
-      if (domains.length === 0 && order.domain) domains.push(order.domain + "（" + (Number(order.years) || 1) + " 年）");
-      items.textContent = domains.length ? domains.join("、") : "未返回域名明细";
-      card.append(heading, items);
-      if (!order.localDraft) {
-        const meta=document.createElement("p");meta.className="commerce-card-summary";
-        meta.textContent="金额："+String(order.currency||"")+" "+String(order.amount??"--")+" · 支付："+String(order.paymentStatus||"未知")+" · 注册："+String(order.registrationStatus||"未知");
-        const actions=document.createElement("div");actions.className="commerce-card-actions";
-        const detail=document.createElement("button");detail.type="button";detail.textContent="刷新状态";
-        detail.addEventListener("click",async()=>{detail.disabled=true;try{const r=await apiRequest("/api/v1/orders/"+encodeURIComponent(order.id)+"/status");Object.assign(order,r.order||{});$("#orderStatus").textContent="订单状态已更新。";await loadOrders();}catch(e){$("#orderStatus").textContent=e.message||"订单状态刷新失败";}finally{detail.disabled=false;}});
-        actions.append(detail);
-        if(["quoted","failed","expired"].includes(order.status)){const cancel=document.createElement("button");cancel.type="button";cancel.textContent="取消订单";cancel.addEventListener("click",async()=>{cancel.disabled=true;try{await apiRequest("/api/v1/orders/"+encodeURIComponent(order.id)+"/cancel",{method:"POST",body:{}});$("#orderStatus").textContent="订单已取消。";await loadOrders();}catch(e){$("#orderStatus").textContent=e.message||"取消失败";cancel.disabled=false;}});actions.append(cancel);}
-        if(["failed","expired","cancelled"].includes(order.status)){const retry=document.createElement("button");retry.type="button";retry.textContent="重新报价";retry.addEventListener("click",()=>{purchaseCart.push({domain:order.domain,years:order.years||1,availability:"重新查询报价"});renderPurchaseCart();showTab("home");$("#cartStatus").textContent="已将域名放回待购清单；需要重新查询报价，未创建新订单。";});actions.append(retry);}
-        const more=document.createElement("small");more.className="commerce-card-note";more.textContent="订单处理进度以最新状态为准。";
-        const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="订单详情";const pre=document.createElement("pre");pre.textContent=JSON.stringify({订单号:order.id,域名:order.domain,年限:order.years,金额:order.amount,币种:order.currency,订单状态:order.status,支付状态:order.paymentStatus,注册状态:order.registrationStatus,创建时间:order.createdAt,更新时间:order.updatedAt},null,2);details.append(summary,pre);
-        card.append(meta,actions,more,details);
-      }
-      if (order.localDraft) {
-        const note = document.createElement("small");
-        note.className = "commerce-card-note";
-        note.textContent = "仅保存在当前页面会话，未提交订单，也未产生费用。";
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "text-button danger-text";
-        remove.textContent = "删除本地草稿";
-        remove.setAttribute("aria-label", `删除本地购买意向 ${order.id}`);
-        remove.addEventListener("click", () => {
-          const index = localOrderDrafts.findIndex((draft) => draft.id === order.id);
-          if (index < 0) return;
-          localOrderDrafts.splice(index, 1);
-          renderOrderList();
-          $("#orderStatus").textContent = "待购意向已删除。";
-        });
-        const actions = document.createElement("div");
-        actions.className = "commerce-card-actions";
-        actions.append(remove);
-        card.append(note, actions);
-      }
-      list.append(card);
+  let orderPage=1,orderPageSize=10,orderSearchTimer=null,pendingCancelOrder=null;
+  const orderTypeLabels={domain:"域名服务",email_quota:"邮箱与配额",points:"积分兑换",ssl:"SSL 证书",site:"站点部署",sending:"发信服务",monitoring:"监控告警"};
+  const orderStatusLabels={quoted:"待处理",pending:"待处理",payment_confirmed:"待处理",charging:"处理中",processing:"处理中",pending_verification:"处理中",pending_dns:"处理中",succeeded:"已完成",active:"已完成",deployed:"已完成",cancelled:"已取消",expired:"失败",failed:"失败",rolled_back:"已回滚",refunded:"已回滚",disabled:"已取消"};
+  function normalizedOrderStatus(value){return orderStatusLabels[String(value||"").toLowerCase()]||"状态待确认";}
+  function normalizedOrderType(order){const raw=String(order.kind||order.type||"domain").toLowerCase();if(["email","mailbox","mail_quota","alias","email_quota"].includes(raw))return "email_quota";if(["points","redeem","points_redemption"].includes(raw))return "points";if(["ssl","certificate","certificates"].includes(raw))return "ssl";if(["site","sites","static_site","deployment"].includes(raw))return "site";if(["sending","email_sending","mail_send"].includes(raw))return "sending";if(["monitor","monitoring","alert"].includes(raw))return "monitoring";return "domain";}
+  function orderResource(order){const values=[];if(order.domain)values.push(order.domain);if(order.email||order.address)values.push(order.email||order.address);if(order.resource)values.push(order.resource);if(order.prefix)values.push(order.prefix);if(order.capacityBytes)values.push((Number(order.capacityBytes)/1073741824)+"GB");if(Array.isArray(order.items))values.push(...order.items.map(x=>x.domain||x.resource||""));return values.filter(Boolean).join(" · ")||"—";}
+  function renderOrderList(){
+    const list=$("#orderList");if(!list)return;list.replaceChildren();
+    const query=$("#orderSearchInput")?.value.trim().toLowerCase()||"",type=$("#orderTypeFilter")?.value||"",state=$("#orderStatusFilter")?.value||"";
+    const all=serverOrders.map(order=>({...order,normalizedType:normalizedOrderType(order),normalizedStatus:normalizedOrderStatus(order)}));
+    const filtered=all.filter(o=>{const hay=[o.id,o.domain,o.email,o.address,o.resource,o.summary,o.subject,o.description,orderTypeLabels[o.normalizedType]].join(" ").toLowerCase();return(!query||hay.includes(query))&&(!type||o.normalizedType===type)&&(!state||String(o.status||"quoted").toLowerCase()===state||o.normalizedStatus===orderStatusLabels[state]);});
+    $("#orderCountLabel").textContent=filtered.length+" 笔订单";
+    const shown=filtered.slice(0,orderPage*orderPageSize);
+    if(!shown.length){
+      const empty=document.createElement("div");empty.className="orders-empty";
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 72 72");svg.setAttribute("aria-hidden","true");svg.innerHTML='<rect x="18" y="10" width="36" height="50" rx="7"/><path d="M27 25h18M27 34h18M27 43h11M45 53l5 5 10-12"/>';
+      const title=serviceNode("b",{},"还没有匹配的订单"),note=serviceNode("p",{},"提交服务申请后，订单进度会在这里持续更新。"),go=serviceNode("button",{type:"button"},"去选购服务");go.addEventListener("click",()=>showTab("home"));empty.append(svg,title,note,go);list.append(empty);
+    }else shown.forEach(order=>{
+      const card=document.createElement("article");card.className="orders-card";
+      const top=document.createElement("div");top.className="orders-card-top";
+      const idbox=document.createElement("div");idbox.className="orders-id";idbox.append(serviceNode("small",{},"订单编号"),serviceNode("b",{},String(order.id||"—")));
+      const copy=document.createElement("button");copy.type="button";copy.className="orders-copy";copy.textContent="复制编号";copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(String(order.id||""));toast("订单编号已复制");}catch{toast("复制暂不可用，请长按编号复制");}});
+      const badge=document.createElement("span");badge.className="orders-status "+(order.normalizedStatus==="已完成"?"is-success":order.normalizedStatus==="失败"||order.normalizedStatus==="已回滚"?"is-danger":"is-pending");badge.textContent=order.normalizedStatus;
+      top.append(idbox,copy,badge);card.append(top);
+      const resource=document.createElement("div");resource.className="orders-resource";resource.append(serviceNode("span",{},orderTypeLabels[order.normalizedType]||"服务订单"),serviceNode("b",{},orderResource(order)));card.append(resource);
+      const amount=order.pointsSpent!==undefined?String(order.pointsSpent)+" 积分":order.points!==undefined?String(order.points)+" 积分":order.amount!==undefined?(String(order.currency||"CNY")+" "+String(order.amount)):"按服务记录";
+      const summary=document.createElement("p");summary.className="orders-summary";summary.textContent=String(order.summary||order.subject||order.description||"处理状态以服务端最新记录为准。");card.append(summary);
+      const meta=document.createElement("div");meta.className="orders-meta";meta.textContent="创建："+(order.createdAt?new Date(order.createdAt).toLocaleString():"—")+"  ·  更新："+(order.updatedAt?new Date(order.updatedAt).toLocaleString():"—")+"  ·  "+amount;card.append(meta);
+      const actions=document.createElement("div");actions.className="orders-actions";
+      const detail=document.createElement("button");detail.type="button";detail.textContent="查看详情";const detailPanel=document.createElement("div");detailPanel.className="orders-detail";detailPanel.hidden=true;
+      detail.addEventListener("click",()=>{detailPanel.hidden=!detailPanel.hidden;detail.textContent=detailPanel.hidden?"查看详情":"收起详情";});
+      const timeline=document.createElement("ol");timeline.className="orders-timeline";
+      const addTimeline=(label,stamp)=>{const li=document.createElement("li");li.append(serviceNode("b",{},label),serviceNode("small",{},stamp?new Date(stamp).toLocaleString():"时间暂不可用"));timeline.append(li);};
+      addTimeline("已提交",order.createdAt);
+      const validatedAt=order.validatedAt||order.validationAt||order.queuedAt;if(validatedAt)addTimeline("校验 / 排队",validatedAt);
+      if(order.processingAt)addTimeline("处理中",order.processingAt);
+      addTimeline(order.normalizedStatus,order.updatedAt||order.createdAt);
+      detailPanel.append(timeline);
+      const facts=document.createElement("div");facts.className="orders-facts";
+      const fields=[["服务类型",orderTypeLabels[order.normalizedType]],["关联资源",orderResource(order)],["积分变动",order.pointsSpent!==undefined?String(order.pointsSpent)+" 积分":"—"],["容量扩展到期",order.capacityExpiresAt?new Date(order.capacityExpiresAt).toLocaleString():"—"],["处理说明",order.failureReason?"该申请暂未完成，请检查填写信息后重试。":String(order.summary||"暂无补充说明")]];
+      fields.forEach(([k,v])=>facts.append(serviceNode("div",{},k+"："+String(v||"—"))));detailPanel.append(facts);
+      actions.append(detail);
+      if(["quoted","pending"].includes(String(order.status||"").toLowerCase())){const cancel=document.createElement("button");cancel.type="button";cancel.textContent="取消订单";cancel.addEventListener("click",()=>{pendingCancelOrder=order;$("#orderConfirmText").textContent="订单 "+String(order.id)+" 尚未进入处理阶段，确认取消？";const d=$("#orderConfirmDialog");if(d.showModal)d.showModal();else if(window.confirm("确认取消该订单？"))confirmCancelOrder();});actions.append(cancel);}
+      if(["failed","expired","cancelled","rolled_back"].includes(String(order.status||"").toLowerCase())){const retry=document.createElement("button");retry.type="button";retry.textContent="重新处理";retry.addEventListener("click",()=>{if(order.normalizedType==="domain"&&order.domain){$("#domainInput").value=order.domain;$("#domainSearchForm").requestSubmit();showTab("home");toast("已带入域名，请重新查询报价");}else openService(({ssl:"ssl",site:"sites",sending:"sending",monitoring:"monitoring",email_quota:"mail",points:"points"})[order.normalizedType]||"home");});actions.append(retry);}
+      const go=document.createElement("button");go.type="button";go.textContent="去处理 / 配置";go.addEventListener("click",()=>{const key=({domain:"purchase",email_quota:"mail",points:"points",ssl:"ssl",site:"sites",sending:"sending",monitoring:"monitoring"})[order.normalizedType];if(key)openService(key);else showTab("home");});actions.append(go);
+      card.append(actions,detailPanel);list.append(card);
     });
+    const more=$("#orderLoadMore");if(more)more.hidden=shown.length>=filtered.length;
+    if(more)more.onclick=()=>{orderPage++;renderOrderList();};
   }
+  async function confirmCancelOrder(){const order=pendingCancelOrder;if(!order)return;const yes=$("#orderConfirmYes");yes.disabled=true;try{await apiRequest("/api/v1/orders/"+encodeURIComponent(order.id)+"/cancel",{method:"POST",body:{}});$("#orderStatus").textContent="订单已取消。";pendingCancelOrder=null;$("#orderConfirmDialog").close();await loadOrders();toast("订单已取消");}catch(e){toast(e.message||"取消未完成");}finally{yes.disabled=false;}}
+  $("#orderConfirmYes")?.addEventListener("click",confirmCancelOrder);
+  $("#orderConfirmNo")?.addEventListener("click",()=>{$("#orderConfirmDialog").close();pendingCancelOrder=null;});
+  $("#orderConfirmClose")?.addEventListener("click",()=>{$("#orderConfirmDialog").close();pendingCancelOrder=null;});
+  $("#orderConfirmDialog")?.addEventListener("click",e=>{if(e.target===$("#orderConfirmDialog")){$("#orderConfirmDialog").close();pendingCancelOrder=null;}});
+  $("#orderSearchInput")?.addEventListener("input",()=>{clearTimeout(orderSearchTimer);orderSearchTimer=setTimeout(()=>{orderPage=1;renderOrderList();},180);});
+  ["#orderTypeFilter","#orderStatusFilter"].forEach(sel=>$(sel)?.addEventListener("change",()=>{orderPage=1;renderOrderList();}));
 
   $("#clearRecentSearches").addEventListener("click", () => {
     recentSearches.splice(0, recentSearches.length);
@@ -902,12 +924,12 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r9";
   }
 
   async function loadOrders() {
-    renderOrderList();
+    orderPage=1;renderOrderList();
     if (!apiBase) {
       $("#orderStatus").textContent = "服务暂不可用；仅显示本会话内的本地购买意向草稿。";
       return;
     }
-    $("#orderStatus").textContent = "正在更新订单…";
+    $("#orderStatus").textContent = "正在同步订单记录…";
     try {
       const data = await apiRequest("/api/v1/orders");
       if (!Array.isArray(data.orders)) throw new Error("订单列表响应格式无效。");
@@ -1047,9 +1069,6 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r9";
 
   $("#refreshDomains").addEventListener("click", loadDomains);
   $("#refreshOrders").addEventListener("click", loadOrders);
-  const orderSearchInput=$("#orderSearchInput"),orderStatusFilter=$("#orderStatusFilter");
-  const filterOrders=()=>document.querySelectorAll("#orderList .commerce-card").forEach(card=>{const text=card.textContent.toLowerCase();card.hidden=Boolean((orderSearchInput?.value&&!text.includes(orderSearchInput.value.toLowerCase()))||(orderStatusFilter?.value&&!text.includes(orderStatusFilter.value)));});
-  orderSearchInput?.addEventListener("input",filterOrders);orderStatusFilter?.addEventListener("change",filterOrders);
   const domainAssetSearch=document.createElement("input");domainAssetSearch.type="search";domainAssetSearch.placeholder="搜索我的域名";domainAssetSearch.setAttribute("aria-label","搜索我的域名");
   const domainAssetFilter=document.createElement("select");domainAssetFilter.setAttribute("aria-label","筛选域名状态");
   domainAssetFilter.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">到期</option><option value="pending">处理中</option>';

@@ -806,8 +806,43 @@ function createApiServer(options = {}) {
         return send(res,200,result.data);
       }
       if (req.method==="GET" && p==="/api/v1/orders") {
-        const user=await auth(req,{}), items=await read(s=>Object.values(s.orders).filter(x=>x.userId===user.id));
+        const user=await auth(req,{});
+        const items=await read(s=>{
+          const own=(rows)=>Object.values(rows||{}).filter(x=>x&&x.userId===user.id);
+          const domainOrders=own(s.orders).map(x=>({...x,userId:undefined,kind:x.kind||"domain"}));
+          const serviceRows=[
+            ...own(s.managed?.certificates).map(x=>({...x,kind:"ssl",resource:x.domain||x.resource||x.name})),
+            ...own(s.managed?.instances).map(x=>({...x,kind:"site",resource:x.domain||x.resource||x.name})),
+            ...own(s.managed?.monitors).map(x=>({...x,kind:"monitoring",resource:x.domain||x.resource||x.name})),
+            ...own(s.emailSendRecords||s.mailSendRecords).map(x=>({...x,kind:"sending",resource:x.domain||x.recipient||x.resource}))
+          ].map(x=>({...x,userId:undefined,summary:x.summary||x.subject||x.description||"服务记录已同步。"}));
+          const quotaRows=Object.values(s.mailQuotaReservations||{}).filter(x=>x&&String(x.userId)===user.id&&x.status==="committed").map(x=>({id:x.id||x.key||"quota-record",kind:"email_quota",status:"succeeded",resource:x.resource||"邮箱配额",pointsSpent:Number(x.pointsSpent||x.points||x.totalPoints||0),capacityExpiresAt:x.capacityExpiresAt||null,summary:x.kind==="alias"?"邮箱位兑换记录":x.kind==="capacity_upgrade"?"容量扩展记录":"邮箱配额记录",createdAt:x.createdAt||x.updatedAt||null,updatedAt:x.updatedAt||x.createdAt||null}));
+          const pointsRows=(s.pointsLedger||[]).filter(x=>x&&x.userId===user.id&&/^redeem_/i.test(String(x.reason||""))).map(x=>({id:x.id,kind:"points",status:"succeeded",pointsSpent:Math.abs(Number(x.amount||0)),summary:String(x.reason||"积分兑换"),createdAt:x.createdAt,updatedAt:x.createdAt}));
+          return [...domainOrders,...serviceRows,...quotaRows,...pointsRows].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+        });
         return send(res,200,{orders:items,total:items.length});
+      }
+      if(req.method==="GET"&&/^\/api\/v1\/automation\/(ssl|sites|sending|monitoring)$/.test(p)){
+        const user=await auth(req,{}),key=p.split("/").pop();
+        let ready=false,notice="当前服务暂未开放。",rows=[];
+        if(key==="ssl"){ready=String(env.ENABLE_REAL_SSL_ISSUANCE||"false")==="true"&&typeof provider.issueCertificate==="function";notice=ready?"证书服务已就绪。":"证书申请与自动续期暂未开启。";rows=await read(s=>Object.values(s.managed?.certificates||{}).filter(x=>x.userId===user.id));}
+        if(key==="sites"){ready=String(env.ENABLE_REAL_SITE_DEPLOY||"false")==="true"&&typeof provider.deployStaticSite==="function";notice=ready?"站点服务已就绪。":"站点部署能力暂未开启。";rows=await read(s=>Object.values(s.managed?.instances||{}).filter(x=>x.userId===user.id));}
+        if(key==="sending"){
+          let health={};if(emailProvider.ready&&!emailProvider.mock){try{health=await emailProvider.request("/health");}catch{}}
+          ready=health.sendReady===true;notice=ready?"发信通道已通过状态检查。":"发信通道尚未完成验证，测试发送暂不可用。";
+          rows=await read(s=>Object.values(s.emailSendRecords||s.mailSendRecords||{}).filter(x=>x.userId===user.id));
+        }
+        if(key==="monitoring"){ready=String(env.ENABLE_REAL_MONITORING||"false")==="true"&&typeof provider.runMonitorCheck==="function";notice=ready?"巡检服务已就绪。":"自动巡检与通知规则暂未开启。";rows=await read(s=>Object.values(s.managed?.monitors||{}).filter(x=>x.userId===user.id));}
+        const items=rows.map(x=>({id:String(x.id||""),domain:String(x.domain||""),resource:String(x.resource||x.hostname||""),name:String(x.name||""),status:String(x.status||"pending"),summary:String(x.summary||x.subject||x.description||"记录状态以最新结果为准。"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,expiresAt:x.expiresAt||x.renewAt||null,lastCheckedAt:x.lastCheckedAt||null}));
+        return send(res,200,{service:key,ready,actionAvailable:key==="sending"&&ready&&emailProvider.ready===true,notice,sendingDomain:key==="sending"?String(env.MAIL_FROM_DOMAIN||""):"",items,total:items.length});
+      }
+      if(req.method==="POST"&&p==="/api/v1/automation/sending/test"){
+        const user=await auth(req,{});if(!emailProvider.ready)return send(res,423,{code:"SENDING_NOT_READY",message:"发信通道尚未完成验证，暂不可测试。"});
+        let health={};try{health=await emailProvider.request("/health");}catch{}
+        if(health.sendReady!==true)return send(res,423,{code:"SENDING_NOT_READY",message:"发信通道尚未完成验证，暂不可测试。"});
+        let result;try{result=await emailProvider.testDelivery();}catch{result={tested:true,success:false,reason:"TEST_UNAVAILABLE"};}
+        const record=await mutate(st=>{st.emailSendRecords||={};const now=new Date().toISOString(),item={id:crypto.randomUUID(),userId:user.id,kind:"sending_test",status:result.success===true?"succeeded":"failed",summary:result.success===true?"测试发送已完成并收到确认。":"测试发送未完成，请检查发信设置后重试。",createdAt:now,updatedAt:now,receivedAt:result.receivedAt||null};st.emailSendRecords[item.id]=item;return {...item,userId:undefined};});
+        return send(res,result.success===true?200:503,{record,result:{tested:result.tested===true,success:result.success===true,receivedAt:result.receivedAt||null}});
       }
       if (req.method==="GET" && /^\/api\/v1\/domains\/[^/]+\/dns-records$/.test(p)) {
         const user=await auth(req,{}), domain=decodeURIComponent(p.split("/")[4]);

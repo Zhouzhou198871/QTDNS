@@ -1065,3 +1065,30 @@ test("mock alias provider writes once, supports pause/resume and removes the rem
  await server.locals.mutate(st=>{delete st.claims['alias.lynli.me'];});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'deleted');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
  await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'disabled'}));assert.equal([...emailProvider.aliases.values()][0].status,'disabled');await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'pending_verification'}));assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');await request('/api/v1/mail-routes/'+item.id,json('DELETE',{}));assert.equal(emailProvider.aliases.size,0);
 });
+test("automation service pages return user-scoped real records and remain pending when capabilities are not enabled",async t=>{
+ const {request,server}=await setup(t);
+ await server.locals.mutate(st=>{
+  st.managed.certificates["cert-1"]={id:"cert-1",userId:"user-1",domain:"one.example.com",status:"pending_verification",createdAt:"2026-12-01T00:00:00.000Z"};
+  st.managed.certificates["cert-2"]={id:"cert-2",userId:"user-2",domain:"two.example.com",status:"active"};
+  st.managed.instances["site-1"]={id:"site-1",userId:"user-1",domain:"site.example.com",status:"pending"};
+  st.managed.monitors["monitor-1"]={id:"monitor-1",userId:"user-1",domain:"watch.example.com",status:"pending"};
+  st.emailSendRecords={"send-1":{id:"send-1",userId:"user-1",recipient:"masked@example.com",status:"succeeded",summary:"测试发送已完成",createdAt:"2026-12-02T00:00:00.000Z"}};
+  st.mailQuotaReservations={"user-1:mail-quota:test":{id:"quota-1",userId:"user-1",kind:"capacity_upgrade",status:"committed",totalPoints:500,createdAt:"2026-12-03T00:00:00.000Z",updatedAt:"2026-12-03T00:00:00.000Z",capacityExpiresAt:"2027-01-02T00:00:00.000Z"}};
+  st.pointsLedger.push({id:"points-1",userId:"user-1",amount:-300,reason:"redeem_90_days",createdAt:"2026-12-04T00:00:00.000Z"});
+ });
+ for(const key of ["ssl","sites","sending","monitoring"]){
+  const r=await request("/api/v1/automation/"+key),d=await r.json();assert.equal(r.status,200);assert.equal(d.ready,false);assert.equal(d.actionAvailable,false);assert.ok(Array.isArray(d.items));
+  if(key==="ssl")assert.deepEqual(d.items.map(x=>x.id),["cert-1"]);
+  if(key==="sites")assert.deepEqual(d.items.map(x=>x.id),["site-1"]);
+  if(key==="monitoring")assert.deepEqual(d.items.map(x=>x.id),["monitor-1"]);
+ }
+ const orders=await (await request("/api/v1/orders")).json();
+ assert.ok(orders.orders.some(x=>x.id==="cert-1"&&x.kind==="ssl"));
+ assert.ok(orders.orders.some(x=>x.id==="site-1"&&x.kind==="site"));
+ assert.ok(orders.orders.some(x=>x.id==="monitor-1"&&x.kind==="monitoring"));
+ assert.ok(orders.orders.some(x=>x.id==="send-1"&&x.kind==="sending"));
+ assert.ok(orders.orders.some(x=>x.id==="quota-1"&&x.kind==="email_quota"&&x.pointsSpent===500));
+ assert.ok(orders.orders.some(x=>x.id==="points-1"&&x.kind==="points"&&x.pointsSpent===300));
+ const other=await (await request("/api/v1/automation/ssl",{headers:{"x-test-user":"user-2"}})).json();
+ assert.deepEqual(other.items.map(x=>x.id),["cert-2"]);
+});
