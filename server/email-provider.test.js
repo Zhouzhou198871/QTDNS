@@ -56,7 +56,7 @@ test('outbound mail API verification is independent of mailbox provisioning swit
  assert.equal(p.ready,true);assert.equal(p.getStatus().mailboxEnabled,false);assert.equal((await p.probe(true)).verified,true);
 });
 test('Worker outbound delivery test requires a real message ID but not mailbox provisioning or receive routing',async()=>{
- const calls=[];const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',EMAIL_ADMIN_MAILBOX:'admin@example.com',ENABLE_REAL_MAIL_PROVISION:'false'},async(url,opts={})=>{calls.push({url,method:opts.method||'GET'});if(url.endsWith('/health'))return {ok:true,json:async()=>({sendConfigured:true,receiveReady:false})};if(url.endsWith('/health/delivery-test'))return {ok:true,json:async()=>({probeId:'probe-1'})};if(url.endsWith('/health/delivery-test/probe-1'))return {ok:true,json:async()=>({success:true,messageId:'message-123'})};throw Error('unexpected request');});
+ const calls=[];const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',EMAIL_ADMIN_MAILBOX:'admin@example.com',ENABLE_REAL_MAIL_PROVISION:'false'},async(url,opts={})=>{calls.push({url,method:opts.method||'GET'});if(url.endsWith('/health'))return {ok:true,json:async()=>({sendConfigured:true,receiveReady:false})};if(url.endsWith('/health/delivery-test'))return {ok:true,json:async()=>({probeId:'probe-1'})};if(url.endsWith('/health/delivery-test/probe-1'))return {ok:true,json:async()=>({success:true,sendConfirmed:true,received:true,messageId:'message-123',receivedAt:'2026-12-20T00:00:00Z'})};throw Error('unexpected request');});
  const r=await p.testDelivery();assert.equal(r.success,true);assert.equal(r.messageId,'message-123');assert.equal(p.getStatus().mailboxEnabled,false);assert.equal(calls.length,3);
 });
 test('IMAP and SMTP adapter remains unavailable without explicit host configuration',()=>{const p=new ImapSmtpAdapter({});assert.deepEqual(p.status(),{configured:false,authenticated:false,receiveReady:false,sendReady:false});});
@@ -112,11 +112,11 @@ test('Worker mailbox mode stays disabled without a complete live health response
 });
 
 test('Worker mailbox mode requires real API, send, receive and routing readiness',async()=>{
- const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'box-1',address:'user@example.com',status:'active',password:'one-time',providerRuleId:'rule-1'})};return {ok:true,json:async()=>({success:true})};};
+ const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization,body:opts.body});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'box-1',address:'user@example.com',status:'active',password:'one-time',providerRuleId:'rule-1'})};return {ok:true,json:async()=>({success:true})};};
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',EMAIL_WEBMAIL_URL:'https://dns.example.test/mail',EMAIL_WEBMAIL_SSO_SECRET:'sso',ENABLE_REAL_MAIL_PROVISION:'true',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',WORKER_MAIL_WORKER_NAME:'qtdns-mail'},fetchImpl);
  p.dns.createWorkerRule=async(domain,address,name)=>({id:'rule-1',status:'active'});p.dns.verifyRoutingAccess=async()=>true;
  assert.equal((await p.probe()).verified,true);assert.equal(p.getStatus().mailboxEnabled,true);
- const m=await p.createMailbox('example.com','user',{userRef:'u-1'});assert.equal(m.providerRuleId,'rule-1');assert.ok(calls.every(x=>x.authorization==='Bearer key'));
+ const m=await p.createMailbox('example.com','user',{userRef:'u-1'});assert.equal(m.providerRuleId,'rule-1');const sso=await p.getWebmailSsoUrl(m.address);assert.match(sso,/\/sso\?token=/);assert.equal(calls.some(x=>x.url.endsWith('/sso/nonce')&&x.method==='POST'&&JSON.parse(x.body).mailbox==='user@example.com'),true);assert.ok(calls.every(x=>x.authorization==='Bearer key'));
 });
 
 test('Worker health probe does not accept a generic status-only response as delivery proof',async()=>{
@@ -140,7 +140,7 @@ test('Cloudflare DNS view combines routing-required and sending-domain DNS recor
 });
 
 test('Worker delivery test waits for both send acceptance and inbound receipt',async()=>{
- const calls=[];const fetchImpl=async(url,opts={})=>{calls.push(url);if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/health/delivery-test'))return {ok:true,json:async()=>({tested:true,success:false,probeId:'probe-1',accepted:true})};if(url.endsWith('/health/delivery-test/probe-1'))return {ok:true,json:async()=>({tested:true,success:true,receivedAt:'2026-12-19T00:00:00Z'})};return {ok:true,json:async()=>({})};};
+ const calls=[];const fetchImpl=async(url,opts={})=>{calls.push(url);if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/health/delivery-test'))return {ok:true,json:async()=>({tested:true,success:false,probeId:'probe-1',accepted:true})};if(url.endsWith('/health/delivery-test/probe-1'))return {ok:true,json:async()=>({tested:true,success:true,sendConfirmed:true,received:true,receivedAt:'2026-12-19T00:00:00Z'})};return {ok:true,json:async()=>({})};};
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',ENABLE_REAL_MAIL_PROVISION:'true'},fetchImpl);
  assert.equal((await p.testDelivery()).success,true);assert.ok(calls.some(x=>x.endsWith('/health/delivery-test/probe-1')));
 });
@@ -212,3 +212,12 @@ test('R2 attachment missing does not gate mailbox availability when D1/send/rece
  await p.probe();
  assert.equal(p.getStatus().verified,true);assert.equal(p.getStatus().mailboxEnabled,true);assert.equal(p.getStatus().attachmentsReady,false);
 });
+
+
+test('Worker delivery diagnostics preserve neutral provider reason codes for blocked recipients',async()=>{
+ const env={EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://worker.example',EMAIL_API_KEY:'key',EMAIL_ADMIN_MAILBOX:'admin@example.net',EMAIL_WEBMAIL_SSO_SECRET:'sso'};
+ const fetchImpl=async(url)=>url.endsWith('/health')?new Response(JSON.stringify({status:'ok',sendConfigured:true}),{status:200}):new Response(JSON.stringify({success:false,reason:'RECIPIENT_NOT_VERIFIED'}),{status:403});
+ const p=new EmailProvider(env,fetchImpl);const r=await p.testDelivery();assert.equal(r.success,false);assert.equal(r.reason,'RECIPIENT_NOT_VERIFIED');assert.equal(r.status,403);
+});
+
+[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]

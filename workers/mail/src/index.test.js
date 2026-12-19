@@ -20,7 +20,7 @@ test('invalid or expired SSO token cannot create a web session',async()=>{
 
 test('one-time SSO token creates one web session and cannot be replayed',async()=>{
  const {createHmac}=await import('node:crypto'),secret='one-time-test-secret',payload=Buffer.from(JSON.stringify({mailbox:'user@example.com',exp:Math.floor(Date.now()/1000)+120,nonce:'unique-test-nonce'})).toString('base64url'),signature=createHmac('sha256',secret).update(payload).digest('base64url'),token=payload+'.'+signature;let nonceUsed=false;
- const env={QTDNS_MAIL_SSO_SECRET:secret,MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('SELECT id,address,status FROM mailboxes'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active'})};if(sql.startsWith('INSERT OR IGNORE INTO sso_nonces'))return {run:async()=>({meta:{changes:nonceUsed?0:(nonceUsed=true,1)}})};if(sql.startsWith('INSERT INTO web_sessions'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query');}}}}};
+ const env={QTDNS_MAIL_SSO_SECRET:secret,MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('SELECT id,address,status FROM mailboxes'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active'})};if(sql.startsWith('UPDATE sso_nonces SET used_at'))return {run:async()=>({meta:{changes:nonceUsed?0:(nonceUsed=true,1)}})};if(sql.startsWith('INSERT INTO web_sessions'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query');}}}}};
  const first=await worker.fetch(new Request('https://mail.example.test/sso?token='+token),env);assert.equal(first.status,200);assert.match(first.headers.get('set-cookie')||'',/qtdns_mail_session=/);assert.match(await first.text(),/QT DNS 邮箱/);
  const replay=await worker.fetch(new Request('https://mail.example.test/sso?token='+token),env);assert.equal(replay.status,401);
 });
@@ -34,7 +34,7 @@ test('unknown inbound mailbox is rejected rather than silently dropped',async()=
 
 test('login page and password login endpoint are served on the same-origin mailbox path',async()=>{
  const page=await worker.fetch(new Request('https://mail.example.test/'),{});
- assert.equal(page.status,200);assert.match(await page.text(),/QT DNS 邮箱/);
+ assert.equal(page.status,200);const html=await page.text();assert.match(html,/一个账户，管理多个邮箱/);assert.match(html,/使用晴天域礼账户登录/);
  const denied=await worker.fetch(new Request('https://mail.example.test/login',{method:'POST',body:new URLSearchParams({email:'a@example.com',password:'wrong'})}),{MAIL_DB:{prepare(){return {bind(){return {first:async()=>null};}}}}});
  assert.equal(denied.status,401);
 });
@@ -48,7 +48,7 @@ test('delivery verification endpoint refuses to claim success without a configur
 test('Worker health checks the actual D1 and R2 bindings before reporting storage ready',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})},EMAIL:{send:async()=>({messageId:'m1'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
- assert.equal(d.mailStoreReady,true);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveReady,true);
+ assert.equal(d.mailStoreReady,true);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);
 });
 test('Worker refuses to create mailboxes for domains without verified send and receive routes',async()=>{
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_ALLOWED_DOMAINS:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'false',MAIL_RECEIVING_DOMAINS:'',MAIL_DB:{prepare(){throw new Error('database must not be touched');}}};
@@ -58,7 +58,7 @@ test('Worker refuses to create mailboxes for domains without verified send and r
 test('D1 metadata ready without R2 still reports store ready and attachments disabled',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
- assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveReady,true);
+ assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);
 });
 test('delivery test returns a real send receipt without requiring receive routing',async()=>{
  let row=null;
@@ -68,7 +68,7 @@ test('delivery test returns a real send receipt without requiring receive routin
  };}};}};
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:mailDb,EMAIL:{send:async()=>({messageId:'mail-receipt-123'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'false',MAIL_RECEIVING_DOMAINS:''};
  const sent=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.com'})}),env);const d=await sent.json();assert.equal(sent.status,200);assert.equal(d.success,true);assert.equal(d.messageId,'mail-receipt-123');
- const checked=await worker.fetch(new Request('https://mail.example.test/health/delivery-test/'+d.probeId,{headers:{authorization:'Bearer api-key'}}),env);const c=await checked.json();assert.equal(c.success,true);assert.equal(c.received,false);assert.equal(c.messageId,'mail-receipt-123');
+ const checked=await worker.fetch(new Request('https://mail.example.test/health/delivery-test/'+d.probeId,{headers:{authorization:'Bearer api-key'}}),env);const c=await checked.json();assert.equal(c.success,false);assert.equal(c.sendConfirmed,true);assert.equal(c.received,false);assert.equal(c.messageId,'mail-receipt-123');
 });
 test('normal API sends persist a real provider receipt and make sendReady true',async()=>{
  let probeRow=null;
@@ -133,3 +133,33 @@ test('mailbox capacity upgrade persists a larger quota without attachment storag
  const r=await worker.fetch(new Request('https://mail.example.test/mailboxes/box-1/upgrade',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({capacityBytes:5368709120})}),env);
  const d=await r.json();assert.equal(r.status,200);assert.equal(d.capacityBytes,5368709120);assert.equal(updated,5368709120);
 });
+
+
+test('webmail account mailbox list is scoped to the signed-in account and mailbox switching is enforced',async()=>{
+ const {createHash}=await import('node:crypto');const raw='session-token',hash=createHash('sha256').update(raw).digest('hex');let switched='box-1';
+ const env={MAIL_DB:{prepare(sql){return {bind(...args){if(sql.includes('JOIN mailboxes'))return {first:async()=>({id:switched,address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-1'})};if(sql.startsWith('SELECT id,address,status,capacity_bytes,created_at FROM mailboxes WHERE user_ref'))return {all:async()=>({results:[{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824},{id:'box-2',address:'two@example.com',status:'active',capacity_bytes:1073741824}]})};if(sql.startsWith('SELECT id,user_ref,status FROM mailboxes'))return {first:async()=>args[0]==='box-2'?{id:'box-2',user_ref:'account-1',status:'active'}:{id:'box-x',user_ref:'other-account',status:'active'}};if(sql.startsWith('UPDATE web_sessions SET mailbox_id'))return {run:async()=>{switched=args[0];return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const list=await worker.fetch(new Request('https://mail.example.test/webmail/api/mailboxes',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(list.status,200);assert.equal((await list.json()).items.length,2);
+ const ok=await worker.fetch(new Request('https://mail.example.test/webmail/api/mailboxes/box-2/switch',{method:'POST',headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(ok.status,200);assert.equal(switched,'box-2');
+ const denied=await worker.fetch(new Request('https://mail.example.test/webmail/api/mailboxes/box-x/switch',{method:'POST',headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(denied.status,404);
+});
+
+
+test('SSO nonce is registered in D1 by the authenticated backend before token issuance',async()=>{
+ let inserted=null;const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){return {bind(...args){if(sql.startsWith('SELECT id,status FROM mailboxes'))return {first:async()=>({id:'box-1',status:'active'})};if(sql.startsWith('INSERT OR IGNORE INTO sso_nonces'))return {run:async()=>{inserted=args;return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/sso/nonce',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({mailbox:'user@example.com',nonce:'nonce-value-1234567890',exp:Math.floor(Date.now()/1000)+120})}),env);
+ assert.equal(r.status,200);assert.equal((await r.json()).success,true);assert.equal(inserted[0],'nonce-value-1234567890');
+});
+
+
+test('receiveReady requires a recent inbound Worker receipt, not only routing flags',async()=>{
+ const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.startsWith('SELECT 1 AS ok')?{ok:1}:sql.includes('received_at IS NOT NULL')?null:null};}},MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);assert.equal(d.lastReceiveReceiptAt,false);
+});
+
+
+test('delivery probe identifies an unverified recipient plan restriction without claiming a send receipt',async()=>{
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',EMAIL:{send:async()=>{const e=new Error('restricted');e.code='E_RECIPIENT_PLAN_RESTRICTED';throw e;}},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_TEST_RECIPIENT:'admin@example.net',MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>({meta:{changes:1}})};if(sql.startsWith('DELETE FROM delivery_probes'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.net'})}),env);const d=await r.json();assert.equal(r.status,403);assert.equal(d.success,false);assert.equal(d.reason,'RECIPIENT_NOT_VERIFIED');assert.equal(d.messageId,undefined);
+});
+
+[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]

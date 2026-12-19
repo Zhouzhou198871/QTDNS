@@ -77,13 +77,17 @@ async function main() {
       const downloaded = await store.getObject(key);
       read = head.contentLength === body.length && downloaded.equals(body);
       const signed = await store.presignUrl("GET", key, { expires: 120 });
-      const signedResponse = await fetch(signed.url, { signal: AbortSignal.timeout(15000) });
-      signedRead = signedResponse.status === 200 && Buffer.from(await signedResponse.arrayBuffer()).equals(body);
+      try {
+        const signedResponse = await fetch(signed.url, { signal: AbortSignal.timeout(15000) });
+        signedRead = signedResponse.status === 200 && Buffer.from(await signedResponse.arrayBuffer()).equals(body);
+      } catch { signedRead = false; }
       const cdnUrl = store.publicUrl(key);
       if (cdnUrl) {
-        const cdnResponse = await fetch(cdnUrl, { signal: AbortSignal.timeout(15000) });
-        cdnStatus = cdnResponse.status;
-        if (cdnResponse.ok) await cdnResponse.arrayBuffer();
+        try {
+          const cdnResponse = await fetch(cdnUrl, { signal: AbortSignal.timeout(15000) });
+          cdnStatus = cdnResponse.status;
+          if (cdnResponse.ok) await cdnResponse.arrayBuffer();
+        } catch { cdnStatus = 0; }
       }
       const own = await store.listObjects("users/test/");
       const other = await store.listObjects("users/other/");
@@ -93,21 +97,33 @@ async function main() {
       const remaining = await store.listObjects("users/test/").catch(() => []);
       deleted = !remaining.includes(key);
     }
+    let proxyStatus = null;
+    try {
+      const { createStaticSiteManager } = require("../server/static-sites");
+      const manager = createStaticSiteManager({ root: path.join(runDir, "spaces-proxy-sites"), stateFile: path.join(runDir, "spaces-proxy-sites.json"), baseUrl: "https://dns.lynli.me/api/v1/public/sites", storageProvider: store, env, logger: { warn: () => {} } });
+      const siteUser = "e2e-spaces-proxy-" + Date.now();
+      const site = await manager.createFromHtml(siteUser, { html: "<!doctype html><title>QT DNS private proxy test</title><p>ok</p>" });
+      const asset = await manager.servePublic(site.site.id, "current/");
+      proxyStatus = asset ? 200 : 404;
+      await manager.remove(siteUser, site.site.id);
+    } catch { proxyStatus = 0; }
     result.spaces = {
-      success: uploaded && read && signedRead && isolated && deleted,
+      success: uploaded && read && isolated && deleted && proxyStatus === 200,
       bucketRegion: store.region, upload: uploaded, read, signedUrlRead: signedRead,
-      cdnConfigured: Boolean(store.publicUrl(key)), cdnStatus, userPrefixIsolation: isolated,
-      objectKey: key, cleanupDeleted: deleted
+      cdnConfigured: Boolean(store.publicUrl(key)), cdnStatus, sameOriginProxyStatus: proxyStatus,
+      userPrefixIsolation: isolated, cleanupDeleted: deleted
     };
   } catch (e) { result.spaces = { success: false, ...safeError(e) }; }
 
   try {
     const { createStaticSiteManager, MAX_SITE_BYTES } = require("../server/static-sites");
-    const fakeStorage = { enabled: true, putDirectory: async () => ({ objects: 1, bytes: 1 }), deletePrefix: async () => 1, publicUrl: () => "" };
+    const { createSpacesStorageProvider } = require("../server/spaces-storage");
+    const actualStorage = createSpacesStorageProvider({ env });
+    if (!actualStorage) throw Error("STORAGE_NOT_CONFIGURED");
     const manager = createStaticSiteManager({
       root: path.join(runDir, "sites"), stateFile: path.join(runDir, "sites.json"),
-      baseUrl: "https://dns.lynli.me/sites", storageProvider: fakeStorage,
-      env: { QTDNS_STORAGE_ENV: "e2e" }, logger: { warn: () => {} }
+      baseUrl: "https://dns.lynli.me/api/v1/public/sites", storageProvider: actualStorage,
+      env, logger: { warn: () => {} }
     });
     const user = "e2e-quota-" + Date.now();
     const first = await manager.createFromHtml(user, { html: "<html>" + "a".repeat(11 * 1024 * 1024) + "</html>" });
@@ -120,7 +136,8 @@ async function main() {
       success: rejected && quota.items.length === 1,
       limitBytes: MAX_SITE_BYTES, countedBytes: quota.quota.used,
       overQuotaRejected: rejected, userScoped: quota.items.length === 1,
-      cleanup: (await manager.list(user)).items.length === 0
+      cleanup: (await manager.list(user)).items.length === 0,
+      spacesObjectsCleaned: (await actualStorage.listObjects("users/" + user + "/sites/")).length === 0
     };
   } catch (e) { result.staticQuota = { success: false, ...safeError(e) }; }
 
@@ -133,7 +150,7 @@ async function main() {
         AI_ACCOUNT_BUDGET_USD: "0.50", AI_PRICE_PER_MILLION_TOKENS_USD: "0.5",
         QTDNS_AI_PROVIDERS_FILE: path.join(runDir, "no-provider-file.json")
       },
-      stateFile: path.join(root, ".e2e", "ai-usage-ledger.json")
+      stateFile: path.join(runDir, "ai-usage-ledger.json")
     });
     const account = "e2e-ai-" + Date.now();
     const answer = await ai.chat(account, {
@@ -150,23 +167,39 @@ async function main() {
 
   try {
     const { createMonitorManager } = require("../server/monitoring");
+    const chatId = String(env.QTDNS_MONITOR_CHAT_IDS || "").split(",").map(x => x.trim()).filter(Boolean)[0] || "";
+    const botToken = String(env.QTDNS_BOT_TOKEN || "");
+    const botBase = String(env.SAFEW_API_BASE || "https://api.telegram.org").replace(/\/+$/, "");
+    let botMessageId = null;
     const monitor = createMonitorManager({
       stateFile: path.join(runDir, "monitor.json"),
       fetchImpl: async (url, options) => {
         if (String(url).startsWith("https://rdap.org/")) return new Response("{}", { status: 404 });
         return fetch(url, options);
+      },
+      notify: async (_userId, notice) => {
+        if (!botToken || !chatId) return { sent: false, reason: "BOT_OR_CHAT_NOT_CONFIGURED" };
+        try {
+          const r = await fetch(botBase + "/bot" + botToken + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chatId, text: "监控通道自测：" + notice.text }), signal: AbortSignal.timeout(12000) });
+          const d = await r.json().catch(() => ({})); botMessageId = d.result?.message_id || null;
+          return d.ok === true ? { sent: true, messageId: botMessageId } : { sent: false, reason: "BOT_DELIVERY_REJECTED" };
+        } catch { return { sent: false, reason: "BOT_DELIVERY_FAILED" }; }
       }
     });
-    const user = "e2e-monitor-" + Date.now();
-    const item = await monitor.create(user, { url: "https://dns.lynli.me/health", name: "E2E health check", intervalMinutes: 5, monitorType: "http", alertChannel: "none", enabled: false });
+    const user = chatId || ("e2e-monitor-" + Date.now());
+    const item = await monitor.create(user, { url: "https://dns.lynli.me/__qtdns_monitor_e2e_missing__", name: "E2E alert test", intervalMinutes: 5, monitorType: "http", alertChannel: chatId ? "safew" : "none", enabled: false });
     const sample = await monitor.check(user, item.id);
+    const report = await monitor.report(user, item.id);
+    const alert = report?.alerts?.at(-1) || null;
     await monitor.remove(user, item.id);
     result.monitor = {
       httpStatus: sample.httpStatus, responseMs: sample.responseMs,
       sslDaysRemaining: sample.tls?.daysRemaining ?? null,
       sslAuthorized: sample.tls?.authorized ?? null,
       dns: { A: sample.dns.A.length, AAAA: sample.dns.AAAA.length, CNAME: sample.dns.CNAME.length, MX: sample.dns.MX.length, TXT: sample.dns.TXT.length, NS: sample.dns.NS.length },
-      testItemRemoved: (await monitor.list(user)).total === 0
+      historyStored: report.samples.length > 0, reportVisible: Boolean(report.monitor && report.samples.length),
+      alertRecorded: Boolean(alert), alertDeliveryStatus: alert?.deliveryStatus || null,
+      botMessageId, testItemRemoved: (await monitor.list(user)).total === 0
     };
   } catch (e) { result.monitor = { success: false, ...safeError(e) }; }
 
@@ -273,3 +306,5 @@ main().catch(async e => {
   await fs.rm(runDir, { recursive: true, force: true });
   process.exitCode = 1;
 });
+
+[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
