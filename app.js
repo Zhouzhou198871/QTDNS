@@ -107,18 +107,31 @@
 
   async function loadAccountLimits() {
     const balance=$("#balance"), state=$("#accountState");
-    if(!safeW||!safeW.initData){balance.textContent="暂不可读取";state.textContent="登录后读取真实内部限额";$("#upstreamBalanceState").textContent="上游余额状态：未登录，暂不可读取";return;}
-    state.textContent="正在读取服务端内部限额…";
+    if(!safeW||!safeW.initData){balance.textContent="登录后可查看";state.textContent="当前为浏览模式，账户资产需登录后读取";$("#upstreamBalanceState").textContent="上游余额：登录后查询真实状态";return;}
+    state.textContent="正在读取内部资产…";
     try {
       const data=await apiRequest("/api/v1/account/limits");
-      balance.textContent="$"+Number(data.dailyUserRemaining||0).toFixed(2);
-      state.textContent="个人今日剩余 $"+Number(data.dailyUserRemaining||0).toFixed(2)+" / $"+Number(data.dailyUserLimit||0).toFixed(2)+" · 单笔上限 $"+Number(data.singleOrderLimit||0).toFixed(2)+" · 全站今日剩余 $"+Number(data.dailyGlobalRemaining||0).toFixed(2)+" / $"+Number(data.dailyGlobalLimit||0).toFixed(2);
-      $("#upstreamBalanceState").textContent="上游余额状态："+String(data.upstreamBalance&&data.upstreamBalance.message||"暂不可读取");
-    } catch(error) { balance.textContent="暂不可用";state.textContent=error.message||"服务端额度暂不可用";$("#upstreamBalanceState").textContent="上游余额状态：暂不可读取"; }
+      balance.textContent="$"+Number(data.walletBalance||0).toFixed(2);
+      state.textContent="内部积分 "+Number(data.points||0)+" · 免费领取资格 "+Number(data.claimCredits||0)+" 次 · 域名 "+Number(data.domainCount||0)+" 个";
+      $("#upstreamBalanceState").textContent=String(data.upstreamBalance&&data.upstreamBalance.message||"上游余额暂不可读取");
+    } catch(error) { balance.textContent="$0.00";state.textContent="内部资产暂不可读取，可点击刷新重试";$("#upstreamBalanceState").textContent="上游余额："+(error.message||"暂不可读取"); }
   }
+  let inviteCode="";
+  async function loadBenefits() {
+    const status=$("#benefitsStatus");if(!safeW||!safeW.initData){status.textContent="登录后读取积分、领取资格和邀请奖励；签到必须在指定群内完成。";return;}
+    status.textContent="正在读取权益账本…";
+    try {const [account,invites]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/v1/invites")]);$("#myPoints").textContent=String(account.points||0);$("#myClaimCredits").textContent=String(account.claimCredits||0)+" 次";$("#myInviteCount").textContent=String(invites.qualified||0)+" 人";inviteCode=String(invites.code||"");$("#myInviteProgress").textContent="有效邀请 "+Number(invites.qualified||0)+" 人；5 人解锁下线消费 5% 返现，10 / 15 / 20 人分别额外奖励 2 / 4 / 6 次领取资格。";status.textContent="权益数据已从服务端账本读取；群内每日签到 +10 积分。";}catch(error){status.textContent=error.message||"权益账本暂不可用，可点击刷新重试。";}
+  }
+  $("#refreshBenefits")?.addEventListener("click",loadBenefits);
+  async function redeemPoints(days,button){button.disabled=true;const old=button.textContent;button.textContent="兑换中…";$("#benefitsStatus").textContent="正在提交积分兑换…";try{const result=await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{days}});$("#benefitsStatus").textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("积分兑换成功");await loadBenefits();await loadAccountLimits();}catch(error){$("#benefitsStatus").textContent=error.message||"兑换未完成";}finally{button.disabled=false;button.textContent=old;}}
+  $("#redeem90")?.addEventListener("click",e=>redeemPoints(90,e.currentTarget));
+  $("#redeem180")?.addEventListener("click",e=>redeemPoints(180,e.currentTarget));
+  $("#copyInviteCode")?.addEventListener("click",async()=>{if(!inviteCode){await loadBenefits();}if(!inviteCode){toast("暂时无法读取邀请编号");return;}try{await navigator.clipboard.writeText(inviteCode);toast("邀请编号已复制");}catch{toast("复制失败，请稍后重试");}});
+  $("#copyCheckinCommand")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("/checkin");$("#benefitsStatus").textContent="已复制 /checkin；请在晴天交流群内发送，私聊不会记分。";}catch{$("#benefitsStatus").textContent="复制失败，请手动输入 /checkin 并在晴天交流群发送。";}});
+  $("#bindInvite")?.addEventListener("click",async()=>{const button=$("#bindInvite"),code=$("#inviteBindCode").value.trim();if(!/^\d{4,20}$/.test(code)){$("#benefitsStatus").textContent="邀请编号需为 4–20 位数字。";return;}button.disabled=true;button.textContent="绑定中…";try{const result=await apiRequest("/api/v1/invites/bind",{method:"POST",body:{code}});$("#benefitsStatus").textContent=result.binding?.status==="risk_review"?"邀请关系已记录，因风控规则进入人工复核。":"邀请关系已永久绑定；完成群内签到后计入有效邀请。";$("#inviteBindCode").value="";}catch(error){$("#benefitsStatus").textContent=error.message||"邀请绑定失败。";}finally{button.disabled=false;button.textContent="绑定邀请关系";}});
   async function runMembershipCheck() {
     if (!safeW || !safeW.initData) {
-      $("#membershipCheckMessage").textContent = "请从 @QTDNSbot 的小程序入口打开，才能安全识别账号。";
+      $("#membershipCheckMessage").textContent = "当前为浏览模式；从机器人入口登录后可读取账户资产。";
       return;
     }
     $("#retryMembershipCheck").disabled = true;
@@ -129,6 +142,7 @@
       renderMembership(data.membership);
       $("#accountState").textContent = "账号已验证";
       loadAccountLimits();
+      loadBenefits();
       window.setTimeout(loadAccountLimits,1800);
       $("#accountSecurityText").textContent = "身份凭证有效，群成员状态由服务器实时核验。";
       $("#boundState").textContent = "已绑定并登录";
@@ -137,7 +151,7 @@
     } catch (error) {
       document.body.classList.remove("membership-pending", "membership-restricted");
       $("#membershipCheckMessage").textContent = error.message || "身份核验暂不可用；页面仍可浏览，涉及账号的操作会由服务端单独验证。";
-      $("#accountState").textContent = "账户额度暂不可读取；身份验证未完成";
+      $("#accountState").textContent = "内部资产暂不可读取；页面仍可浏览";
     } finally {
       $("#retryMembershipCheck").disabled = false;
     }
@@ -224,6 +238,7 @@
     renderPage(page);
     if (page === "domains") loadDomains();
     if (page === "orders") loadOrders();
+    if (page === "me") loadBenefits();
   }
 
   function goBack() {
@@ -256,7 +271,7 @@
 
   if (backButton) safely("back button listener", () => backButton.onClick(goBack));
   renderPage(initialPage);
-  requestAnimationFrame(() => setTimeout(() => $("#launch").classList.add("hide"), 520));
+  requestAnimationFrame(() => setTimeout(() => $("#launch")?.classList.add("hide"), 120));
 
   const normalizeDomain = (value) => {
     const domain = value.trim().toLowerCase().replace(/\.$/, "");
@@ -1306,7 +1321,7 @@
   const meTools=servicePanel("page-me","meToolsPanel","托管、工单与增值服务","未接入外部基础设施的能力统一进入内部交付队列；创建申请后可在此查询状态，不会虚构 VPS 或证书已创建。");
   if(meTools){
     const form=document.createElement("form");form.className="stack-form";
-    form.innerHTML='<label>服务类型<select name="kind"><option value="instances">VPS / 轻容器 / 静态托管</option><option value="tickets">工单 / 申诉</option><option value="monitors">HTTP / SSL / 到期 / DNS 监控</option><option value="mailRoutes">邮件转发 / 别名</option><option value="certificates">SSL 证书</option><option value="backups">备份 / 恢复</option><option value="invites">邀请 / 积分 / 代金券</option></select></label><label>申请标题<input name="title" required maxlength="160" placeholder="例如：创建轻容器实例"></label><label>关联域名<input name="domain" placeholder="example.com"></label><label>需求说明<textarea name="details" rows="3" maxlength="2000" placeholder="填写套餐、配置或问题说明"></textarea></label><button type="submit">提交申请</button><output aria-live="polite"></output></form>';
+    form.innerHTML='<label>服务类型<select name="kind"><option value="instances">VPS / VPN / 代理 / 轻容器 / 静态托管</option><option value="tickets">工单 / 申诉</option><option value="monitors">HTTP / SSL / 到期 / DNS 监控</option><option value="mailRoutes">邮件转发 / 别名</option><option value="certificates">SSL 证书</option><option value="backups">备份 / 恢复</option><option value="invites">邀请 / 积分 / 代金券</option></select></label><label>申请标题<input name="title" required maxlength="160" placeholder="例如：创建轻容器实例"></label><label>关联域名<input name="domain" placeholder="example.com"></label><label>需求说明<textarea name="details" rows="3" maxlength="2000" placeholder="填写套餐、配置或问题说明"></textarea></label><button type="submit">提交申请</button><output aria-live="polite"></output></form>';
     const queueSearch=document.createElement("input");queueSearch.type="search";queueSearch.placeholder="搜索工单、监控、证书、备份或邀请";queueSearch.setAttribute("aria-label","搜索我的服务申请");
     const queueStatus=document.createElement("select");queueStatus.setAttribute("aria-label","筛选申请状态");queueStatus.innerHTML='<option value="">全部处理状态</option><option value="queued_for_manual_delivery">已提交 / 处理中</option><option value="mock_queued">模拟队列</option><option value="processed">已处理</option><option value="needs_manual">需人工</option>';
     const list=document.createElement("div");list.className="commerce-list";const refresh=document.createElement("button");refresh.type="button";refresh.textContent="刷新我的申请";

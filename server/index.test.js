@@ -12,7 +12,7 @@ async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",...options.env},
+    provider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",...options.env},
     authUser:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
@@ -25,6 +25,7 @@ async function setup(t,options={}) {
   return {request,provider,server,base,dataFile:path.join(dir,"state.json")};
 }
 const json=(method,body,extra={})=>({method,headers:{"content-type":"application/json",...extra},body:JSON.stringify(body)});
+async function doCheckin(request,userId="user-1") { const r=await request("/api/v1/bot/webhook",json("POST",{message:{text:"/checkin",from:{id:userId},chat:{id:10000981331,type:"supergroup"}}},{"x-telegram-bot-api-secret-token":"test-secret"}));assert.equal(r.status,200);return r; }
 async function createQuoted(request,domain="qtdns-test-001.com",key="idempotency-key-00000001") {
   const qr=await request("/api/v1/orders/quote",json("POST",{domain,years:1}));
   assert.equal(qr.status,200);
@@ -94,6 +95,7 @@ test("idempotency replays same user's order and rejects cross-user reuse",async 
 });
 test("subdomain claim is one-time, user-bound and creates mock DNS",async t=>{
   const {request}=await setup(t);
+  await doCheckin(request);
   const tokenResponse=await request("/api/v1/subdomains/token");
   const claimToken=(await tokenResponse.json()).claimToken;
   const headers={"Idempotency-Key":"claim-idempotency-key-000001"};
@@ -109,12 +111,14 @@ test("subdomain claim is one-time, user-bound and creates mock DNS",async t=>{
   assert.equal(reserved.status,400);
 });
 test("DNS records validate, write, read and delete",async t=>{
-  const {request}=await setup(t);
+  const {request,server,dataFile}=await setup(t);
+  await request("/api/v1/domains");await server.locals.mutate(st=>{st.managedDomains["example.com"]={domain:"example.com",userId:"user-1",status:"active"};});
   const items=[{id:"r1",type:"A",name:"@",address:"192.0.2.20",ttl:300},{id:"r2",type:"TXT",name:"_verify",text:"hello",ttl:300}];
   const put=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items}));
   assert.equal(put.status,200);
   const get=await request("/api/v1/domains/example.com/dns-records");
   assert.equal((await get.json()).items.length,2);
+  const other=await request("/api/v1/domains/example.com/dns-records",{headers:{"x-test-user":"user-2"}});assert.equal(other.status,404);
   const del=await request("/api/v1/domains/example.com/dns-records/r1",{method:"DELETE"});
   assert.equal(del.status,200);assert.equal((await del.json()).items.length,1);
   const invalid=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items:[{type:"A",name:"@",address:"999.999.1.1"}]}));
@@ -133,15 +137,17 @@ test("notification worker sends queued bot messages and marks them sent",async t
   const sent=[];
   const fetchImpl=async(url,opts)=>{sent.push({url,body:JSON.parse(opts.body)});return new Response(JSON.stringify({ok:true,result:{message_id:1}}),{status:200,headers:{"content-type":"application/json"}});};
   const {request,server}=await setup(t,{disableWorker:false,env:{QTDNS_BOT_TOKEN:"mock-bot-token"},fetchImpl});
+  await doCheckin(request);
   const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
   const r=await request("/api/v1/subdomains/claims",json("POST",{domain:"notify.lynli.me",claimToken:token},{"Idempotency-Key":"notify-claim-idempotency-001"}));
   assert.equal(r.status,201);
   await server.locals.notifyWorker();
-  assert.equal(sent.length,1);
+  assert.equal(sent.length,3);
   assert.match(sent[0].url,/sendMessage$/);
-  assert.equal(sent[0].body.chat_id,"user-1");
+  assert.equal(String(sent[0].body.chat_id),"10000981331");
+  assert.ok(sent.some(x=>String(x.body.chat_id)==="user-1"));
   const state=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));
-  assert.equal(state.notifications[0].status,"sent");
+  assert.ok(state.notifications.every(x=>x.status==="sent"));
 });
 
 test("unauthenticated requests cannot access protected APIs",async t=>{
@@ -167,6 +173,7 @@ test("async operation IDs are visible only to the owning user",async t=>{
 
 test("one-time claim token cannot be reused for a second domain",async t=>{
   const {request}=await setup(t);
+  await doCheckin(request);
   const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
   const first=await request("/api/v1/subdomains/claims",json("POST",{domain:"first.lynli.me",claimToken:token},{"Idempotency-Key":"claim-once-key-0000000001"}));
   assert.equal(first.status,201);
@@ -341,17 +348,15 @@ test("default contact auto-creation is available when account contacts are absen
   assert.ok(calls.some(x=>x.method==="PUT"&&x.url.endsWith("/contacts")));
 });
 
-test("real purchase per-user daily cap is enforced atomically without a live registrar request",async t=>{
+test("real purchase has no fixed per-order or daily USD caps while purchase switch remains explicit",async t=>{
   let submitted=0;
-  const provider={mode:"REAL",configured:true,async listDomains(){return {data:{items:[],total:0}}},async checkAvailability(domains){return {data:{domains:domains.map(domain=>({domain,result:"available"}))}}},async getPrice(){return {amount:5,currency:"USD"}},async registerDomain(){submitted++;return {operationId:"mock-limit-op"}},async getAsyncOperation(){return {data:{status:"pending"}}}};
+  const provider={mode:"REAL",configured:true,async listDomains(){return {data:{items:[],total:0}}},async checkAvailability(domains){return {data:{domains:domains.map(domain=>({domain,result:"available"}))}}},async getPrice(){return {amount:500,currency:"USD"}},async registerDomain(){submitted++;return {operationId:"mock-unlimited-op"}},async getAsyncOperation(){return {data:{status:"pending"}}}};
   const {request}=await setup(t,{provider,env:{ENABLE_REAL_PURCHASE:"true",SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25",SPACESHIP_USER_DAILY_LIMIT_USD:"5"}});
   const first=await createQuoted(request,"limit-one.example","limit-idempotency-key-00001");
   const second=await createQuoted(request,"limit-two.example","limit-idempotency-key-00002");
   assert.equal((await request("/api/v1/orders/"+first.id+"/confirm",json("POST",{}))).status,202);
-  const blocked=await request("/api/v1/orders/"+second.id+"/confirm",json("POST",{}));
-  assert.equal(blocked.status,423);
-  assert.equal((await blocked.json()).code,"REAL_USER_DAILY_LIMIT_EXCEEDED");
-  assert.equal(submitted,1);
+  assert.equal((await request("/api/v1/orders/"+second.id+"/confirm",json("POST",{}))).status,202);
+  assert.equal(submitted,2);
 });
 
 test("managed service requests persist in an internal queue and are isolated by user",async t=>{
@@ -378,7 +383,8 @@ test("domain operations create auditable internal tasks without pretending to ch
 });
 
 test("MX and SRV records are accepted while invalid SRV records are rejected",async t=>{
-  const {request}=await setup(t);
+  const {request,server}=await setup(t);
+  await request("/api/v1/domains");await server.locals.mutate(st=>{st.managedDomains["example.com"]={domain:"example.com",userId:"user-1",status:"active"};});
   const valid=[{type:"MX",name:"@",address:"mail.example.com",ttl:3600,priority:10},{type:"SRV",name:"_sip._tcp",address:"10 5 5060 sip.example.com",ttl:3600}];
   const ok=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items:valid}));
   assert.equal(ok.status,200);
@@ -398,6 +404,7 @@ test("managed updates cannot mutate another user's resource",async t=>{
 test("real-mode subdomain claims remain queued when DNS writes are disabled",async t=>{
   const provider={mode:"REAL",configured:false};
   const {request}=await setup(t,{provider,env:{ENABLE_REAL_DNS_WRITE:"false"}});
+  await doCheckin(request);
   const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
   const r=await request("/api/v1/subdomains/claims",json("POST",{domain:"queued.lynli.me",claimToken:token},{"Idempotency-Key":"queued-subdomain-claim-0001"}));
   assert.equal(r.status,201);
@@ -444,18 +451,76 @@ test("non-admin cannot manage free subdomain pool switches",async t=>{
   assert.equal(r.status,403);
 });
 
-test("account limits show real internal caps and usage, not an upstream balance",async t=>{
+test("account overview shows internal ledger assets and no fixed USD caps",async t=>{
   const {request}=await setup(t,{env:{SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_USER_DAILY_LIMIT_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25"}});
   const r=await request("/api/v1/account/limits"),d=await r.json();
-  assert.equal(r.status,200);assert.equal(d.basis,"internal_order_limits");assert.equal(d.singleOrderLimit,10);assert.equal(d.dailyUserLimit,10);assert.equal(d.dailyUserRemaining,10);assert.equal(d.upstreamBalance.status,"not_available");
+  assert.equal(r.status,200);assert.equal(d.walletBalance,0);assert.equal(d.points,0);assert.equal(d.claimCredits,0);assert.equal(d.upstreamBalance.status,"unavailable");
 });
-test("account limits explicitly report upstream 401 while retaining internal limits",async t=>{
+test("account overview explicitly reports upstream 401 without blocking internal assets",async t=>{
   const provider={mode:"REAL",configured:true,selfTest:{httpStatus:401},listDomains:async()=>{throw Object.assign(new Error("unauthorized"),{status:401});}};
-  const {request}=await setup(t,{provider,env:{SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_USER_DAILY_LIMIT_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25"}});
+  const {request}=await setup(t,{provider});
   const r=await request("/api/v1/account/limits"),d=await r.json();
-  assert.equal(r.status,200);assert.equal(d.upstreamBalance.status,"unauthenticated");assert.equal(d.upstreamBalance.message,"上游未认证，暂不可读取余额");assert.equal(d.singleOrderLimit,10);
+  assert.equal(r.status,200);assert.equal(d.upstreamBalance.status,"unauthenticated");assert.equal(d.upstreamBalance.message,"上游未认证，暂不可读取余额");assert.equal(d.walletBalance,0);
+});
+test("browse mode remains available but group benefit operations are server-blocked",async t=>{
+  const {request}=await setup(t,{membershipCheck:async()=>({verified:false,status:"not_member",groups:[]})});
+  assert.equal((await request("/api/v1/domains")).status,200);
+  assert.equal((await request("/api/v1/subdomains/options")).status,200);
+  assert.equal((await request("/api/v1/subdomains/token")).status,403);
+});
+test("group check-in awards ten points once per day only in the official group",async t=>{
+  const {request,server}=await setup(t);
+  await doCheckin(request,"user-7");await doCheckin(request,"user-7");
+  await request("/api/v1/bot/webhook",json("POST",{message:{text:"/checkin",from:{id:"user-7"},chat:{id:999,type:"private"}}},{"x-telegram-bot-api-secret-token":"test-secret"}));
+  const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));
+  assert.equal(data.pointsLedger.filter(x=>x.userId==="user-7").reduce((n,x)=>n+x.amount,0),10);
+  assert.equal(data.users["user-7"].claimCredits,1);
 });
 
+test("points redemption creates one durable entitlement and prevents duplicate deduction",async t=>{
+  const {request,dataFile,server}=await setup(t);await doCheckin(request);await server.locals.creditPoints("user-1",990,"test_seed","seed-points-key");
+  const key="redeem-90-days-idempotency";
+  const first=await request("/api/v1/points/redeem",json("POST",{days:90},{"Idempotency-Key":key}));assert.equal(first.status,201);
+  const replay=await request("/api/v1/points/redeem",json("POST",{days:90},{"Idempotency-Key":key}));assert.equal(replay.status,200);
+  const second=await request("/api/v1/points/redeem",json("POST",{days:180},{"Idempotency-Key":"redeem-180-days-idempotency"}));assert.equal(second.status,201);
+  const after=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(after.users["user-1"].claimCredits,3);assert.deepEqual(after.users["user-1"].entitlements.map(x=>x.days),[90,180]);assert.equal(after.pointsLedger.filter(x=>x.key===key).length,1);
+  const token90=(await (await request("/api/v1/subdomains/token")).json()).claimToken;const c90=await request("/api/v1/subdomains/claims",json("POST",{domain:"redeem90.lynli.me",claimToken:token90},{"Idempotency-Key":"redeem-claim-90-idempotency"}));assert.equal((await c90.json()).claim.durationDays,90);
+  const token180=(await (await request("/api/v1/subdomains/token")).json()).claimToken;const c180=await request("/api/v1/subdomains/claims",json("POST",{domain:"redeem180.lynli.me",claimToken:token180},{"Idempotency-Key":"redeem-claim-180-idempotency"}));assert.equal((await c180.json()).claim.durationDays,180);
+});
+test("invite binding is permanent, active check-ins qualify referrals and 10/15/20 milestones award credits",async t=>{
+  const {request,dataFile}=await setup(t);
+  for(let i=1;i<=20;i++){const id=String(20000+i);const bind=await request("/api/v1/invites/bind",json("POST",{code:"9001"},{"x-test-user":id,"x-forwarded-for":"198.51.100."+i,"x-device-id":"device-"+i}));assert.equal(bind.status,201);await doCheckin(request,id);}
+  const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(Object.values(data.inviteBindings).filter(x=>x.status==="qualified").length,20);assert.equal(data.users["9001"].claimCredits,12);
+  const duplicate=await request("/api/v1/invites/bind",json("POST",{code:"9002"},{"x-test-user":"20001","x-forwarded-for":"203.0.113.1"}));assert.equal(duplicate.status,409);
+});
+test("five qualified referrals earn exactly five percent of settled downstream orders",async t=>{
+  const {request,server,dataFile}=await setup(t);
+  for(let i=1;i<=5;i++){const id=String(30000+i);await request("/api/v1/invites/bind",json("POST",{code:"9100"},{"x-test-user":id,"x-forwarded-for":"203.0.113."+i,"x-device-id":"cash-device-"+i}));await doCheckin(request,id);}
+  await server.locals.mutate(st=>{st.orders["paid-order"]={id:"paid-order",userId:"30001",domain:"paid.example",amount:100,paymentStatus:"settled",status:"succeeded"};});
+  await server.locals.creditInviteCashback("paid-order");await server.locals.creditInviteCashback("paid-order");
+  const data=JSON.parse(await fs.readFile(dataFile,"utf8"));const credits=data.walletLedger.filter(x=>x.userId==="9100");assert.equal(credits.length,1);assert.equal(credits[0].amount,5);
+});
+test("shared IP or device referrals are risk reviewed and do not qualify",async t=>{
+  const {request,dataFile}=await setup(t);
+  await request("/api/v1/invites/bind",json("POST",{code:"9001"},{"x-test-user":"21001","x-forwarded-for":"198.51.100.1","x-device-id":"same-device"}));
+  await request("/api/v1/invites/bind",json("POST",{code:"9001"},{"x-test-user":"21002","x-forwarded-for":"198.51.100.1","x-device-id":"same-device"}));
+  await doCheckin(request,"21002");const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.inviteBindings["21002"].status,"risk_review");
+});
+test("membership sweep upgrades domain tenure and freezes then reclaims after 24 hours",async t=>{
+  let verified=true;const fetchImpl=async()=>new Response(JSON.stringify({ok:true,result:{message_id:1}}),{status:200});
+  const {request,dataFile,server}=await setup(t,{disableWorker:false,env:{QTDNS_BOT_TOKEN:"test-bot"},membershipCheck:async()=>verified,fetchImpl});
+  await doCheckin(request);const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
+  const created=await request("/api/v1/subdomains/claims",json("POST",{domain:"tenure.lynli.me",claimToken:token},{"Idempotency-Key":"tenure-claim-idempotency-01"}));assert.equal(created.status,201);
+  await server.locals.mutate(st=>{st.claims["tenure.lynli.me"].activeSeconds=7*86400;});await server.locals.sweepClaimMembership();
+  let state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(state.claims["tenure.lynli.me"].durationDays,60);
+  await server.locals.mutate(st=>{st.claims["tenure.lynli.me"].activeSeconds=30*86400;});await server.locals.sweepClaimMembership();
+  state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(state.claims["tenure.lynli.me"].durationDays,90);
+  verified=false;await server.locals.sweepClaimMembership();state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(state.claims["tenure.lynli.me"].status,"frozen");
+  verified=true;await server.locals.sweepClaimMembership();state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(state.claims["tenure.lynli.me"].status,"active");
+  verified=false;await server.locals.mutate(st=>{st.claims["tenure.lynli.me"].status="frozen";st.claims["tenure.lynli.me"].frozenAt=new Date(Date.now()-25*3600000).toISOString();});await server.locals.sweepClaimMembership();
+  state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(state.claims["tenure.lynli.me"],undefined);assert.equal(state.reclaimedClaims.length,1);
+  const check=await request("/api/v1/subdomains/check?prefix=tenure&suffix=.lynli.me");assert.equal((await check.json()).available,true);
+});
 test("formal domain availability never reports fake availability when upstream returns 401",async t=>{
   const {SpaceshipProvider}=require("./spaceship");
   const provider=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async()=>new Response(JSON.stringify({message:"raw upstream detail"}),{status:401}));

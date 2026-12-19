@@ -5,27 +5,16 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=15">
+<link rel="stylesheet" href="./styles.css?v=21">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
-<body class="membership-pending">
-<div class="membership-overlay" id="membershipOverlay" role="dialog" aria-modal="true" aria-labelledby="membershipTitle">
-  <div class="membership-card">
-    <img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼">
-    <h2 id="membershipTitle">加入官方社群后继续使用</h2>
-    <p>系统正在自动核验你的 聊天账号。两个群组都加入后会自动放行，无需手动勾选。</p>
-    <div class="membership-row"><span>爱搜社群</span><b id="overlayMemberLoveSoState">等待核验</b></div>
-    <div class="membership-row"><span>晴天交流群</span><b id="overlayMemberQingtianState">等待核验</b></div>
-    <button type="button" id="retryMembershipCheck">我已加入，重新核验</button>
-    <small id="membershipCheckMessage" role="status" aria-live="polite">正在连接服务器…</small>
-  </div>
-</div>
-<div class="launch" id="launch" aria-label="晴天域礼正在启动"><div class="launch-mark"><img src="./assets/qingtian-user-avatar.webp" alt=""></div><h1>晴天域礼</h1><p>域名服务 · 简单 · 安心 · 高效</p><small class="launch-caption">晴天域礼官方服务</small><div class="launch-progress" aria-hidden="true"></div></div>
+<body>
+<div hidden aria-hidden="true"><button id="retryMembershipCheck" type="button">重新核验</button><span id="membershipCheckMessage"></span><b id="overlayMemberLoveSoState"></b><b id="overlayMemberQingtianState"></b></div>
 <header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
 <main>
 <section class="page active" id="page-home" aria-hidden="false">
 <section class="welcome-panel" aria-label="用户主菜单"><div class="welcome-copy"><div class="eyebrow">晴天域礼 · 域名服务</div><h1>欢迎回来，<span id="welcomeName">朋友</span></h1><p>很高兴再次见到你，开启你的域名管理之旅。</p></div><div class="welcome-user"><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div class="welcome-user-details"><div class="user-line"><span class="user-label">昵称</span><b id="homeUserNickname">等待识别</b></div><div class="user-line"><span class="user-label">用户名</span><b id="homeUserUsername">未获取</b></div><div class="user-line"><span class="user-label">数字 ID</span><b id="homeUserId">未获取</b></div></div><span class="miniapp-state" id="homeMiniappState">未绑定</span></div></section>
-<div class="balance-card"><div><small>账户内部可用额度（不是上游余额）</small><strong id="balance">正在读取…</strong><span id="accountState">读取服务端限额中</span><span id="upstreamBalanceState">上游余额状态：等待读取</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
+<div class="balance-card"><div><small>内部账户余额</small><strong id="balance">正在读取…</strong><span id="accountState">读取内部资产中</span><span id="upstreamBalanceState">上游余额：等待核验</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div>
 <div class="search-panel">
 <label for="domainInput">查询并准备购买域名</label>
 <form class="search-row" id="domainSearchForm"><input id="domainInput" type="text" autocomplete="off" placeholder="输入域名名称"><select id="domainSuffix" aria-label="选择域名后缀"><option>.com</option><option>.net</option><option>.cn</option><option>.org</option><option>.xyz</option><option>.io</option></select><button type="submit" id="searchButton">查询</button></form>
@@ -40,12 +29,12 @@
 <div class="cart-footer"><span id="cartPriceNotice">价格及注册资格待服务端核验</span><button type="button" id="createOrderDraft" disabled>报价并提交订单</button></div>
 <div class="commerce-status" id="cartStatus" role="status" aria-live="polite">当前为模拟交易环境；真实购买功能默认关闭。</div>
 <div class="section-title"><h2>快捷服务</h2><span>选择你需要的服务</span></div>
-<div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费二级域名</b><small>校验前缀并提交领取</small></button><button data-go="home"><i>购</i><b>域名购买</b><small>查询报价并加入草稿</small></button><button type="button" id="homeTransferShortcut"><i>转</i><b>域名转入</b><small>提交转入审核申请</small></button><button type="button" id="homeGiftShortcut"><i>赠</i><b>域名赠送</b><small>提交域名赠送申请</small></button><button data-go="me"><i>服</i><b>VPS / 托管</b><small>查看服务与申请状态</small></button><button data-go="records"><i>解</i><b>DNS 解析</b><small>管理解析记录</small></button><button data-go="orders"><i>单</i><b>订单中心</b><small>查看订单与处理状态</small></button></div>
+<div class="shortcut-grid"><button data-go="domains"><i>领</i><b>免费二级域名</b><small>校验前缀并提交领取</small></button><button data-go="home"><i>购</i><b>域名购买</b><small>查询报价并加入草稿</small></button><button type="button" id="homeTransferShortcut"><i>转</i><b>域名转入</b><small>提交转入审核申请</small></button><button type="button" id="homeGiftShortcut"><i>赠</i><b>域名赠送</b><small>提交域名赠送申请</small></button><button data-go="me"><i>服</i><b>VPS / 托管</b><small>查看服务与申请状态</small></button><button data-go="me"><i>网</i><b>VPN / 代理</b><small>提交服务申请并查询状态</small></button><button data-go="records"><i>解</i><b>DNS 解析</b><small>管理解析记录</small></button><button data-go="orders"><i>单</i><b>订单中心</b><small>查看订单与处理状态</small></button><button data-go="me"><i>积</i><b>积分商城</b><small>兑换域名有效期与领取资格</small></button></div>
 <section class="home-status" aria-label="资产概览"><div class="home-status-heading"><h2>资产概览</h2><span>当前账号</span></div><div class="home-status-grid"><button type="button" data-go="domains"><small>我的二级域名 / 正式域名</small><b id="homeDomainAssetCount">正在读取资产…</b></button><button type="button" data-go="me"><small>服务器 / 托管实例</small><b>查看实例状态 ›</b></button><button type="button" data-go="orders"><small>最近订单 / 领取记录</small><b id="homeOrderAssetCount">正在读取订单…</b></button></div></section>
 <section class="home-status" aria-label="通知与提醒"><div class="home-status-heading"><h2>通知与提醒</h2><button class="text-button" type="button" id="refreshHomeNotices">刷新</button></div><div id="homeNoticeList" class="commerce-list"><div class="empty-card"><b>暂无新提醒</b><p>到期、SSL、实例、订单和公告以服务端返回为准。</p></div></div></section>
 <div class="notice"><b>购买安全提示</b><p>购买前会先查询服务报价并要求用户确认；模拟环境完成支付与注册流程验证，真实购买和 DNS 写入默认关闭。</p></div>
 <section class="home-follow-menu" aria-label="关注与小程序入口">
-<div class="home-follow-heading"><b>使用前请先关注</b><p>完成以下两个关注后，即可启动晴天域礼小程序。</p></div>
+<div class="home-follow-heading"><b>群成员权益核验</b><p>加入指定交流群并通过服务器核验后，可使用签到、领取和积分权益。</p></div>
 <div class="follow-row"><span class="follow-link">爱搜社群成员资格由服务端核验</span><span class="follow-link">晴天交流群成员资格由服务端核验</span></div>
 <div class="membership-row"><span>爱搜社群</span><b id="memberLoveSoState">等待核验</b></div>
 <div class="membership-row"><span>晴天交流群</span><b id="memberQingtianState">等待核验</b></div>
@@ -115,13 +104,14 @@
 <section class="page" id="page-me" aria-hidden="true">
 <div class="page-title"><span>个人中心</span><h1>我的账户</h1><p>查看身份状态与账户服务入口</p></div>
 <div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="晴天域礼头像"><div><small class="profile-kicker">安全账号</small><b id="profileName">正在识别 聊天账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
+<section class="home-status" id="benefitsPanel" aria-label="积分与邀请权益"><div class="home-status-heading"><h2>积分与邀请权益</h2><button class="text-button" type="button" id="refreshBenefits">刷新</button></div><div class="home-status-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div><p id="myInviteProgress" role="status">邀请关系和奖励以服务端账本为准。</p><div class="record-actions"><button type="button" id="redeem90">300 积分兑换 90 天</button><button type="button" id="redeem180">500 积分兑换 180 天</button><button type="button" id="copyInviteCode">复制邀请编号</button></div><div class="record-toolbar"><input id="inviteBindCode" type="text" inputmode="numeric" maxlength="20" placeholder="填写邀请人的数字编号"><button type="button" id="bindInvite">绑定邀请关系</button></div><div class="record-actions"><button type="button" id="copyCheckinCommand">复制群内签到指令</button></div><p id="benefitsStatus" role="status" aria-live="polite">每日在晴天交流群发送 /checkin 可签到 +10 积分；私聊不计入。</p></section>
 <div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">身份信息仅用于界面展示，登录状态需由服务端确认。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button></div>
 <section class="home-status" id="adminPoolPanel" hidden><div class="home-status-heading"><h2>免费二级域名基础池</h2><button class="text-button" type="button" id="refreshAdminPools">刷新</button></div><div id="adminPoolList" class="commerce-list"></div><p id="adminPoolStatus" role="status" aria-live="polite">仅管理员可启停基础池；基础池不是账户资产。</p></section>
 <div class="section-title"><h2>账户服务</h2><span>交易和资产管理</span></div>
 <div class="menu-list">
 <button class="menu-item" type="button" data-go="orders"><i>单</i><span><b>我的订单</b><small>域名购买与服务记录</small></span><em>›</em></button>
-<div class="menu-item unavailable"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>服务接入中</em></div>
-<div class="menu-item unavailable"><i>充</i><span><b>账户充值</b><small>充值方式与交易状态</small></span><em>服务接入中</em></div>
+<div class="menu-item unavailable"><i>￥</i><span><b>余额明细</b><small>查看账户余额变动</small></span><em>查看记录 ›</em></div>
+<div class="menu-item unavailable"><i>充</i><span><b>账户充值</b><small>充值方式与交易状态</small></span><em>查看记录 ›</em></div>
 </div>
 <div class="section-title"><h2>帮助与支持</h2><span>官方机器人</span></div>
 <div class="menu-list"><button class="menu-item" type="button" id="openSupportTicket"><i>问</i><span><b>联系人工客服</b><small>提交工单并在我的服务中查看进度</small></span><em>›</em></button></div>
@@ -138,5 +128,5 @@
 <footer class="official-footer">QT DNS · 晴天域礼官方服务</footer>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=3"></script>
-<script src="./app.js?v=19"></script>
+<script src="./app.js?v=25"></script>
 </body></html>

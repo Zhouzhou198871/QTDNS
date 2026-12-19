@@ -38,10 +38,11 @@ test("domain, order, DNS and account queue actions expose live filters and serve
 
 test("homepage does not render a service-status false-positive card and uses server account limits", () => {
   assert.doesNotMatch(html, /服务状态|接入情况|未发现待接入项目|检查连接|服务端已接入/);
-  assert.match(html, /账户内部可用额度（不是上游余额）/);
+  assert.match(html, /内部账户余额/);
   assert.match(app, /apiRequest\("\/api\/v1\/account\/limits"\)/);
-  assert.match(app, /dailyUserRemaining/);
+  assert.match(app, /walletBalance/);
   assert.match(app, /upstreamBalance/);
+  assert.doesNotMatch(app, /dailyUserRemaining|singleOrderLimit|dailyGlobalRemaining/);
   assert.match(html, /homeSubdomainSuffix/);assert.match(html, /homeSubdomainPrefix/);
   assert.match(app, /apiRequest\("\/api\/v1\/subdomains\/check\?/);
   assert.match(app, /submitSubdomainClaim/);
@@ -63,3 +64,6 @@ test("customer UI contains no provider brand or external navigation links",()=>{
   assert.match(html,/adminPoolPanel/);assert.match(html,/openSupportTicket/);
   assert.match(html,/homeDomainAssetCount/);assert.match(html,/homeOrderAssetCount/);
 });
+
+test("homepage renders immediately without membership or splash overlays",()=>{assert.doesNotMatch(html,/membership-overlay|id="launch"|membership-pending/);assert.match(html,/id="page-home"/);assert.match(html,/data-tab="home"/);assert.match(html,/积分商城/);assert.match(html,/VPN \/ 代理/);});
+test("points and invite controls are real server-backed actions",()=>{for(const id of ["myPoints","myClaimCredits","myInviteCount","redeem90","redeem180","copyInviteCode","bindInvite","copyCheckinCommand"])assert.ok(html.includes(id));assert.match(app,/apiRequest\("\/api\/v1\/points\/redeem"/);assert.match(app,/apiRequest\("\/api\/v1\/invites\/bind"/);});
