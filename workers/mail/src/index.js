@@ -217,5 +217,3 @@ export default {
   const probe=String(parsed.subject||'').match(/QT DNS delivery verification ([A-Za-z0-9-]+)/);if(probe)await env.MAIL_DB.prepare('UPDATE delivery_probes SET received_at=? WHERE id=? AND recipient=?').bind(now(),probe[1],to).run();
  }
 };
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]

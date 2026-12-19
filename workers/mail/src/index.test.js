@@ -186,5 +186,3 @@ test('webmail mailbox lifecycle actions are tenant-scoped and delete associated 
  const denied=await req('/webmail/api/mailboxes/box-other/delete');assert.equal(denied.status,404);
  const removed=await req('/webmail/api/mailboxes/box-own/delete');assert.equal(removed.status,200);assert.equal((await removed.json()).deleted,true);assert.deepEqual(deletedFiles,['users/test/mail/file.bin']);assert.ok(actions.includes('web_sessions')&&actions.includes('messages')&&actions.includes('mailboxes'));
 });
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
