@@ -100,5 +100,3 @@ function createMailService({stateFile='/var/lib/qtdns/mail-sending-state.json',d
  return {plans:PLANS,status,send,issueApiKey,authenticateApiKey,revokeApiKey,setPlan,checkDns,checkEgress,addSendingDomain,verifySendingDomain,listSendingDomains,cleanup,maskEmail};
 }
 module.exports={PLANS,EMAIL_RE,createMailService,smtpSend,dayKey,monthKey,maskEmail};
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]

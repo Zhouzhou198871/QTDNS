@@ -6,8 +6,8 @@ const {CloudDns,DnsheDns,verifyPublicDns,detectDnsControl}=require('./email-dns'
 const RESERVED = new Set(['admin','postmaster','root','abuse','webmaster','support','hostmaster','mailer-daemon']);
 const MAILBOX_RESERVED = new Set(['root','abuse','webmaster','support','hostmaster','mailer-daemon']);
 class EmailProvider {
-  constructor(env=process.env, fetchImpl=fetch, domainProvider=null) {
-    this.env=env; this.fetch=fetchImpl; this.domainProvider=domainProvider; this.mode=String(env.EMAIL_PROVIDER_MODE||'').toLowerCase();
+  constructor(env=process.env, fetchImpl=fetch, domainProvider=null, dnsLookup=publicDns) {
+    this.env=env; this.fetch=fetchImpl; this.domainProvider=domainProvider; this.publicDns=dnsLookup; this.mode=String(env.EMAIL_PROVIDER_MODE||'').toLowerCase();
     this.apiBase=String(env.EMAIL_API_BASE||'').replace(/\/+$/,''); this.apiKey=String(env.EMAIL_API_KEY||'');
     this.webmailUrl=String(env.EMAIL_WEBMAIL_URL||'').replace(/\/+$/,'');
     this.ssoSecret=String(env.EMAIL_WEBMAIL_SSO_SECRET||'');
@@ -51,7 +51,7 @@ class EmailProvider {
     const d=String(domain||'').trim().toLowerCase(),bounce='cf-bounce.'+d;
     if(!d)return {domain:d,verified:false,mx:false,spf:false,dkim:false,dmarc:false,a:false,ptr:false,aRequired:false,ptrRequired:false};
     const [mx,spf,dkim,dmarc,a,ptr]=await Promise.allSettled([
-      publicDns.resolveMx(bounce),publicDns.resolveTxt(bounce),publicDns.resolveTxt('cf-bounce._domainkey.'+d),publicDns.resolveTxt('_dmarc.'+d),publicDns.resolve4('mail.'+d),publicDns.reverse(String(this.env.MAIL_PUBLIC_IP||this.env.MAIL_SERVER_PUBLIC_IP||'209.33.161.100'))
+      this.publicDns.resolveMx(bounce),this.publicDns.resolveTxt(bounce),this.publicDns.resolveTxt('cf-bounce._domainkey.'+d),this.publicDns.resolveTxt('_dmarc.'+d),this.publicDns.resolve4('mail.'+d),this.publicDns.reverse(String(this.env.MAIL_PUBLIC_IP||this.env.MAIL_SERVER_PUBLIC_IP||'209.33.161.100'))
     ]);
     const rows=x=>x.status==='fulfilled'?x.value.map(v=>Array.isArray(v)?v.join(''):String(v)):[];
     const mxRows=mx.status==='fulfilled'?mx.value:[],spfRows=rows(spf),dkimRows=rows(dkim),dmarcRows=rows(dmarc),aRows=a.status==='fulfilled'?a.value:[],ptrRows=ptr.status==='fulfilled'?ptr.value:[];
@@ -78,5 +78,3 @@ class ImapSmtpAdapter {
   async testConnectivity(){const [imap,smtp]=await Promise.all([this.check(this.imapHost,this.imapPort),this.check(this.smtpHost,this.smtpPort)]);return {tested:true,imap,smtp,authenticated:false,success:false};}
 }
 module.exports={EmailProvider,ImapSmtpAdapter,createEmailProvider:(env,fetchImpl,domainProvider)=>new EmailProvider(env,fetchImpl,domainProvider)};
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]

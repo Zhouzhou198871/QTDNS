@@ -39,7 +39,7 @@ async function main() {
     const { createSpacesStorageProvider } = require("../server/spaces-storage");
     const hostedTransport = mail?.ready ? {
       channel: mail.mode === "cloudflare_worker_mail" ? "worker_email" : "http_mail_api",
-      status: async () => { try { const h = await mail.request("/health"); return { ready: h.sendReady === true, channel: mail.mode === "cloudflare_worker_mail" ? "worker_email" : "http_mail_api" }; } catch { return { ready: false }; } },
+      status: async ({ domain } = {}) => { try { const h = await mail.request("/health"), dnsChecks = await mail.verifySendingDomainDns(domain || env.MAIL_SENDING_DOMAIN || env.EMAIL_FROM_DOMAIN); return { ready: h.sendReady === true, domainVerified: h.sendConfigured === true && dnsChecks.verified === true, dnsChecks, channel: mail.mode === "cloudflare_worker_mail" ? "worker_email" : "http_mail_api" }; } catch { return { ready: false, domainVerified: false }; } },
       send: async () => { throw Error("DIAGNOSTIC_ONLY"); }
     } : null;
     const mailService = createMailService({
@@ -100,12 +100,18 @@ async function main() {
     let proxyStatus = null;
     try {
       const { createStaticSiteManager } = require("../server/static-sites");
+      const { createApiServer } = require("../server");
+      const { MockSpaceshipProvider } = require("../server/spaceship");
       const manager = createStaticSiteManager({ root: path.join(runDir, "spaces-proxy-sites"), stateFile: path.join(runDir, "spaces-proxy-sites.json"), baseUrl: "https://dns.lynli.me/api/v1/public/sites", storageProvider: store, env, logger: { warn: () => {} } });
+      const apiServer = createApiServer({ provider: new MockSpaceshipProvider(), siteManager: manager, dataFile: path.join(runDir, "spaces-proxy-api-state.json"), disableWorker: true, env: { QTDNS_WEBHOOK_SECRET: "e2e-only", QTDNS_SITE_ROOT: path.join(runDir, "spaces-proxy-sites"), QTDNS_SITES_STATE_FILE: path.join(runDir, "spaces-proxy-sites.json"), QTDNS_MAIL_SENDING_STATE_FILE: path.join(runDir, "spaces-proxy-mail.json"), QTDNS_MONITOR_STATE_FILE: path.join(runDir, "spaces-proxy-monitor.json"), QTDNS_AI_USAGE_STATE_FILE: path.join(runDir, "spaces-proxy-ai.json"), ENABLE_REAL_DNS_WRITE: "false", ENABLE_REAL_MAIL_PROVISION: "false" } });
+      await new Promise(resolve => apiServer.listen(0, "127.0.0.1", resolve));
       const siteUser = "e2e-spaces-proxy-" + Date.now();
       const site = await manager.createFromHtml(siteUser, { html: "<!doctype html><title>QT DNS private proxy test</title><p>ok</p>" });
-      const asset = await manager.servePublic(site.site.id, "current/");
-      proxyStatus = asset ? 200 : 404;
+      const port = apiServer.address().port;
+      const proxyResponse = await fetch("http://127.0.0.1:" + port + "/api/v1/public/sites/" + encodeURIComponent(site.site.id) + "/current/");
+      proxyStatus = proxyResponse.status; await proxyResponse.arrayBuffer();
       await manager.remove(siteUser, site.site.id);
+      await new Promise(resolve => apiServer.close(resolve));
     } catch { proxyStatus = 0; }
     result.spaces = {
       success: uploaded && read && isolated && deleted && proxyStatus === 200,
@@ -306,5 +312,3 @@ main().catch(async e => {
   await fs.rm(runDir, { recursive: true, force: true });
   process.exitCode = 1;
 });
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]

@@ -220,4 +220,10 @@ test('Worker delivery diagnostics preserve neutral provider reason codes for blo
  const p=new EmailProvider(env,fetchImpl);const r=await p.testDelivery();assert.equal(r.success,false);assert.equal(r.reason,'RECIPIENT_NOT_VERIFIED');assert.equal(r.status,403);
 });
 
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
+
+
+test('Worker sending DNS checks use the channel bounce records and do not require A or PTR',async()=>{
+ const lookup={resolveMx:async()=>[{exchange:'mx.example.test',priority:10}],resolveTxt:async name=>name.startsWith('cf-bounce._domainkey.')?[["v=DKIM1; k=rsa; p=QUJDREVGR0g="]]:name.startsWith('_dmarc.')?[["v=DMARC1; p=reject;"]]:[["v=spf1 include:example.test -all"]],resolve4:async()=>{const e=Error('no A');e.code='ENODATA';throw e;},reverse:async()=>['host.example.test']};
+ const p=new EmailProvider({MAIL_PUBLIC_IP:'192.0.2.1'},fetch, null, lookup);const d=await p.verifySendingDomainDns('example.test');
+ assert.equal(d.verified,true);assert.equal(d.mx,true);assert.equal(d.spf,true);assert.equal(d.dkim,true);assert.equal(d.dmarc,true);assert.equal(d.a,false);assert.equal(d.ptr,true);assert.equal(d.aRequired,false);assert.equal(d.ptrRequired,false);
+});

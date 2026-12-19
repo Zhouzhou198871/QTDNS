@@ -161,5 +161,3 @@ test('delivery probe identifies an unverified recipient plan restriction without
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',EMAIL:{send:async()=>{const e=new Error('restricted');e.code='E_RECIPIENT_PLAN_RESTRICTED';throw e;}},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_TEST_RECIPIENT:'admin@example.net',MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>({meta:{changes:1}})};if(sql.startsWith('DELETE FROM delivery_probes'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query '+sql);}}}}};
  const r=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.net'})}),env);const d=await r.json();assert.equal(r.status,403);assert.equal(d.success,false);assert.equal(d.reason,'RECIPIENT_NOT_VERIFIED');assert.equal(d.messageId,undefined);
 });
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
