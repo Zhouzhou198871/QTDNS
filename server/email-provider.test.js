@@ -112,11 +112,11 @@ test('Worker mailbox mode stays disabled without a complete live health response
 });
 
 test('Worker mailbox mode requires real API, send, receive and routing readiness',async()=>{
- const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization,body:opts.body});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'box-1',address:'user@example.com',status:'active',password:'one-time',providerRuleId:'rule-1'})};return {ok:true,json:async()=>({success:true})};};
+ const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization,proxyKey:opts.headers?.['x-qtdns-mail-api-key'],body:opts.body});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'box-1',address:'user@example.com',status:'active',password:'one-time',providerRuleId:'rule-1'})};return {ok:true,json:async()=>({success:true})};};
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',EMAIL_WEBMAIL_URL:'https://dns.example.test/mail',EMAIL_WEBMAIL_SSO_SECRET:'sso',ENABLE_REAL_MAIL_PROVISION:'true',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',WORKER_MAIL_WORKER_NAME:'qtdns-mail'},fetchImpl);
  p.dns.createWorkerRule=async(domain,address,name)=>({id:'rule-1',status:'active'});p.dns.verifyRoutingAccess=async()=>true;
  assert.equal((await p.probe()).verified,true);assert.equal(p.getStatus().mailboxEnabled,true);
- const m=await p.createMailbox('example.com','user',{userRef:'u-1'});assert.equal(m.providerRuleId,'rule-1');const sso=await p.getWebmailSsoUrl(m.address);assert.match(sso,/\/sso\?token=/);assert.equal(calls.some(x=>x.url.endsWith('/sso/nonce')&&x.method==='POST'&&JSON.parse(x.body).mailbox==='user@example.com'),true);assert.ok(calls.every(x=>x.authorization==='Bearer key'));
+ const m=await p.createMailbox('example.com','user',{userRef:'u-1'});assert.equal(m.providerRuleId,'rule-1');const sso=await p.getWebmailSsoUrl(m.address);assert.match(sso,/\/sso\?token=/);assert.equal(calls.some(x=>x.url.endsWith('/sso/nonce')&&x.method==='POST'&&JSON.parse(x.body).mailbox==='user@example.com'),true);assert.ok(calls.filter(x=>x.url.endsWith('/sso/nonce')).every(x=>x.authorization==='Bearer key'&&x.proxyKey==='key'));
 });
 
 test('Worker health probe does not accept a generic status-only response as delivery proof',async()=>{

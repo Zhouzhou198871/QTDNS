@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './index.js';
+import { createHmac } from 'node:crypto';
 
 test('Worker health is not marked ready without configured storage and send/receive domains',async()=>{
  const r=await worker.fetch(new Request('https://mail.example.test/health'),{});
@@ -21,7 +22,7 @@ test('invalid or expired SSO token cannot create a web session',async()=>{
 test('one-time SSO token creates one web session and cannot be replayed',async()=>{
  const {createHmac}=await import('node:crypto'),secret='one-time-test-secret',payload=Buffer.from(JSON.stringify({mailbox:'user@example.com',exp:Math.floor(Date.now()/1000)+120,nonce:'unique-test-nonce'})).toString('base64url'),signature=createHmac('sha256',secret).update(payload).digest('base64url'),token=payload+'.'+signature;let nonceUsed=false;
  const env={QTDNS_MAIL_SSO_SECRET:secret,MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('SELECT id,address,status FROM mailboxes'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active'})};if(sql.startsWith('UPDATE sso_nonces SET used_at'))return {run:async()=>({meta:{changes:nonceUsed?0:(nonceUsed=true,1)}})};if(sql.startsWith('INSERT INTO web_sessions'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query');}}}}};
- const first=await worker.fetch(new Request('https://mail.example.test/sso?token='+token),env);assert.equal(first.status,200);assert.match(first.headers.get('set-cookie')||'',/qtdns_mail_session=/);assert.match(await first.text(),/QT DNS 邮箱/);
+ const first=await worker.fetch(new Request('https://mail.example.test/sso?token='+token),env);assert.equal(first.status,200);assert.match(first.headers.get('set-cookie')||'',/qtdns_mail_session=/);assert.match(await first.text(),/晴天域礼邮箱/);
  const replay=await worker.fetch(new Request('https://mail.example.test/sso?token='+token),env);assert.equal(replay.status,401);
 });
 
@@ -145,8 +146,8 @@ test('webmail account mailbox list is scoped to the signed-in account and mailbo
 
 
 test('SSO nonce is registered in D1 by the authenticated backend before token issuance',async()=>{
- let inserted=null;const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){return {bind(...args){if(sql.startsWith('SELECT id,status FROM mailboxes'))return {first:async()=>({id:'box-1',status:'active'})};if(sql.startsWith('INSERT OR IGNORE INTO sso_nonces'))return {run:async()=>{inserted=args;return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
- const r=await worker.fetch(new Request('https://mail.example.test/sso/nonce',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({mailbox:'user@example.com',nonce:'nonce-value-1234567890',exp:Math.floor(Date.now()/1000)+120})}),env);
+ let inserted=null;const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){return {bind(...args){if(sql.startsWith('SELECT id,status FROM mailboxes'))return {first:async()=>({id:'box-1',status:'active'}),run:async()=>({meta:{changes:1}})};if(sql.startsWith('INSERT OR IGNORE INTO sso_nonces'))return {run:async()=>{inserted=args;return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const exp=Math.floor(Date.now()/1000)+120,nonce='nonce-value-1234567890',signature=createHmac('sha256','sso').update('user@example.com.'+nonce+'.'+exp).digest('base64url');const r=await worker.fetch(new Request('https://mail.example.test/sso/nonce',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mailbox:'user@example.com',nonce,exp,signature})}),env);
  assert.equal(r.status,200);assert.equal((await r.json()).success,true);assert.equal(inserted[0],'nonce-value-1234567890');
 });
 
@@ -160,4 +161,18 @@ test('receiveReady requires a recent inbound Worker receipt, not only routing fl
 test('delivery probe identifies an unverified recipient plan restriction without claiming a send receipt',async()=>{
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',EMAIL:{send:async()=>{const e=new Error('restricted');e.code='E_RECIPIENT_PLAN_RESTRICTED';throw e;}},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_TEST_RECIPIENT:'admin@example.net',MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>({meta:{changes:1}})};if(sql.startsWith('DELETE FROM delivery_probes'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query '+sql);}}}}};
  const r=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.net'})}),env);const d=await r.json();assert.equal(r.status,403);assert.equal(d.success,false);assert.equal(d.reason,'RECIPIENT_NOT_VERIFIED');assert.equal(d.messageId,undefined);
+});
+
+
+test('mail API authentication accepts the dedicated white-label proxy header',async()=>{
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(){return {bind(){return {first:async()=>({id:'box-1',status:'active'}),run:async()=>({meta:{changes:1}})};}}}}};
+ const nonce='proxy-nonce-123456789012',exp=Math.floor(Date.now()/1000)+120,signature=createHmac('sha256','sso').update('user@example.com.'+nonce+'.'+exp).digest('base64url');const r=await worker.fetch(new Request('https://mail.example.test/sso/nonce',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mailbox:'user@example.com',nonce,exp,signature})}),env);
+ assert.equal(r.status,200);assert.equal((await r.json()).success,true);
+});
+
+
+test('authenticated mailbox dashboard shows inbox, sending, mailbox capacity and account-center alias management',async()=>{
+ const {createHash}=await import('node:crypto');const raw='dashboard-session',hash=createHash('sha256').update(raw).digest('hex');
+ const env={MAIL_DB:{prepare(sql){return {bind(){return {first:async()=>sql.includes('JOIN mailboxes')?{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-1'}:null};}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();assert.match(html,/收件箱/);assert.match(html,/写邮件/);assert.match(html,/我的邮箱/);assert.match(html,/别名与转发/);assert.match(html,/每个邮箱默认 1GB/);assert.match(html,/href="\/"/);
 });
