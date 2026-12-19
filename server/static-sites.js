@@ -34,15 +34,31 @@ with zipfile.ZipFile(src) as z:
 `;
 const PY_COPY=String.raw`import os,sys,shutil
 src,dst=sys.argv[1],sys.argv[2]
+root_rel=sys.argv[3] if len(sys.argv)>3 else ''
+out_rel=sys.argv[4] if len(sys.argv)>4 else ''
+def safe_join(base,rel):
+ if not rel: return base
+ rel=rel.replace('\\','/')
+ if rel.startswith('/') or any(x in ('','.','..') for x in rel.split('/')) or ':' in rel.split('/')[0]: raise ValueError('REPOSITORY_PATH_INVALID')
+ target=os.path.realpath(os.path.join(base,*rel.split('/')))
+ if os.path.commonpath([os.path.realpath(base),target])!=os.path.realpath(base): raise ValueError('REPOSITORY_PATH_INVALID')
+ return target
 allowed=set('.html .htm .css .js .mjs .json .txt .xml .webmanifest .svg .png .jpg .jpeg .webp .gif .ico .avif .woff .woff2 .ttf .otf .eot .pdf .mp4 .webm .mp3 .ogg .wav'.split())
 total=0
-publish=src
-for candidate in ('dist','build','public','out'):
- p=os.path.join(src,candidate)
- if os.path.isfile(os.path.join(p,'index.html')):
-  publish=p
-  break
-if not os.path.isfile(os.path.join(publish,'index.html')): raise ValueError('SITE_INDEX_REQUIRED')
+base=safe_join(src,root_rel)
+if not os.path.isdir(base): raise ValueError('REPOSITORY_PATH_INVALID')
+publish=safe_join(base,out_rel) if out_rel else base
+if not out_rel:
+ for candidate in ('dist','build','public','out'):
+  p=os.path.join(base,candidate)
+  if os.path.isfile(os.path.join(p,'index.html')):
+   publish=p
+   break
+entry=sys.argv[5] if len(sys.argv)>5 else 'index.html'
+if not os.path.isfile(os.path.join(publish,'index.html')):
+ ep=safe_join(publish,entry)
+ if not os.path.isfile(ep) or os.path.splitext(ep)[1].lower() not in ('.html','.htm'): raise ValueError('SITE_INDEX_REQUIRED')
+ shutil.copyfile(ep,os.path.join(publish,'index.html'))
 for root,dirs,files in os.walk(publish,followlinks=False):
  dirs[:]=[d for d in dirs if not os.path.islink(os.path.join(root,d)) and d not in ('.git','node_modules','.github')]
  for f in files:
@@ -58,6 +74,7 @@ for root,dirs,files in os.walk(publish,followlinks=False):
 `;
 function safeName(v){const x=String(v||"我的站点").trim().replace(/[<>"'`]/g,"").slice(0,64);return x||"我的站点";}
 function safeBranch(v){const x=String(v||"main").trim();if(!/^[A-Za-z0-9._/-]{1,100}$/.test(x)||x.includes("..")||x.startsWith("-")||x.endsWith("/"))throw Error("BRANCH_INVALID");return x;}
+function safeConfig(v={}){const c=v&&typeof v==="object"?v:{};const domain=String(c.domain||"").trim().toLowerCase();if(domain&&!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))throw Error("SITE_DOMAIN_INVALID");const rel=x=>{const z=String(x||"").trim().replace(/\\/g,"/");if(!z)return "";if(z.startsWith("/")||z.split("/").some(y=>!y||y==="."||y==="..")||z.includes(":"))throw Error("SITE_PATH_INVALID");return z.slice(0,180);};return {siteType:["static","landing","docs","portfolio"].includes(c.siteType)?c.siteType:"static",template:["blank","business","product","docs"].includes(c.template)?c.template:"blank",domain,rootDirectory:rel(c.rootDirectory),entryFile:rel(c.entryFile||"index.html")||"index.html",outputDirectory:rel(c.outputDirectory)};}
 function safeRepo(v){let u;try{u=new URL(String(v||""));}catch{throw Error("REPOSITORY_URL_INVALID");}const hosts=new Set(["github.com","gitlab.com","codeberg.org","bitbucket.org"]);if(u.protocol!=="https:"||!hosts.has(u.hostname.toLowerCase())||u.username||u.password||u.search||u.hash)throw Error("REPOSITORY_URL_INVALID");const parts=u.pathname.split("/").filter(Boolean);if(parts.length<2||parts.some(x=>! /^[A-Za-z0-9_.-]{1,100}$/.test(x)||x==="."||x===".."))throw Error("REPOSITORY_URL_INVALID");parts[parts.length-1]=parts.at(-1).replace(/\.git$/i,"");return `https://${u.hostname.toLowerCase()}/${parts.join("/")}.git`;}
 async function treeSize(dir){let total=0;for(const e of await fs.readdir(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory())total+=await treeSize(p);else if(e.isFile())total+=(await fs.stat(p)).size;else throw Error("SITE_FILE_TYPE_INVALID");}return total;}
 async function ensureIndex(dir){const files=await fs.readdir(dir);if(!files.some(x=>/^index\.(html?|HTML?)$/.test(x)))throw Error("SITE_INDEX_REQUIRED");}
@@ -69,11 +86,11 @@ function createStaticSiteManager({root="/var/lib/qtdns/sites",stateFile=path.joi
  async function mutate(fn){const task=chain.then(async()=>{await load();const r=await fn(state);await persist();return r;});chain=task.catch(()=>{});return task;}
  async function usage(userId,excludeId=null){await load();return Object.values(state.sites).filter(x=>x.userId===String(userId)&&x.id!==excludeId&&!x.deletedAt).reduce((n,x)=>n+Number(x.bytes||0),0);}
  async function stageAndDeploy(userId,options){const task=deployChain.then(()=>stageAndDeployLocked(userId,options));deployChain=task.catch(()=>{});return task;}
- async function stageAndDeployLocked(userId,{name,source,prepare,siteId=null}){
+ async function stageAndDeployLocked(userId,{name,source,prepare,siteId=null,config={}}){
   await load();const now=new Date().toISOString(),id=siteId||crypto.randomBytes(9).toString("hex"),work=path.join(root,".staging-"+crypto.randomUUID()),releaseId=crypto.randomBytes(8).toString("hex");
   await fs.mkdir(work,{recursive:true,mode:0o700});
   try{
-   const content=path.join(work,"content");await fs.mkdir(content,{recursive:true});await prepare(content,work);
+   const content=path.join(work,"content");await fs.mkdir(content,{recursive:true});await prepare(content,work);const cfg=safeConfig(config);if(cfg.entryFile!=="index.html"&&!await fs.stat(path.join(content,cfg.entryFile)).catch(()=>null))throw Error("SITE_INDEX_REQUIRED");if(cfg.entryFile!=="index.html"&&!await fs.stat(path.join(content,"index.html")).catch(()=>null))await fs.copyFile(path.join(content,cfg.entryFile),path.join(content,"index.html"));
    await ensureIndex(content);const bytes=await treeSize(content);if(bytes>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");
    const previous=state.sites[id];if(previous&&previous.userId!==String(userId))throw Error("SITE_NOT_FOUND");
    const used=await usage(userId,id);if(used+bytes>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");
@@ -81,20 +98,22 @@ function createStaticSiteManager({root="/var/lib/qtdns/sites",stateFile=path.joi
    await fs.mkdir(path.dirname(releaseDir),{recursive:true,mode:0o755});await fs.cp(content,releaseDir,{recursive:true});await fs.chmod(releaseDir,0o755);
    const next=path.join(siteDir,".current-"+releaseId);await fs.cp(releaseDir,next,{recursive:true});await fs.chmod(next,0o755);await fs.rm(currentDir,{recursive:true,force:true});await fs.rename(next,currentDir);
    const deployment={id:releaseId,source,bytes,status:"deployed",createdAt:now};
-   const item={...(previous||{}),id,userId:String(userId),name:safeName(name||previous?.name),source,bytes,status:"deployed",url:`${baseUrl}/${id}/current/`,domainBinding:{status:"not_bound",domain:null},createdAt:previous?.createdAt||now,updatedAt:now,currentDeploymentId:releaseId,deployments:[...(previous?.deployments||[]),deployment].slice(-10),deletedAt:null};
+   const item={...(previous||{}),id,userId:String(userId),name:safeName(name||previous?.name),source,bytes,status:"deployed",url:`${baseUrl}/${id}/current/`,domainBinding:{status:cfg.domain?"pending":"not_bound",domain:cfg.domain||null},config:cfg,createdAt:previous?.createdAt||now,updatedAt:now,currentDeploymentId:releaseId,deployments:[...(previous?.deployments||[]),deployment].slice(-10),deletedAt:null};
    await mutate(st=>{st.sites[id]=item;});
    const keep=new Set(item.deployments.map(x=>x.id)),releases=path.join(siteDir,"releases");for(const entry of await fs.readdir(releases,{withFileTypes:true})){if(entry.isDirectory()&&!keep.has(entry.name))await fs.rm(path.join(releases,entry.name),{recursive:true,force:true});}
    return {site:{...item,deployments:item.deployments},quota:{used:used+bytes,limit:MAX_SITE_BYTES,remaining:MAX_SITE_BYTES-used-bytes}};
   }finally{await fs.rm(work,{recursive:true,force:true});}
  }
- async function createFromHtml(userId,b){const html=String(b.html||"");if(!html||Buffer.byteLength(html)>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");return stageAndDeploy(userId,{name:b.name,source:"html",prepare:async d=>fs.writeFile(path.join(d,"index.html"),html,{mode:0o644})});}
- async function createFromZip(userId,b){const raw=Buffer.from(String(b.archiveBase64||""),"base64");if(!raw.length||raw.length>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");return stageAndDeploy(userId,{name:b.name,source:"zip",prepare:async(d,w)=>{const z=path.join(w,"upload.zip");await fs.writeFile(z,raw,{mode:0o600});try{await run("python3",["-c",PY_SAFE,z,d],{timeout:30000,maxBuffer:1024*1024});}catch(e){const m=String(e.stderr||e.message);const code=["SITE_QUOTA_EXCEEDED","ARCHIVE_PATH_INVALID","ARCHIVE_FILE_TYPE_INVALID"].find(x=>m.includes(x));throw Error(code||"ARCHIVE_FILE_TYPE_INVALID");}}});}
- async function importRepository(userId,b){const repo=safeRepo(b.repository),branch=safeBranch(b.branch);return stageAndDeploy(userId,{name:b.name||repo.split("/").slice(-2).join("/").replace(/\.git$/,""),source:"repository",prepare:async(d,w)=>{const checkout=path.join(w,"repo");try{const origin=new URL(repo).origin,gitEnv=repositoryToken?{GIT_CONFIG_COUNT:"1",GIT_CONFIG_KEY_0:`http.${origin}/.extraheader`,GIT_CONFIG_VALUE_0:"AUTHORIZATION: Bearer "+repositoryToken}:{};await run("git",["clone","--depth=1","--single-branch","--branch",branch,repo,checkout],{timeout:90000,maxBuffer:4*1024*1024,env:{...process.env,...gitEnv}});await run("python3",["-c",PY_COPY,checkout,d],{timeout:30000,maxBuffer:1024*1024});}catch(e){const m=String(e.stderr||e.message);const code=m.includes("SITE_QUOTA_EXCEEDED")?"SITE_QUOTA_EXCEEDED":m.includes("SITE_FILE_TYPE_INVALID")?"SITE_FILE_TYPE_INVALID":m.includes("SITE_INDEX_REQUIRED")?"SITE_INDEX_REQUIRED":"REPOSITORY_UNAVAILABLE";throw Error(code);}}});}
+ async function createFromHtml(userId,b){const html=String(b.html||"");if(!html||Buffer.byteLength(html)>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");return stageAndDeploy(userId,{name:b.name,source:"html",config:b.config||{},prepare:async d=>fs.writeFile(path.join(d,"index.html"),html,{mode:0o644})});}
+ async function createFromZip(userId,b){const raw=Buffer.from(String(b.archiveBase64||""),"base64");if(!raw.length||raw.length>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");return stageAndDeploy(userId,{name:b.name,source:"zip",config:b.config||{},prepare:async(d,w)=>{const z=path.join(w,"upload.zip");await fs.writeFile(z,raw,{mode:0o600});try{await run("python3",["-c",PY_SAFE,z,d],{timeout:30000,maxBuffer:1024*1024});}catch(e){const m=String(e.stderr||e.message);const code=["SITE_QUOTA_EXCEEDED","ARCHIVE_PATH_INVALID","ARCHIVE_FILE_TYPE_INVALID"].find(x=>m.includes(x));throw Error(code||"ARCHIVE_FILE_TYPE_INVALID");}}});}
+ async function importRepository(userId,b){const repo=safeRepo(b.repository),branch=safeBranch(b.branch);return stageAndDeploy(userId,{name:b.name||repo.split("/").slice(-2).join("/").replace(/\.git$/,""),source:"repository",config:b.config||{},prepare:async(d,w)=>{const checkout=path.join(w,"repo");try{const origin=new URL(repo).origin,gitEnv=repositoryToken?{GIT_CONFIG_COUNT:"1",GIT_CONFIG_KEY_0:`http.${origin}/.extraheader`,GIT_CONFIG_VALUE_0:"AUTHORIZATION: Bearer "+repositoryToken}:{};await run("git",["clone","--depth=1","--single-branch","--branch",branch,repo,checkout],{timeout:90000,maxBuffer:4*1024*1024,env:{...process.env,...gitEnv}});const cfg=safeConfig(b.config||{});await run("python3",["-c",PY_COPY,checkout,d,cfg.rootDirectory,cfg.outputDirectory,cfg.entryFile],{timeout:30000,maxBuffer:1024*1024});}catch(e){const m=String(e.stderr||e.message);const code=m.includes("SITE_QUOTA_EXCEEDED")?"SITE_QUOTA_EXCEEDED":m.includes("SITE_FILE_TYPE_INVALID")?"SITE_FILE_TYPE_INVALID":m.includes("SITE_INDEX_REQUIRED")?"SITE_INDEX_REQUIRED":"REPOSITORY_UNAVAILABLE";throw Error(code);}}});}
  async function list(userId){await load();const items=Object.values(state.sites).filter(x=>x.userId===String(userId)&&!x.deletedAt).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));const used=items.reduce((n,x)=>n+Number(x.bytes||0),0);return {items,quota:{used,limit:MAX_SITE_BYTES,remaining:MAX_SITE_BYTES-used}};}
  async function get(userId,id){await load();const x=state.sites[id];if(!x||x.userId!==String(userId)||x.deletedAt)return null;return x;}
  async function remove(userId,id){const item=await get(userId,id);if(!item)return false;await fs.rm(path.join(root,id),{recursive:true,force:true});await mutate(st=>{if(st.sites[id]){st.sites[id].deletedAt=new Date().toISOString();st.sites[id].status="deleted";}});return true;}
  async function rollback(userId,id,deploymentId){const item=await get(userId,id);if(!item)throw Error("SITE_NOT_FOUND");const target=item.deployments.find(x=>x.id===deploymentId)||item.deployments.slice(-2,-1)[0];if(!target)throw Error("ROLLBACK_UNAVAILABLE");const release=path.join(root,id,"releases",target.id),bytes=await treeSize(release),used=await usage(userId,id);if(used+bytes>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");const current=path.join(root,id,"current"),tmp=path.join(root,id,".rollback-"+crypto.randomUUID());await fs.cp(release,tmp,{recursive:true});await fs.chmod(tmp,0o755);await fs.rm(current,{recursive:true,force:true});await fs.rename(tmp,current);const now=new Date().toISOString();await mutate(st=>{const x=st.sites[id];x.bytes=bytes;x.status="deployed";x.updatedAt=now;x.currentDeploymentId=target.id;x.deployments.push({id:target.id,source:"rollback",bytes,status:"deployed",createdAt:now,rollbackTo:target.id});x.deployments=x.deployments.slice(-10);});return get(userId,id);}
- async function redeploy(userId,id){const item=await get(userId,id);if(!item)throw Error("SITE_NOT_FOUND");return stageAndDeploy(userId,{siteId:id,name:item.name,source:"redeploy",prepare:async d=>fs.cp(path.join(root,id,"current"),d,{recursive:true})});}
+ async function redeploy(userId,id){const item=await get(userId,id);if(!item)throw Error("SITE_NOT_FOUND");return stageAndDeploy(userId,{siteId:id,name:item.name,source:"redeploy",config:item.config||{},prepare:async d=>fs.cp(path.join(root,id,"current"),d,{recursive:true})});}
  return {root,list,get,createFromHtml,createFromZip,importRepository,remove,rollback,redeploy,quotaBytes:MAX_SITE_BYTES,publicError};
 }
 module.exports={createStaticSiteManager,MAX_SITE_BYTES,safeRepo,safeBranch};
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
