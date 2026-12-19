@@ -394,12 +394,12 @@ test("managed service requests persist in an internal queue and are isolated by 
 
 test("domain operations create auditable internal tasks without pretending to change registrar state",async t=>{
   const {request}=await setup(t);
-  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"transfer_in",payload:{authCode:"not-a-real-code"}}));
+  const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"renew",payload:{details:"renew request"}}));
   assert.equal(r.status,202);
   const item=(await r.json()).item;
   assert.equal(item.status,"mock_queued");
   assert.equal(item.fulfillment,"internal_queue");
-  assert.equal(item.action,"transfer_in");
+  assert.equal(item.action,"renew");
 });
 
 test("MX and SRV records are accepted while invalid SRV records are rejected",async t=>{
@@ -746,3 +746,48 @@ test("pending domain gift requests expire and become non-actionable",async t=>{
  assert.equal(items[0].status,"expired");
  const action=await request("/api/v1/domain-gifts/expired/cancel",json("POST",{}));assert.equal(action.status,409);
 });
+
+test("domain transfer-in stores EPP codes encrypted, normalizes IDN, isolates records and supports cancellation/retry",async t=>{
+ const {request,dataFile}=await setup(t,{env:{QTDNS_TRANSFER_ENCRYPTION_SECRET:"transfer-test-secret"}});
+ const code="EPP-SECRET-123456";
+ const headers={"Idempotency-Key":"transfer-idempotency-0001"};
+ const created=await request("/api/v1/domain-transfers/in",json("POST",{domain:"https://www.晴天.中国/path",authCode:code,years:1,details:"transfer test"},headers));
+ assert.equal(created.status,202);
+ const first=(await created.json()).item;
+ assert.equal(first.domain,"xn--rss322a.xn--fiqs8s");
+ assert.equal(first.status,"pending_review");
+ assert.equal(first.maskedAuthCode,"EP••••56");
+ const state=JSON.parse(await fs.readFile(dataFile,"utf8"));
+ const stored=state.domainTransferRecords[first.id];
+ assert.ok(stored.authCodeCiphertext);assert.ok(stored.authCodeIv);assert.ok(stored.authCodeTag);
+ assert.equal(JSON.stringify(stored).includes(code),false);
+ const duplicate=await request("/api/v1/domain-transfers/in",json("POST",{domain:"example.com",authCode:code,years:1},headers));
+ assert.equal(duplicate.status,200);assert.equal((await duplicate.json()).item.id,first.id);
+ const second=await request("/api/v1/domain-transfers/in",json("POST",{domain:"example.org",authCode:"OTHER-CODE-98765",years:2}));
+ assert.equal(second.status,202);
+ const list=await request("/api/v1/domain-transfers/in");assert.equal((await list.json()).items.length,2);
+ const filtered=await request("/api/v1/domain-transfers/in?q=xn--rss322a.xn--fiqs8s");assert.equal((await filtered.json()).items.length,1);
+ const statusFiltered=await request("/api/v1/domain-transfers/in?status=pending_review");assert.equal((await statusFiltered.json()).items.length,2);
+ const other=await request("/api/v1/domain-transfers/in",{headers:{"x-test-user":"user-2"}});assert.equal((await other.json()).items.length,0);
+ const foreignDetail=await request("/api/v1/domain-transfers/in/"+first.id,{headers:{"x-test-user":"user-2"}});assert.equal(foreignDetail.status,404);
+ const cancel=await request("/api/v1/domain-transfers/in/"+first.id+"/cancel",json("POST",{}));assert.equal(cancel.status,200);
+ const retry=await request("/api/v1/domain-transfers/in/"+first.id+"/retry",json("POST",{}));assert.equal(retry.status,202);
+ assert.equal((await retry.json()).item.status,"pending_review");
+});
+
+test("domain transfer-in rejects free subdomain pools and malformed EPP codes",async t=>{
+ const {request}=await setup(t);
+ const secondary=await request("/api/v1/domain-transfers/in",json("POST",{domain:"demo.lynli.me",authCode:"VALID-CODE-123",years:1}));
+ assert.equal(secondary.status,400);assert.equal((await secondary.json()).code,"SECONDARY_DOMAIN_NOT_SUPPORTED");
+ const malformed=await request("/api/v1/domain-transfers/in",json("POST",{domain:"example.com",authCode:"bad code",years:1}));
+ assert.equal(malformed.status,400);assert.equal((await malformed.json()).code,"INVALID_TRANSFER_CODE");
+});
+
+test("legacy generic domain action cannot store transfer-in credentials in plaintext",async t=>{
+ const {request}=await setup(t);
+ const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"transfer_in",payload:{authCode:"PLAINTEXT-SECRET-123"}}));
+ assert.equal(r.status,400);
+ assert.equal((await r.json()).code,"INVALID_DOMAIN_ACTION");
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
