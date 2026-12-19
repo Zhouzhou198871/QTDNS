@@ -98,19 +98,32 @@ class SpaceshipProvider {
     return this.request("PUT","/contacts",details);
   }
   async getDefaultContacts(){
-    const r=await this.listDomains(100,0), items=r.data.items||r.data.domains||[];
-    const ids=[];
-    for(const item of items){const c=item.contacts||{};for(const role of ["registrant","admin","tech","billing"]){const id=c[role];if(id&&/^[A-Za-z0-9]{27,32}$/.test(String(id))&&!ids.includes(String(id)))ids.push(String(id));}}
-    let verified=[];
-    for(const id of ids){try{await this.getContact(id);verified.push(id);}catch{}}
-    if(!verified.length){
+    const roles=["registrant","admin","tech","billing"],selected={},verified=new Set();
+    for(const role of roles){
+      const id=String(this.env["SPACESHIP_CONTACT_"+role.toUpperCase()]||"");
+      if(!/^[A-Za-z0-9]{27,32}$/.test(id))continue;
+      try{await this.getContact(id);selected[role]=id;verified.add(id);}catch{}
+    }
+    const r=await this.listDomains(100,0),items=r.data.items||r.data.domains||[];
+    for(const item of items){
+      const contacts=item.contacts||{};
+      for(const role of roles){
+        if(selected[role])continue;
+        const id=String(contacts[role]||"");
+        if(!/^[A-Za-z0-9]{27,32}$/.test(id)||verified.has(id))continue;
+        try{await this.getContact(id);selected[role]=id;verified.add(id);}catch{}
+      }
+    }
+    if(!selected.registrant){
       const details={firstName:this.env.SPACESHIP_CONTACT_FIRST_NAME,lastName:this.env.SPACESHIP_CONTACT_LAST_NAME,email:this.env.SPACESHIP_CONTACT_EMAIL,address1:this.env.SPACESHIP_CONTACT_ADDRESS1,address2:this.env.SPACESHIP_CONTACT_ADDRESS2,city:this.env.SPACESHIP_CONTACT_CITY,stateProvince:this.env.SPACESHIP_CONTACT_STATE,country:this.env.SPACESHIP_CONTACT_COUNTRY,postalCode:this.env.SPACESHIP_CONTACT_POSTAL_CODE,phone:this.env.SPACESHIP_CONTACT_PHONE};
       if(["firstName","lastName","email","address1","city","country","phone"].some(k=>!String(details[k]||"").trim()))throw Object.assign(new Error("CONTACT_DETAILS_REQUIRED"),{status:503});
-      const saved=await this.saveContact(details), id=saved.data.contactId;
+      const saved=await this.saveContact(details),id=saved.data.contactId;
       if(!/^[A-Za-z0-9]{27,32}$/.test(String(id||"")))throw Object.assign(new Error("CONTACT_CREATE_FAILED"),{status:502});
-      await this.getContact(id);verified=[id];
+      await this.getContact(id);
+      for(const role of roles)selected[role] ||= id;
     }
-    return {registrant:verified[0],admin:verified[1]||verified[0],tech:verified[2]||verified[0],billing:verified[3]||verified[0]};
+    const fallback=selected.registrant;
+    return {registrant:selected.registrant,admin:selected.admin||fallback,tech:selected.tech||fallback,billing:selected.billing||fallback};
   }
   listDomains(take=20,skip=0){return this.request("GET","/domains?take="+take+"&skip="+skip);}
   getDomainInfo(domain){return this.request("GET","/domains/"+encodeURIComponent(domain));}
