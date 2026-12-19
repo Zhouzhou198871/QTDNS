@@ -292,7 +292,7 @@ function createApiServer(options = {}) {
     const msg=update && (update.message || update.edited_message); if(!msg || !msg.from || !msg.chat) return;
     const chatId=String(msg.chat.id), userId=String(msg.from.id), textValue=String(msg.text||"").trim();
     const checkinGroup=groups.find(g=>g.key==="qingtian");
-    if(!checkinGroup || String(checkinGroup.id)!==chatId || !/^\/checkin(?:@\w+)?(?:\s|$)/i.test(textValue)) return;
+    if(!checkinGroup || String(checkinGroup.id)!==chatId || (!/^\/checkin(?:@\w+)?(?:\s|$)/i.test(textValue) && !/^签到$/.test(textValue))) return;
     let checkedIn=false;
     await mutate(async st=>{
       st.users[userId] ||= {userId,claimCredits:0,points:0,walletBalance:0,createdAt:new Date().toISOString()};st.users[userId].name=[msg.from.first_name,msg.from.last_name].filter(Boolean).join(" ").slice(0,80);st.users[userId].username=String(msg.from.username||"").slice(0,64);st.users[userId].accountStatus="active";
