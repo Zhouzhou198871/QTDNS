@@ -99,7 +99,7 @@ test("idempotency replays same user's order and rejects cross-user reuse",async 
   const quoteId=(await quoteResponse.json()).quoteId;
   const replay=await request("/api/v1/orders",json("POST",{domain:"idempotent-test.com",years:1,quoteId},{"Idempotency-Key":"same-idempotency-key-00001"}));
   assert.equal(replay.status,200);assert.equal((await replay.json()).order.id,first.id);
-  const other=await request("/api/v1/orders",json("POST",{domain:"idempotent-test.com",years:1,quoteId},{"Idempotency-Key":"same-idempotency-key-00001","x-test-user":"user-2"}));
+  const other=await request("/api/v1/orders",json("POST",{domain:"idempotent-test.com",years:1,quoteId},{"Idempotency-Key":"same-idempotency-key-00001","x-test-user":"12345678"}));
   assert.equal(other.status,409);
 });
 test("subdomain claim is one-time, user-bound and creates mock DNS",async t=>{
@@ -127,7 +127,7 @@ test("DNS records validate, write, read and delete",async t=>{
   assert.equal(put.status,200);
   const get=await request("/api/v1/domains/example.com/dns-records");
   assert.equal((await get.json()).items.length,2);
-  const other=await request("/api/v1/domains/example.com/dns-records",{headers:{"x-test-user":"user-2"}});assert.equal(other.status,404);
+  const other=await request("/api/v1/domains/example.com/dns-records",{headers:{"x-test-user":"12345678"}});assert.equal(other.status,404);
   const del=await request("/api/v1/domains/example.com/dns-records/r1",{method:"DELETE"});
   assert.equal(del.status,200);assert.equal((await del.json()).items.length,1);
   const invalid=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items:[{type:"A",name:"@",address:"999.999.1.1"}]}));
@@ -231,6 +231,14 @@ test("Spaceship registration, pricing and DNS provider methods use documented en
   assert.ok(calls.some(x=>x.method==="DELETE"&&x.url.endsWith("/dns/records/priced.example")));
 });
 
+
+test("Spaceship transfer auth-code and domain-info methods use documented read endpoints",async()=>{
+ const calls=[];const provider=new (require("./spaceship").SpaceshipProvider)({SPACESHIP_API_KEY:"key",SPACESHIP_API_SECRET:"secret"},async(url,options)=>{calls.push({url,options});return new Response(JSON.stringify(url.endsWith("auth-code")?{authCode:"code-value",expires:"2030-01-01T00:00:00.000Z"}:{domain:"example.com",eppStatuses:["ok"]}),{status:200,headers:{"content-type":"application/json"}});});
+ const info=await provider.getDomainInfo("example.com");const code=await provider.getDomainAuthCode("example.com");
+ assert.equal(info.data.domain,"example.com");assert.equal(code.data.authCode,"code-value");
+ assert.ok(calls[0].url.endsWith("/domains/example.com"));assert.ok(calls[1].url.endsWith("/domains/example.com/transfer/auth-code"));
+ assert.equal(calls.every(x=>x.options.method==="GET"),true);
+});
 test("SafeW initData HMAC verifies the signed user and rejects stale data",()=>{
   const {verifyInitData}=require("./index");
   const token="test-bot-token";
@@ -423,10 +431,10 @@ test("real-mode subdomain claims remain queued when DNS writes are disabled",asy
   const body=await r.json();assert.equal(body.dnsPending,true);assert.equal(body.dnsAutoCreated,false);assert.equal(body.claim.status,"pending_dns");
 });
 
-test("gift action creates a server-side approval task",async t=>{
+test("legacy generic domain action cannot bypass validated domain gifting",async t=>{
   const {request}=await setup(t);
   const r=await request("/api/v1/domains/example.com/actions",json("POST",{action:"gift",payload:{recipient:"12345"}}));
-  assert.equal(r.status,202);const item=(await r.json()).item;assert.equal(item.action,"gift");assert.equal(item.status,"mock_queued");
+  assert.equal(r.status,400);
 });
 
 test("admin whitelist bypasses membership and six free pools persist without becoming owned domains",async t=>{
@@ -621,7 +629,7 @@ test("domain purchase drafts and intents are persistent, idempotent and isolated
  const replay=await request("/api/v1/domain-purchase/drafts",json("POST",{domain:"qtdns-purchase-test.com",years:2,quoteId:quote.quoteId},headers));
  assert.equal(replay.status,200);assert.equal((await replay.json()).draft.id,draft.id);
  const own=await request("/api/v1/domain-purchase/drafts");assert.equal((await own.json()).drafts.length,1);
- const other=await request("/api/v1/domain-purchase/drafts",{headers:{"x-test-user":"user-2"}});
+ const other=await request("/api/v1/domain-purchase/drafts",{headers:{"x-test-user":"12345678"}});
  assert.equal((await other.json()).drafts.length,0);
  const intentHeaders={"Idempotency-Key":"purchase-intent-idempotency-0001"};
  const intent=await request("/api/v1/domain-purchase/intents",json("POST",{draftId:draft.id,quoteId:quote.quoteId,domain:draft.domain,years:2},intentHeaders));
@@ -631,7 +639,7 @@ test("domain purchase drafts and intents are persistent, idempotent and isolated
  assert.equal(intentReplay.status,200);assert.equal((await intentReplay.json()).intent.id,item.id);
  const refreshed=await request("/api/v1/domain-purchase/drafts");
  assert.equal((await refreshed.json()).drafts[0].status,"pending_review");
- const crossDelete=await request("/api/v1/domain-purchase/drafts/"+draft.id,{method:"DELETE",headers:{"x-test-user":"user-2"}});
+ const crossDelete=await request("/api/v1/domain-purchase/drafts/"+draft.id,{method:"DELETE",headers:{"x-test-user":"12345678"}});
  assert.equal(crossDelete.status,404);
  const del=await request("/api/v1/domain-purchase/drafts/"+draft.id,{method:"DELETE"});
  assert.equal(del.status,200);
@@ -649,4 +657,92 @@ test("domain availability accepts IDN domains after Punycode normalization",asyn
  const {request}=await setup(t);
  const r=await request("/api/v1/domains/availability",json("POST",{domain:"xn--rss322a.xn--fiqs8s"}));
  assert.equal(r.status,200);assert.equal((await r.json()).available,true);
+});
+
+
+test("domain gifting validates recipients, rejects self-gifts and persists user-scoped pending requests",async t=>{
+ const {request,dataFile}=await setup(t);
+ await fs.writeFile(dataFile,JSON.stringify({users:{"user-1":{userId:"user-1",accountStatus:"active"},"12345678":{userId:"12345678",name:"Friend",username:"friend",accountStatus:"active"}},managedDomains:{"gift-test.com":{domain:"gift-test.com",userId:"user-1",status:"active",source:"purchase"}},claims:{"alice.lynli.me":{domain:"alice.lynli.me",userId:"user-1",status:"active"}}}));
+ const self=await request("/api/v1/domain-gifts/recipient?id=user-1");assert.equal(self.status,400);
+ const recipient=await request("/api/v1/domain-gifts/recipient?id=12345678");assert.equal(recipient.status,200);assert.equal((await recipient.json()).recipient.name,"Friend");
+ const missing=await request("/api/v1/domain-gifts/recipient?id=999999");assert.equal(missing.status,404);
+ const created=await request("/api/v1/domain-gifts",json("POST",{domain:"gift-test.com",recipientId:"12345678",note:"友情赠送"},{"Idempotency-Key":"gift-idempotency-key-0001"}));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.status,"pending_confirmation");
+ const replay=await request("/api/v1/domain-gifts",json("POST",{domain:"gift-test.com",recipientId:"12345678"},{"Idempotency-Key":"gift-idempotency-key-0001"}));assert.equal(replay.status,200);assert.equal((await replay.json()).item.id,item.id);
+ const other=await request("/api/v1/domain-gifts",json("POST",{domain:"gift-test.com",recipientId:"user-1"},{"Idempotency-Key":"gift-idempotency-key-0002"}));assert.equal(other.status,400);
+ const rows=await request("/api/v1/domain-gifts");assert.equal((await rows.json()).items.length,1);
+});
+test("domain gift receiver can accept or reject, sender can cancel, and ownership changes only after acceptance",async t=>{
+ const {request,dataFile}=await setup(t);
+ await fs.writeFile(dataFile,JSON.stringify({users:{"user-1":{userId:"user-1",accountStatus:"active"},"12345678":{userId:"12345678",accountStatus:"active"}},claims:{"alice.lynli.me":{domain:"alice.lynli.me",userId:"user-1",status:"active"},"bob.lynli.me":{domain:"bob.lynli.me",userId:"user-1",status:"active"}}}));
+ const create=async(domain,key)=>{const r=await request("/api/v1/domain-gifts",json("POST",{domain,recipientId:"12345678"},{"Idempotency-Key":key}));assert.equal(r.status,201);return (await r.json()).item;};
+ const accepted=await create("alice.lynli.me","gift-accept-key-00001");
+ const accept=await request("/api/v1/domain-gifts/"+accepted.id+"/accept",json("POST",{},{"x-test-user":"12345678"}));assert.equal(accept.status,200);assert.equal((await accept.json()).item.status,"completed");
+ const senderList=await request("/api/v1/domains");assert.equal((await senderList.json()).domains.some(x=>x.domain==="alice.lynli.me"),false);
+ const recipientList=await request("/api/v1/domains",{headers:{"x-test-user":"12345678"}});assert.equal((await recipientList.json()).domains.some(x=>x.domain==="alice.lynli.me"),true);
+ const rejected=await create("bob.lynli.me","gift-reject-key-00001");
+ const reject=await request("/api/v1/domain-gifts/"+rejected.id+"/reject",json("POST",{},{"x-test-user":"12345678"}));assert.equal(reject.status,200);assert.equal((await reject.json()).item.status,"rejected");
+ const cancelled=await create("bob.lynli.me","gift-cancel-key-00001");
+ const cancel=await request("/api/v1/domain-gifts/"+cancelled.id+"/cancel",json("POST",{}));assert.equal(cancel.status,200);assert.equal((await cancel.json()).item.status,"cancelled");
+});
+test("domain gift refuses frozen or locked assets and isolates gift records across users",async t=>{
+ const {request,dataFile}=await setup(t);
+ await fs.writeFile(dataFile,JSON.stringify({users:{"user-1":{userId:"user-1"},"12345678":{userId:"12345678"}},claims:{"frozen.lynli.me":{domain:"frozen.lynli.me",userId:"user-1",status:"frozen"}},managedDomains:{"locked-example.com":{domain:"locked-example.com",userId:"user-1",status:"active",isLocked:true}}}));
+ const frozen=await request("/api/v1/domain-gifts",json("POST",{domain:"frozen.lynli.me",recipientId:"12345678"},{"Idempotency-Key":"gift-frozen-key-0001"}));assert.equal(frozen.status,409);
+ const locked=await request("/api/v1/domain-gifts",json("POST",{domain:"locked-example.com",recipientId:"12345678"},{"Idempotency-Key":"gift-locked-key-0001"}));assert.equal(locked.status,409);
+ const foreign=await request("/api/v1/domain-gifts",json("POST",{domain:"frozen.lynli.me",recipientId:"user-1"},{"Idempotency-Key":"gift-foreign-key-0001"},{"x-test-user":"12345678"}));assert.notEqual(foreign.status,201);
+});
+test("one-time domain gift link expires, can be revoked and can be claimed only once",async t=>{
+ const {request,dataFile}=await setup(t);
+ await fs.writeFile(dataFile,JSON.stringify({users:{"user-1":{userId:"user-1"},"user-2":{userId:"user-2"},"user-3":{userId:"user-3"}},claims:{"share.lynli.me":{domain:"share.lynli.me",userId:"user-1",status:"active"},"revoke.lynli.me":{domain:"revoke.lynli.me",userId:"user-1",status:"active"}}}));
+ const create=await request("/api/v1/domain-gifts/links",json("POST",{domain:"share.lynli.me",validHours:24}));assert.equal(create.status,201);const link=(await create.json()).link;assert.ok(link.url.includes("?gift="));
+ const claim=await request("/api/v1/domain-gifts/claim",json("POST",{token:link.token},{"x-test-user":"12345678"}));assert.equal(claim.status,200);assert.equal((await claim.json()).claimed,true);
+ const replay=await request("/api/v1/domain-gifts/claim",json("POST",{token:link.token},{"x-test-user":"user-3"}));assert.equal(replay.status,410);
+ const revokeLink=await request("/api/v1/domain-gifts/links",json("POST",{domain:"revoke.lynli.me"}));const revoke=(await revokeLink.json()).link;
+ const revoked=await request("/api/v1/domain-gifts/links/revoke",json("POST",{id:revoke.id}));assert.equal(revoked.status,200);
+ const revokedClaim=await request("/api/v1/domain-gifts/claim",json("POST",{token:revoke.token},{"x-test-user":"user-3"}));assert.equal(revokedClaim.status,410);
+});
+test("formal domain transfer code uses documented provider reads and returns neutral failures without fabricating a code",async t=>{
+ const provider={mode:"REAL",getDomainInfo:async()=>({data:{eppStatuses:["ok"]}}),getDomainAuthCode:async()=>({data:{authCode:"REAL-CODE-123",expires:"2030-01-01T00:00:00.000Z"}})};
+ const {request,dataFile}=await setup(t,{provider});
+ await fs.writeFile(dataFile,JSON.stringify({managedDomains:{"formal-example.com":{domain:"formal-example.com",userId:"user-1",status:"active",source:"purchase"}},claims:{"secondary.lynli.me":{domain:"secondary.lynli.me",userId:"user-1",status:"active"}}}));
+ const secondary=await request("/api/v1/domain-transfers/auth-code",json("POST",{domain:"secondary.lynli.me"}));assert.equal(secondary.status,403);
+ const formal=await request("/api/v1/domain-transfers/auth-code",json("POST",{domain:"formal-example.com"}));assert.equal(formal.status,200);assert.equal((await formal.json()).authCode,"REAL-CODE-123");
+ const failedProvider={mode:"REAL",getDomainInfo:async()=>{throw Object.assign(new Error("unauthorized"),{status:401});},getDomainAuthCode:async()=>{throw new Error("must not be called");}};
+ const failed=await setup(t,{provider:failedProvider});await fs.writeFile(failed.dataFile,JSON.stringify({managedDomains:{"formal-example.com":{domain:"formal-example.com",userId:"user-1",status:"active"}}}));
+ const unavailable=await failed.request("/api/v1/domain-transfers/auth-code",json("POST",{domain:"formal-example.com"}));assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).message,"当前服务暂不可用，请稍后重试。");
+});
+test("domain gift records are searchable and status-filtered without leaking other users",async t=>{
+ const {request,dataFile}=await setup(t);
+ await fs.writeFile(dataFile,JSON.stringify({domainGifts:{a:{id:"a",domain:"alpha.com",senderId:"user-1",recipientId:"12345678",status:"pending_confirmation",createdAt:"2026-01-01"},b:{id:"b",domain:"beta.com",senderId:"user-2",recipientId:"user-3",status:"completed",createdAt:"2026-01-02"}}}));
+ const all=await request("/api/v1/domain-gifts");assert.equal((await all.json()).items.length,1);
+ const filtered=await request("/api/v1/domain-gifts?status=pending_confirmation&q=alpha");assert.equal((await filtered.json()).items.length,1);
+ const hidden=await request("/api/v1/domain-gifts",{headers:{"x-test-user":"user-3"}});assert.equal((await hidden.json()).items.length,1);
+});
+
+
+test("domain asset selector includes formal and secondary types, expiry, and blocks registrar-locked domains",async t=>{
+ const provider={mode:"REAL",listDomains:async()=>({data:{items:[{domain:"locked-formal.com",eppStatuses:["clientTransferProhibited"],expiresAt:"2030-01-01T00:00:00.000Z"},{domain:"normal-formal.com",eppStatuses:["ok"],expiresAt:"2031-01-01T00:00:00.000Z"}]}})};
+ const {request,dataFile}=await setup(t,{provider});
+ await fs.writeFile(dataFile,JSON.stringify({managedDomains:{"locked-formal.com":{domain:"locked-formal.com",userId:"user-1",status:"active"},"normal-formal.com":{domain:"normal-formal.com",userId:"user-1",status:"active"}},claims:{"alice.lynli.me":{domain:"alice.lynli.me",userId:"user-1",status:"active",expiresAt:"2027-01-01T00:00:00.000Z"}}}));
+ const response=await request("/api/v1/domain-gifts/assets"),items=(await response.json()).domains;
+ const locked=items.find(x=>x.domain==="locked-formal.com"),normal=items.find(x=>x.domain==="normal-formal.com"),secondary=items.find(x=>x.domain==="alice.lynli.me");
+ assert.equal(locked.type,"formal");assert.equal(locked.giftable,false);assert.equal(locked.reason,"域名转移锁已开启");
+ assert.equal(normal.giftable,true);assert.equal(normal.expiresAt,"2031-01-01T00:00:00.000Z");
+ assert.equal(secondary.type,"secondary");assert.equal(secondary.giftable,true);
+});
+
+
+test("server-side gifting also blocks registrar-locked formal domains even if the client bypasses the selector",async t=>{
+ const provider={mode:"REAL",getDomainInfo:async()=>({data:{eppStatuses:["clientTransferProhibited"]}})};
+ const {request,dataFile}=await setup(t,{provider});
+ await fs.writeFile(dataFile,JSON.stringify({users:{"user-1":{userId:"user-1"},"12345678":{userId:"12345678"}},managedDomains:{"locked-formal.com":{domain:"locked-formal.com",userId:"user-1",status:"active"}}}));
+ const response=await request("/api/v1/domain-gifts",json("POST",{domain:"locked-formal.com",recipientId:"12345678"},{"Idempotency-Key":"gift-live-lock-check-0001"}));
+ assert.equal(response.status,409);assert.equal((await response.json()).message,"域名转移锁已开启");
+});
+test("pending domain gift requests expire and become non-actionable",async t=>{
+ const {request,dataFile}=await setup(t);
+ await fs.writeFile(dataFile,JSON.stringify({domainGifts:{expired:{id:"expired",domain:"old-domain.com",senderId:"user-1",recipientId:"user-2",status:"pending_confirmation",createdAt:"2025-01-01T00:00:00.000Z",expiresAt:"2025-01-02T00:00:00.000Z"}}}));
+ const response=await request("/api/v1/domain-gifts"),items=(await response.json()).items;
+ assert.equal(items[0].status,"expired");
+ const action=await request("/api/v1/domain-gifts/expired/cancel",json("POST",{}));assert.equal(action.status,409);
 });
