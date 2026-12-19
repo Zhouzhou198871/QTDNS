@@ -789,5 +789,3 @@ test("legacy generic domain action cannot store transfer-in credentials in plain
  assert.equal(r.status,400);
  assert.equal((await r.json()).code,"INVALID_DOMAIN_ACTION");
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
