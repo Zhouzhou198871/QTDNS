@@ -1588,5 +1588,3 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-transfer-r1";
   if (initialPage === "me") { /* panels are initialized above */ }
   // SafeW identity and group membership are verified together at initial launch.
 })();
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
