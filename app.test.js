@@ -223,5 +223,3 @@ test("domain purchase page provides local vector icons, recent search, help and 
  for(const id of ["查询与报价说明","中文域名说明","办理流程","交易与安全提示","官方客服"])assert.ok(branch.includes(id));
  assert.ok(css.includes(".purchase-suffix-dialog"));assert.ok(css.includes(".purchase-suffix-list"));assert.ok(css.includes("@media(max-width:380px)"));
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
