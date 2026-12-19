@@ -306,7 +306,7 @@ test("domain email page is a clean four-step onboarding and management experienc
  assert.equal(branch.includes('mail-back'),false);
  assert.equal(branch.includes('域名邮箱 / 邮件转发'),false);
  assert.equal(branch.includes('轻量模式'),false);
- assert.equal(branch.includes('待配置'),false);
+ assert.equal(branch.includes('待配置'),true);assert.ok(branch.includes('data-mail-quota-count')&&branch.includes('data-mail-quota-pricing'));assert.ok(branch.includes('shuji.cc.cd')&&branch.includes('xiaochu.de5.net')&&branch.includes('mtproxy.de5.net'));
  assert.ok(app.includes('/api/v1/domain-gifts/assets')&&app.includes('/api/v1/mail-routes'));
 });
 test("domain email page has one shared title and no duplicate in-card navigation",()=>{
@@ -320,7 +320,7 @@ test("domain email UI has customer-safe labels and does not reveal provider or e
  const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
  assert.equal(branch.includes('prompt('),false);
  for(const word of ['Cloudflare','DNSHE','Spaceship','Resend','CloudMail','cf-mail','Mox','Mailcow','Worker','上游','注册商','注册局','接口','401','轻量模式','权限待核验','邮件服务待配置'])assert.equal(branch.includes(word),false,'mail UI exposes '+word);
- for(const word of ['服务准备中，暂不可开通','处理中','已开通','待验证'])assert.equal(branch.includes(word),true);
+ for(const word of ['待配置，登录后开通，暂未启用','处理中','已开通','待验证'])assert.equal(branch.includes(word),true);
 });
 test("mailbox onboarding gates real creation and reveals only returned one-time credentials",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));

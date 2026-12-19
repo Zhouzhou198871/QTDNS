@@ -85,7 +85,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} } };
+  return { orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailboxes: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, mailQuotaReservations: {}, managedKeys: {} };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -216,6 +216,43 @@ function createApiServer(options = {}) {
     s.pointsLedger.push({id:crypto.randomUUID(),key,userId:String(userId),amount:Number(amount),reason,createdAt:new Date().toISOString()});
     return true;
   }
+  const mailQuotaConfig={
+    slotLimit:Math.max(1,Number(env.MAIL_DEFAULT_SLOT_LIMIT||5)),
+    capacityBytes:Math.max(1048576,Number(env.MAIL_DEFAULT_CAPACITY_BYTES||1073741824)),
+    extraSlotPoints:Math.max(0,Number(env.MAIL_EXTRA_SLOT_POINTS||100)),
+    extraCapacityPointsPerGb:Math.max(0,Number(env.MAIL_EXTRA_CAPACITY_POINTS_PER_GB||100))
+  };
+  function mailUsage(s,userId){
+    const boxes=Object.values(s.managed?.mailboxes||{}).filter(x=>x.userId===String(userId)&&x.status!=='deleted');
+    const aliases=Object.values(s.managed?.mailRoutes||{}).filter(x=>x.userId===String(userId)&&x.status!=='deleted');
+    return {mailboxes:boxes.length,aliases:aliases.length,usedSlots:boxes.length+aliases.length,capacityAssignedBytes:boxes.reduce((n,x)=>n+Number(x.capacityBytes||mailQuotaConfig.capacityBytes),0),usedBytes:boxes.reduce((n,x)=>n+Number(x.usedBytes||0),0)};
+  }
+  function reserveMailQuota(s,userId,{kind,capacityBytes,key}){
+    s.mailQuotaReservations ||= {};s.managedKeys ||= {};s.pointsLedger ||= [];
+    const scoped=String(userId)+':mail-quota:'+String(key);
+    if(s.mailQuotaReservations[scoped]){
+      const old=s.mailQuotaReservations[scoped];
+      if(old.status==='refunded')return {ok:false,code:'MAIL_QUOTA_IDEMPOTENCY_CONFLICT',balance:s.pointsLedger.filter(x=>x.userId===String(userId)).reduce((n,x)=>n+Number(x.amount||0),0),requiredPoints:0,usage:mailUsage(s,userId)};
+      else if(old.status==='reserved')return {ok:true,replayed:true,reservation:old,usage:mailUsage(s,userId)};
+      else return {ok:false,code:'MAIL_QUOTA_IDEMPOTENCY_CONFLICT',balance:s.pointsLedger.filter(x=>x.userId===String(userId)).reduce((n,x)=>n+Number(x.amount||0),0),requiredPoints:0,usage:mailUsage(s,userId)};
+    }
+    const usage=mailUsage(s,userId),slotPoints=kind==='capacity_upgrade'?0:usage.usedSlots>=mailQuotaConfig.slotLimit?mailQuotaConfig.extraSlotPoints:0;
+    const extraGb=['mailbox','capacity_upgrade'].includes(kind)?Math.ceil(Math.max(0,Number(capacityBytes||mailQuotaConfig.capacityBytes)-mailQuotaConfig.capacityBytes)/1073741824):0;
+    const capacityPoints=extraGb*mailQuotaConfig.extraCapacityPointsPerGb,totalPoints=slotPoints+capacityPoints;
+    const balance=s.pointsLedger.filter(x=>x.userId===String(userId)).reduce((n,x)=>n+Number(x.amount||0),0);
+    if(balance<totalPoints)return {ok:false,code:'MAIL_QUOTA_PAYMENT_REQUIRED',balance,requiredPoints:totalPoints,slotPoints,capacityPoints,usage};
+    if(totalPoints>0)s.pointsLedger.push({id:crypto.randomUUID(),key:scoped+':charge',userId:String(userId),amount:-totalPoints,reason:'mail_quota_charge',createdAt:new Date().toISOString(),meta:{slotPoints,capacityPoints,extraGb}});
+    const reservation={key:scoped,userId:String(userId),kind,slotPoints,capacityPoints,totalPoints,extraGb,status:'reserved',createdAt:new Date().toISOString()};
+    s.mailQuotaReservations[scoped]=reservation;
+    return {ok:true,reservation,usage:{...usage,pointsBalance:balance-totalPoints}};
+  }
+  function settleMailQuota(s,userId,key,status,reason=''){
+    const scoped=String(userId)+':mail-quota:'+String(key),r=s.mailQuotaReservations?.[scoped];if(!r)return false;
+    if(r.status==='refunded'||r.status==='committed')return true;
+    r.status=status;r.updatedAt=new Date().toISOString();
+    if(status==='refunded'&&r.totalPoints>0&&!s.pointsLedger.some(x=>x.key===scoped+':refund'))s.pointsLedger.push({id:crypto.randomUUID(),key:scoped+':refund',userId:String(userId),amount:r.totalPoints,reason:'mail_quota_refund',createdAt:new Date().toISOString(),meta:{cause:reason}});
+    return true;
+  }
   const inviteDailyLimit=Math.max(1,Number(env.QTDNS_INVITE_DAILY_LIMIT||20));
   const inviteSettlementMs=Math.max(60000,Number(env.QTDNS_INVITE_SETTLEMENT_MS||86400000));
   const inviteMilestones=[{n:5,credits:0},{n:10,credits:2},{n:15,credits:4},{n:20,credits:6}];
@@ -287,7 +324,14 @@ function createApiServer(options = {}) {
   }
   async function syncMailForDomain(userId,domain,available){
     await emailProvider.probe();
+    const asset=await read(st=>domainAsset(st,userId,domain));
     const records=await read(st=>({boxes:Object.values(st.managed?.mailboxes||{}).filter(x=>x.userId===String(userId)&&x.domain===domain&&x.status!=="deleted"),aliases:Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===String(userId)&&x.domain===domain&&x.status!=="deleted")}));
+    if(!available&&!asset){
+      for(const x of records.boxes){if(emailProvider.getStatus().mailboxEnabled){try{await emailProvider.suspend(x.id,{domain:x.domain,providerRuleId:x.providerRuleId});}catch{}}}
+      for(const x of records.aliases){if(emailProvider.getStatus().aliasEnabled&&x.providerId){try{await emailProvider.suspendAlias(x.providerId,{domain:x.domain});}catch{}}}
+      await mutate(st=>{for(const x of Object.values(st.managed?.mailboxes||{})){if(x.userId===String(userId)&&x.domain===domain&&x.status!=="deleted"){x.status="deleted";x.deletedAt=new Date().toISOString();x.disabledReason="domain_reclaimed";x.updatedAt=x.deletedAt;}}for(const x of Object.values(st.managed?.mailRoutes||{})){if(x.userId===String(userId)&&x.domain===domain&&x.status!=="deleted"){x.status="deleted";x.deletedAt=new Date().toISOString();x.disabledReason="domain_reclaimed";x.updatedAt=x.deletedAt;}}});
+      return;
+    }
     for(const x of records.boxes){
       if(!available&&(x.status!=="frozen"||x.providerSyncStatus==="pending")) {let synced=false;if(emailProvider.getStatus().mailboxEnabled){try{await emailProvider.suspend(x.id,{domain:x.domain,providerRuleId:x.providerRuleId});synced=true;}catch{}}await mutate(st=>{const v=st.managed?.mailboxes?.[x.id];if(v&&v.status!=="deleted"){if(v.status!=="frozen")v.statusBeforeFreeze=v.status;v.status="frozen";v.disabledReason="domain_unavailable";v.providerSyncStatus=synced?"suspended":"pending";v.updatedAt=new Date().toISOString();}});}
       else if(available&&x.status==="frozen"&&x.disabledReason==="domain_unavailable"){if(x.providerSyncStatus==="suspended"){try{await emailProvider.resume(x.id,{domain:x.domain,providerRuleId:x.providerRuleId});}catch{continue;}}await mutate(st=>{const v=st.managed?.mailboxes?.[x.id];if(v&&v.status==="frozen"){v.status=v.statusBeforeFreeze||"active";delete v.statusBeforeFreeze;delete v.disabledReason;delete v.providerSyncStatus;v.updatedAt=new Date().toISOString();}});}
@@ -847,22 +891,57 @@ function createApiServer(options = {}) {
         const user=await auth(req,{}), claims=await read(s=>[...Object.values(s.claims).filter(x=>x.userId===user.id),...(s.reclaimedClaims||[]).filter(x=>x.userId===user.id).map(x=>({...x,status:"reclaimed"}))].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)));
         return send(res,200,{claims});
       }
+      if(req.method==="GET"&&p==="/api/v1/email/quota"){
+        const user=await auth(req,{}),local=await read(st=>mailUsage(st,user.id)),remote=await emailProvider.getQuota(user.id);
+        const points=await read(st=>st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+Number(x.amount||0),0));
+        return send(res,200,{usedSlots:local.usedSlots,mailboxes:local.mailboxes,aliases:local.aliases,slotLimit:mailQuotaConfig.slotLimit,remainingSlots:Math.max(0,mailQuotaConfig.slotLimit-local.usedSlots),capacityBytesDefault:mailQuotaConfig.capacityBytes,capacityUsedBytes:Number(remote?.usedBytes??local.usedBytes),capacityAssignedBytes:Number(remote?.capacityBytes??local.capacityAssignedBytes),pointsBalance:points,extraSlotPoints:mailQuotaConfig.extraSlotPoints,extraCapacityPointsPerGb:mailQuotaConfig.extraCapacityPointsPerGb,attachmentsReady:Boolean(emailProvider.getStatus().attachmentsReady)});
+      }
       if(req.method==="GET"&&p==="/api/v1/email/status"){
         const user=await auth(req,{});await emailProvider.probe();const status=emailProvider.getStatus();const [permissions,manualDnsPermissions]=await Promise.all([emailProvider.dns.permissions().catch(()=>({checks:{},missing:['邮件服务权限暂不可核验'],writePermissionsVerified:false})),emailProvider.dnshe.permissions().catch(()=>({checks:{},missing:['DNSHE 服务权限暂不可核验'],readVerified:false,writeVerified:false}))]);
-        const groups={cloudManaged:["shuji.cc.cd","xiaochu.de5.net","mtproxy.de5.net"],manualDns:["lynli.kz.ci","socks5.kz.ci","lynli.de5.net"]};
+        const groups={cloudManaged:["shuji.cc.cd","xiaochu.de5.net","mtproxy.de5.net"],manualDns:[]};
         const owned=await read(st=>[...Object.values(st.claims||{}),...Object.values(st.managedDomains||{})].filter(x=>x.userId===user.id).map(x=>{const d=String(x.domain||"").toLowerCase();return {domain:d,type:st.claims?.[d]===x?"secondary":"formal",available:!x.locked&&!['frozen','reclaimed','suspended'].includes(String(x.status||'active'))&&(!x.expiresAt||Date.parse(x.expiresAt)>Date.now()),expiresAt:x.expiresAt||null,status:x.status||'active'};}));
         const domains=await Promise.all(owned.map(async x=>({...x,control:await emailProvider.detectDnsControl(x.domain)})));
-        return send(res,200,{provider:status,permissions,manualDnsPermissions,modes:{forward:status.aliasEnabled,mailbox:status.mailboxEnabled,external:false},domains,groups});
+        const publicProvider={mailboxEnabled:false,aliasEnabled:false,attachmentsReady:Boolean(status.attachmentsReady),webmailReady:false,notice:"域名邮箱待配置，登录后开通，暂未启用。"};
+        return send(res,200,{provider:publicProvider,permissions:{ready:false,writeEnabled:false},manualDnsPermissions:{ready:false,writeEnabled:false},modes:{forward:false,mailbox:false,external:false},domains:domains.map(({control,...x})=>x),groups});
       }
       if(req.method==="POST"&&p==="/api/v1/email/mailboxes"){
-        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").toLowerCase(),prefix=String(b.prefix||"").toLowerCase();
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").toLowerCase(),prefix=String(b.prefix||"").toLowerCase(),idem=String(req.headers["idempotency-key"]||b.idempotencyKey||"").trim();
+        if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
         const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||!asset.giftable)return send(res,409,{code:"DOMAIN_NOT_AVAILABLE",message:"该域名当前不可用。"});
-        if(!emailProvider.getStatus().mailboxEnabled)return send(res,503,{code:"EMAIL_NOT_CONFIGURED",message:"完整邮箱暂未启用，服务配置完成后即可创建。"});
-        try{const created=await emailProvider.createMailbox(domain,prefix,{capacityBytes:Number(b.capacityBytes)||1073741824,userRef:user.id});const {password:oneTimePassword,...safeCreated}=created;const item={...safeCreated,status:"pending_verification",userId:user.id,kind:"mailbox",mode:"mailbox",expiresAt:asset.expiresAt||null,providerStatus:created.status};await mutate(st=>{st.managed||={};st.managed.mailboxes||={};st.managed.mailboxes[item.id]=item;});return send(res,201,{item:{...item,userId:undefined},oneTimePassword:oneTimePassword||undefined,webmailReady:Boolean(emailProvider.getStatus().webmailReady)});}catch(e){return send(res,e.status||503,{code:e.message==="EMAIL_PROVIDER_NOT_READY"?"EMAIL_NOT_CONFIGURED":"EMAIL_OPERATION_FAILED",message:"当前无法创建邮箱，请稍后重试。"});}
+        const saved=await read(st=>{const id=st.managedKeys?.[user.id+":mailboxes:"+idem];return id?st.managed?.mailboxes?.[id]||null:null;});if(saved)return send(res,200,{item:{...saved,userId:undefined},replayed:true,webmailReady:Boolean(emailProvider.getStatus().webmailReady)});
+        await emailProvider.probe();if(!emailProvider.getStatus().mailboxEnabled)return send(res,503,{code:"EMAIL_NOT_CONFIGURED",message:"该邮箱域名暂待配置，当前未开通真实邮箱。"});
+        const capacityBytes=Math.max(mailQuotaConfig.capacityBytes,Math.min(Number(b.capacityBytes)||mailQuotaConfig.capacityBytes,10737418240));
+        const reserved=await mutate(st=>reserveMailQuota(st,user.id,{kind:"mailbox",capacityBytes,key:idem}));
+        if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,slotPoints:reserved.slotPoints,capacityPoints:reserved.capacityPoints,message:"邮箱资源超出免费额度，请充值或兑换积分后再开通。"});
+        try{
+          const created=await emailProvider.createMailbox(domain,prefix,{capacityBytes,userRef:user.id}),{password:oneTimePassword,...safeCreated}=created;
+          const item={...safeCreated,status:"pending_verification",userId:user.id,kind:"mailbox",mode:"mailbox",capacityBytes,quotaChargedCapacityBytes:capacityBytes,usedBytes:0,expiresAt:asset.expiresAt||null,providerStatus:created.status};
+          await mutate(st=>{st.managed||={};st.managed.mailboxes||={};st.managedKeys||={};st.managed.mailboxes[item.id]=item;st.managedKeys[user.id+":mailboxes:"+idem]=item.id;settleMailQuota(st,user.id,idem,"committed");});
+          return send(res,201,{item:{...item,userId:undefined},oneTimePassword:oneTimePassword||undefined,webmailReady:Boolean(emailProvider.getStatus().webmailReady)});
+        }catch(e){await mutate(st=>settleMailQuota(st,user.id,idem,"refunded",e.message));return send(res,e.status||503,{code:e.message==="EMAIL_PROVIDER_NOT_READY"?"EMAIL_NOT_CONFIGURED":"EMAIL_OPERATION_FAILED",message:"当前无法创建邮箱，请稍后重试。"});}
       }
-      if(/^\/api\/v1\/email\/mailboxes\/[A-Za-z0-9-]+\/(suspend|resume|reset-password|delete)$/.test(p)&&req.method==="POST"){
+      if(/^\/api\/v1\/email\/mailboxes\/[A-Za-z0-9-]+\/(suspend|resume|reset-password|delete|upgrade)$/.test(p)&&req.method==="POST"){
         const b=await bodyJson(req),user=await auth(req,b),parts=p.split("/"),id=parts[5],action=parts[6];const item=await read(st=>st.managed?.mailboxes?.[id]||null);if(!item||item.userId!==user.id)return send(res,404,{code:"MAILBOX_NOT_FOUND"});
-        try{let result;if(action==="suspend")result=await emailProvider.suspend(id,{domain:item.domain,providerRuleId:item.providerRuleId});else if(action==="resume")result=await emailProvider.resume(id,{domain:item.domain,providerRuleId:item.providerRuleId});else if(action==="reset-password")result=await emailProvider.resetPassword(id);else result=await emailProvider.deleteMailbox(id,{domain:item.domain,providerRuleId:item.providerRuleId});await mutate(st=>{const x=st.managed.mailboxes[id];if(action==="delete")x.status="deleted";else if(action==="suspend")x.status="disabled";else if(action==="resume")x.status="pending_verification";x.updatedAt=new Date().toISOString();});return send(res,200,{result:action==="reset-password"?result:{status:result.status||action}});}catch(e){return send(res,e.status||503,{code:"EMAIL_OPERATION_FAILED",message:"当前操作暂未完成。"});}
+        try{
+          let result;
+          if(action==="suspend")result=await emailProvider.suspend(id,{domain:item.domain,providerRuleId:item.providerRuleId});
+          else if(action==="resume")result=await emailProvider.resume(id,{domain:item.domain,providerRuleId:item.providerRuleId});
+          else if(action==="reset-password")result=await emailProvider.resetPassword(id);
+          else if(action==="upgrade"){
+            const capacityBytes=Math.floor(Number(b.capacityBytes)||0),current=Number(item.capacityBytes||mailQuotaConfig.capacityBytes);
+            if(capacityBytes===current)return send(res,200,{result:{id,capacityBytes:current},replayed:true});if(capacityBytes<current||capacityBytes>10737418240)return send(res,400,{code:"INVALID_MAIL_CAPACITY"});
+            const idem=String(req.headers["idempotency-key"]||"").trim();if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+            const charged=Number(item.quotaChargedCapacityBytes||current),extraGb=Math.max(0,Math.ceil((capacityBytes-mailQuotaConfig.capacityBytes)/1073741824)-Math.ceil((charged-mailQuotaConfig.capacityBytes)/1073741824)),extraBytes=extraGb*1073741824,chargeCapacity=mailQuotaConfig.capacityBytes+extraBytes;
+            const quotaKey="upgrade:"+id+":"+idem;
+            const prior=await read(st=>st.mailQuotaReservations?.[user.id+":mail-quota:"+quotaKey]||null);if(prior?.status==="committed"&&Number(item.capacityBytes)===capacityBytes)return send(res,200,{result:{id,capacityBytes},replayed:true});
+            const reserved=await mutate(st=>reserveMailQuota(st,user.id,{kind:"capacity_upgrade",capacityBytes:chargeCapacity,key:quotaKey}));
+            if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,message:"积分不足，请充值或兑换后再扩容。"});
+            try{result=await emailProvider.updateMailboxCapacity(id,capacityBytes);await mutate(st=>{const x=st.managed.mailboxes[id];x.capacityBytes=capacityBytes;x.quotaChargedCapacityBytes=mailQuotaConfig.capacityBytes+Math.ceil((capacityBytes-mailQuotaConfig.capacityBytes)/1073741824)*1073741824;x.updatedAt=new Date().toISOString();settleMailQuota(st,user.id,quotaKey,"committed");});return send(res,200,{result});}
+            catch(e){await mutate(st=>settleMailQuota(st,user.id,quotaKey,"refunded",e.message));throw e;}
+          }else result=await emailProvider.deleteMailbox(id,{domain:item.domain,providerRuleId:item.providerRuleId});
+          await mutate(st=>{const x=st.managed.mailboxes[id];if(action==="delete")x.status="deleted";else if(action==="suspend")x.status="disabled";else if(action==="resume")x.status="pending_verification";x.updatedAt=new Date().toISOString();});
+          return send(res,200,{result:action==="reset-password"?result:{status:result.status||action}});
+        }catch(e){return send(res,e.status||503,{code:"EMAIL_OPERATION_FAILED",message:"当前操作暂未完成。"});}
       }
       if(req.method==="POST"&&p==="/api/v1/email/test-delivery") {const b=await bodyJson(req),user=await auth(req,b);try{const result=await emailProvider.testDelivery();let activated={mailboxes:0,routes:0};if(result.success){const mailboxes=await read(st=>Object.values(st.managed?.mailboxes||{}).filter(x=>x.userId===user.id&&x.status!=="deleted"));for(const item of mailboxes){try{const dns=await emailProvider.verifyDns(item.domain),rule=await emailProvider.verifyMailbox(item);if(dns.verified&&rule.verified){await mutate(st=>{const x=st.managed?.mailboxes?.[item.id];if(x&&x.userId===user.id){x.status="active";x.dnsStatus="verified";x.deliveryVerifiedAt=result.receivedAt||new Date().toISOString();x.updatedAt=new Date().toISOString();}});activated.mailboxes++;}}catch{}}const routes=await read(st=>Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id&&x.status!=="deleted"&&x.providerId));for(const item of routes){try{const dns=await emailProvider.verifyDns(item.domain),rule=await emailProvider.verifyAlias(item.providerId,{domain:item.domain,address:item.address});if(dns.verified&&rule.verified){await mutate(st=>{const x=st.managed?.mailRoutes?.[item.id];if(x&&x.userId===user.id){x.status="active";x.dnsStatus="verified";x.mailServiceReady=true;x.updatedAt=new Date().toISOString();}});activated.routes++;}}catch{}}}return send(res,200,{...result,activated});}catch{return send(res,200,{tested:false,success:false,reason:"DELIVERY_TEST_UNAVAILABLE"});}}
       if(req.method==="GET"&&p==="/api/v1/email/webmail/sso"){
@@ -893,10 +972,13 @@ function createApiServer(options = {}) {
         const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").trim().toLowerCase(),alias=String(b.alias||"").trim().toLowerCase(),target=String(b.target||"").trim().toLowerCase();
         if(!domain||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(alias)||alias.includes("..")||["admin","postmaster","root","abuse","webmaster","support","hostmaster","mailer-daemon"].includes(alias)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))return send(res,400,{code:"INVALID_MAIL_ROUTE",message:"请检查域名、邮箱前缀和转发目标。"});
         const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||asset.giftable===false||asset.locked||!["active","registered"].includes(asset.status||"active")||(asset.expiresAt&&Date.parse(asset.expiresAt)<Date.now()))return send(res,400,{code:"DOMAIN_NOT_AVAILABLE",message:"该域名不存在、不可用或不属于当前账号。"});
-        const idem=String(req.headers["idempotency-key"]||"").trim();const prior=await read(st=>{const key=user.id+":mailRoutes:"+idem;const saved=idem&&st.managedKeys?.[key]?st.managed?.mailRoutes?.[st.managedKeys[key]]:null;const existing=Object.values(st.managed?.mailRoutes||{}).find(x=>x.userId===user.id&&x.domain===domain&&x.alias===alias&&x.status!=="deleted");const count=Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id&&x.status!=="deleted").length;return {saved,existing,count};});if(prior.saved)return send(res,200,{item:{...prior.saved,target:undefined,targetMasked:target.slice(0,1)+"•••"+target.slice(target.lastIndexOf("@"))},notice:"该转发配置已保存，当前状态以记录为准。"});if(prior.existing)return send(res,409,{code:"MAIL_ALIAS_EXISTS",message:"该域名下的邮箱前缀已存在。"});if(prior.count>=20)return send(res,409,{code:"MAIL_ROUTE_LIMIT",message:"每个账号最多保存 20 条邮箱别名。"});
-        await emailProvider.probe();let providerResult=null;const emailStatus=emailProvider.getStatus();if(!emailStatus.aliasEnabled)return send(res,503,{code:"MAIL_ROUTING_NOT_ENABLED",message:"邮件转发暂未启用，完成服务权限与目标邮箱验证后即可使用。"});try{providerResult=await emailProvider.createAlias(domain,alias,target);}catch(e){return send(res,e.status||503,{code:"MAIL_PROVIDER_UNAVAILABLE",message:"邮件服务暂时无法创建转发规则，请稍后重试。"});}
-        const result=await mutate(st=>{st.managed ||= {};st.managed.mailRoutes ||= {};st.managedKeys ||= {};if(idem){const key=user.id+":mailRoutes:"+idem;if(st.managedKeys[key])return {...st.managed.mailRoutes[st.managedKeys[key]],replayed:true};}const existing=Object.values(st.managed.mailRoutes).find(x=>x.userId===user.id&&x.domain===domain&&x.alias===alias&&x.status!=="deleted");if(existing)return {conflict:true};const count=Object.values(st.managed.mailRoutes).filter(x=>x.userId===user.id&&x.status!=="deleted").length;if(count>=20)return {limit:true};const now=new Date().toISOString(),item={id:crypto.randomUUID(),userId:user.id,kind:"mailRoutes",domain,alias,address:alias+"@"+domain,target,mode:"forward",status:"pending_verification",dnsStatus:"verification_required",mailServiceReady:Boolean(providerResult?.id&&providerResult?.destinationStatus==='verified'),targetStatus:providerResult?.destinationStatus||'pending_verification',fullMailboxEnabled:false,providerId:providerResult?.id||null,expiresAt:asset.expiresAt||null,createdAt:now,updatedAt:now,fulfillment:providerResult?"provider_rule_created":"alias_config_pending"};st.managed.mailRoutes[item.id]=item;if(idem)st.managedKeys[user.id+":mailRoutes:"+idem]=item.id;return item;});
-        if(result.conflict)return send(res,409,{code:"MAIL_ALIAS_EXISTS",message:"该域名下的邮箱前缀已存在。"});if(result.limit)return send(res,409,{code:"MAIL_ROUTE_LIMIT",message:"每个账号最多保存 20 条邮箱别名。"});
+        const idem=String(req.headers["idempotency-key"]||"").trim();if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});const prior=await read(st=>{const key=user.id+":mailRoutes:"+idem;const saved=idem&&st.managedKeys?.[key]?st.managed?.mailRoutes?.[st.managedKeys[key]]:null;const existing=Object.values(st.managed?.mailRoutes||{}).find(x=>x.userId===user.id&&x.domain===domain&&x.alias===alias&&x.status!=="deleted");return {saved,existing};});if(prior.saved)return send(res,200,{item:{...prior.saved,target:undefined,targetMasked:target.slice(0,1)+"•••"+target.slice(target.lastIndexOf("@"))},notice:"该转发配置已保存，当前状态以记录为准。"});if(prior.existing)return send(res,409,{code:"MAIL_ALIAS_EXISTS",message:"该域名下的邮箱前缀已存在。"});
+        await emailProvider.probe();let providerResult=null;const emailStatus=emailProvider.getStatus();if(!emailStatus.aliasEnabled)return send(res,503,{code:"MAIL_ROUTING_NOT_ENABLED",message:"该域名暂待配置，当前未启用真实转发。"});
+        const quotaKey=idem||crypto.randomUUID();const reserved=await mutate(st=>reserveMailQuota(st,user.id,{kind:"alias",capacityBytes:mailQuotaConfig.capacityBytes,key:quotaKey}));
+        if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,message:"邮箱资源超出免费额度，请充值或兑换积分后再创建。"});
+        try{providerResult=await emailProvider.createAlias(domain,alias,target);}catch(e){await mutate(st=>settleMailQuota(st,user.id,quotaKey,"refunded",e.message));return send(res,e.status||503,{code:"MAIL_PROVIDER_UNAVAILABLE",message:"邮件服务暂时无法创建转发规则，请稍后重试。"});}
+        const result=await mutate(st=>{st.managed ||= {};st.managed.mailRoutes ||= {};st.managedKeys ||= {};if(idem){const key=user.id+":mailRoutes:"+idem;if(st.managedKeys[key])return {...st.managed.mailRoutes[st.managedKeys[key]],replayed:true};}const existing=Object.values(st.managed.mailRoutes).find(x=>x.userId===user.id&&x.domain===domain&&x.alias===alias&&x.status!=="deleted");if(existing)return {conflict:true};const now=new Date().toISOString(),item={id:crypto.randomUUID(),userId:user.id,kind:"mailRoutes",domain,alias,address:alias+"@"+domain,target,mode:"forward",status:"pending_verification",dnsStatus:"verification_required",mailServiceReady:Boolean(providerResult?.id&&providerResult?.destinationStatus==='verified'),targetStatus:providerResult?.destinationStatus||'pending_verification',fullMailboxEnabled:false,providerId:providerResult?.id||null,expiresAt:asset.expiresAt||null,createdAt:now,updatedAt:now,fulfillment:providerResult?"provider_rule_created":"alias_config_pending"};st.managed.mailRoutes[item.id]=item;if(idem)st.managedKeys[user.id+":mailRoutes:"+idem]=item.id;settleMailQuota(st,user.id,quotaKey,"committed");return item;});
+        if(result.conflict){await mutate(st=>settleMailQuota(st,user.id,quotaKey,"refunded","duplicate"));return send(res,409,{code:"MAIL_ALIAS_EXISTS",message:"该域名下的邮箱前缀已存在。"});}
         return send(res,result.replayed?200:201,{item:{...result,target:undefined,targetMasked:target.slice(0,1)+"•••"+target.slice(target.lastIndexOf("@"))},notice:providerResult?.id?"转发规则已提交，仍需完成解析与投递验证。":"目标邮箱验证尚未完成，系统未创建转发规则。",dns:{status:"verification_required",message:"需完成域名邮件解析验证；当前未执行 DNS 写入。"},fullMailboxEnabled:false});
       }
       if(/^\/api\/v1\/mail-routes\/[A-Za-z0-9-]+$/.test(p)&&(req.method==="PATCH"||req.method==="DELETE")){
@@ -1095,3 +1177,5 @@ if(require.main===module){
   createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
 }
 module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

@@ -56,9 +56,9 @@ test('Worker refuses to create mailboxes for domains without verified send and r
  assert.equal(r.status,503);assert.equal((await r.json()).message,'完整邮箱暂未启用，服务验证完成后即可创建。');
 });
 test('D1 metadata ready without R2 still reports store ready and attachments disabled',async()=>{
- const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}}};
+ const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
- assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);
+ assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);assert.equal(d.sendReady,true);assert.equal(d.receiveReady,true);
 });
 test('R2 attachment store readiness is reported as a separate flag',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})}};
@@ -70,3 +70,47 @@ test('attachment path does not 500 when R2 binding is absent',async()=>{
  const r=await worker.fetch(new Request('https://mail.example.test/webmail/api/attachments/a1'),env);
  assert.notEqual(r.status,500);
 });
+
+test('account quota endpoint returns user-scoped D1 counts without attachment storage',async()=>{
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){return {bind(...args){if(sql.includes('COUNT(*) AS mailbox_count'))return {first:async()=>({mailbox_count:2,capacity_bytes:2147483648})};if(sql.includes('SUM(m.size_bytes)'))return {first:async()=>({used_bytes:12345})};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/quota?userRef=user-1',{headers:{authorization:'Bearer api-key'}}),env);
+ const d=await r.json();assert.equal(r.status,200);assert.equal(d.mailboxCount,2);assert.equal(d.capacityBytes,2147483648);assert.equal(d.usedBytes,12345);
+});
+
+test('plain text send succeeds without attachment storage',async()=>{
+ const token='plain-session';
+ let sent=false,inserted=false;
+ const env={MAIL_DB:{prepare(sql){return {bind(...args){if(sql.startsWith('SELECT s.mailbox_id'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active',capacity_bytes:1073741824})};if(sql.startsWith('SELECT COALESCE(SUM(size_bytes)'))return {first:async()=>({n:0})};if(sql.startsWith('SELECT COALESCE(SUM(size_bytes)'))return {first:async()=>({n:0})};if(sql.startsWith('INSERT INTO messages'))return {run:async()=>{inserted=true;return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}},EMAIL:{send:async()=>{sent=true;return {messageId:'sent-1'};}},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com'};
+ const r=await worker.fetch(new Request('https://mail.example.test/webmail/api/send',{method:'POST',headers:{authorization:'Bearer api-key',cookie:'qtdns_mail_session='+token,'content-type':'application/json'},body:JSON.stringify({to:'target@example.net',subject:'plain',text:'hello'})}),env);
+ assert.equal(r.status,200);assert.equal(sent,true);assert.equal(inserted,true);assert.equal(env.MAIL_ATTACHMENTS,undefined);
+});
+
+test('mailbox deletion and message metadata remain available without attachment storage',async()=>{
+ const queries=[];
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){queries.push(sql);return {bind(){if(sql.startsWith('SELECT * FROM mailboxes'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active',capacity_bytes:1073741824})};if(sql.startsWith('SELECT object_key FROM attachments'))return {all:async()=>({results:[{object_key:'old/key'}]})};return {run:async()=>({meta:{changes:1}}),all:async()=>({results:[]}),first:async()=>null};}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/mailboxes/box-1',{method:'DELETE',headers:{authorization:'Bearer api-key'}}),env);
+ assert.equal(r.status,200);assert.equal((await r.json()).deleted,true);assert.equal(queries.some(x=>x.startsWith('DELETE FROM mailboxes')),true);
+});
+
+test('mailbox deletion and SSO stay independent of attachment storage',async()=>{
+ let deleted=false;
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('SELECT * FROM mailboxes'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active',capacity_bytes:1073741824})};if(sql.startsWith('SELECT object_key'))return {all:async()=>({results:[]})};if(sql.startsWith('DELETE FROM web_sessions')||sql.startsWith('DELETE FROM attachments')||sql.startsWith('DELETE FROM messages'))return {run:async()=>({meta:{changes:1}})};if(sql.startsWith('DELETE FROM mailboxes'))return {run:async()=>{deleted=true;return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/mailboxes/box-1',{method:'DELETE',headers:{authorization:'Bearer api-key'}}),env);
+ assert.equal(r.status,200);assert.equal(deleted,true);assert.equal(env.MAIL_ATTACHMENTS,undefined);
+});
+
+test('mailbox capacity can be upgraded without attachment storage',async()=>{
+ let updated=false;
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('SELECT * FROM mailboxes'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active',capacity_bytes:1073741824})};if(sql.startsWith('UPDATE mailboxes SET capacity_bytes'))return {run:async()=>{updated=true;return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/mailboxes/box-1/upgrade',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({capacityBytes:5368709120})}),env);
+ assert.equal(r.status,200);assert.equal((await r.json()).capacityBytes,5368709120);assert.equal(updated,true);
+});
+
+test('mailbox capacity upgrade persists a larger quota without attachment storage',async()=>{
+ let updated=null;
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){return {bind(...args){if(sql.startsWith('SELECT * FROM mailboxes'))return {first:async()=>({id:'box-1',capacity_bytes:1073741824})};if(sql.startsWith('UPDATE mailboxes SET capacity_bytes'))return {run:async()=>{updated=args[0];return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/mailboxes/box-1/upgrade',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({capacityBytes:5368709120})}),env);
+ const d=await r.json();assert.equal(r.status,200);assert.equal(d.capacityBytes,5368709120);assert.equal(updated,5368709120);
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

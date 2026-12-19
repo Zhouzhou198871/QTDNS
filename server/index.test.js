@@ -41,6 +41,92 @@ test("public health response exposes no internal integration state",async t=>{
   assert.equal(r.status,200);assert.deepEqual(d,{status:"ok"});
   assert.doesNotMatch(JSON.stringify(d),/REAL|MOCK|Spaceship|unauthenticated|disabled/i);
 });
+test("mailbox capacity upgrade charges only incremental points and is idempotent",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
+ const {request,server}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managedDomains["upgrade.example.com"]={domain:"upgrade.example.com",userId:"user-1",status:"active"};});
+ let item=null;
+ for(let i=0;i<5;i++){
+  const created=await request("/api/v1/email/mailboxes",json("POST",{domain:"upgrade.example.com",prefix:"box"+i},{"Idempotency-Key":"upgrade-mailbox-create-"+String(i).padStart(4,"0")}));
+  assert.equal(created.status,201);if(i===0)item=(await created.json()).item;
+ }
+ await server.locals.creditPoints("user-1",400,"test_seed","upgrade-mailbox-points");
+ const key="upgrade-capacity-idempotency-01";
+ const upgrade=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:5368709120},{"Idempotency-Key":key}));
+ assert.equal(upgrade.status,200);
+ const replay=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:5368709120},{"Idempotency-Key":key}));
+ assert.equal(replay.status,200);assert.equal((await replay.json()).replayed,true);
+ const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.capacityAssignedBytes,9663676416);assert.equal(quota.pointsBalance,0);
+});
+
+test("mail quota enforces five shared mailbox and alias slots, charges extra slots idempotently, and isolates users",async t=>{
+  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
+  const {request,server}=await setup(t,{emailProvider});
+  await server.locals.mutate(st=>{st.managedDomains["mail-quota.example.com"]={domain:"mail-quota.example.com",userId:"user-1",status:"active"};st.managedDomains["mail-quota-user2.example.com"]={domain:"mail-quota-user2.example.com",userId:"user-2",status:"active"};});
+  for(let i=0;i<4;i++){
+    const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box"+i},{"Idempotency-Key":"mail-quota-slot-"+String(i).padStart(8,"0")}));
+    assert.equal(r.status,201);
+  }
+  const alias=await request("/api/v1/mail-routes",json("POST",{domain:"mail-quota.example.com",alias:"contact",target:"target@example.net"},{"Idempotency-Key":"mail-quota-alias-00000001"}));
+  assert.equal(alias.status,201);
+  const sixth=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000005"}));
+  assert.equal(sixth.status,409);assert.equal((await sixth.json()).requiredPoints,100);
+  await server.locals.creditPoints("user-1",100,"test_seed","mail-quota-seed-points");
+  const sixthPaid=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000006"}));
+  assert.equal(sixthPaid.status,201);
+  const replay=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000006"}));
+  assert.equal(replay.status,200);
+  const quota=await request("/api/v1/email/quota");const q=await quota.json();
+  assert.equal(q.usedSlots,6);assert.equal(q.mailboxes,5);assert.equal(q.aliases,1);assert.equal(q.slotLimit,5);assert.equal(q.pointsBalance,0);
+  const other=await request("/api/v1/email/quota",{headers:{"x-test-user":"user-2"}});
+  assert.equal((await other.json()).usedSlots,0);
+});
+
+test("mailbox and alias records share five slots and an extra alias requires points",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
+ const {request,server}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managedDomains["shared-quota.example.com"]={domain:"shared-quota.example.com",userId:"user-1",status:"active"};});
+ for(let i=0;i<4;i++){
+  const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"shared-quota.example.com",prefix:"box"+i},{"Idempotency-Key":"shared-box-slot-"+String(i).padStart(8,"0")}));
+  assert.equal(r.status,201);
+ }
+ const alias=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"info",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00001"}));
+ assert.equal(alias.status,201);
+ const denied=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"sales",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00002"}));
+ assert.equal(denied.status,409);assert.equal((await denied.json()).requiredPoints,100);
+ await server.locals.creditPoints("user-1",100,"test_seed","shared-alias-points");
+ const allowed=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"sales",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00003"}));
+ assert.equal(allowed.status,201);
+ const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.usedSlots,6);assert.equal(quota.mailboxes,4);assert.equal(quota.aliases,2);
+});
+
+test("mailbox and alias share the same five-slot allowance",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
+ const {request,server}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managedDomains["mixed-quota.example.com"]={domain:"mixed-quota.example.com",userId:"user-1",status:"active"};});
+ for(let i=0;i<4;i++){
+  const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"mixed-quota.example.com",prefix:"box"+i},{"Idempotency-Key":"mixed-mail-slot-"+String(i).padStart(8,"0")}));
+  assert.equal(r.status,201);
+ }
+ const alias=await request("/api/v1/mail-routes",json("POST",{domain:"mixed-quota.example.com",alias:"contact",target:"target@example.net"},{"Idempotency-Key":"mixed-alias-slot-000001"}));
+ assert.equal(alias.status,201);
+ const blocked=await request("/api/v1/email/mailboxes",json("POST",{domain:"mixed-quota.example.com",prefix:"sixth"},{"Idempotency-Key":"mixed-mail-slot-0000005"}));
+ assert.equal(blocked.status,409);
+ const quota=await (await request("/api/v1/email/quota")).json();
+ assert.equal(quota.usedSlots,5);assert.equal(quota.mailboxes,4);assert.equal(quota.aliases,1);
+});
+
+test("mail quota charges extra capacity in points and preserves default one GB capacity",async t=>{
+  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
+  const {request,server}=await setup(t,{emailProvider});
+  await server.locals.mutate(st=>{st.managedDomains["capacity.example.com"]={domain:"capacity.example.com",userId:"user-1",status:"active"};});
+  await server.locals.creditPoints("user-1",400,"test_seed","capacity-seed-points");
+  const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"capacity.example.com",prefix:"large",capacityBytes:5368709120},{"Idempotency-Key":"mail-capacity-idempotency-01"}));
+  assert.equal(r.status,201);assert.equal((await r.json()).item.capacityBytes,5368709120);
+  const q=await (await request("/api/v1/email/quota")).json();
+  assert.equal(q.capacityAssignedBytes,5368709120);assert.equal(q.pointsBalance,0);
+});
+
 test("availability and account domain list work against Mock provider",async t=>{
   const {request}=await setup(t);
   const a=await request("/api/v1/domains/availability",json("POST",{domain:"available-test.com"}));
@@ -948,7 +1034,7 @@ test("email status stays unconfigured by default and external binding never acce
 test("mock complete mailbox is user-scoped and domain freeze/restore changes its visible state",async t=>{
  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock',EMAIL_WEBMAIL_URL:'https://mail.example.test',EMAIL_WEBMAIL_SSO_SECRET:'test-secret'});const {request,server}=await setup(t,{emailProvider});
  await server.locals.mutate(st=>{st.claims['owned.lynli.me']={id:'owned-mail',userId:'user-1',domain:'owned.lynli.me',status:'active',giftable:true};});
- const created=await request('/api/v1/email/mailboxes',json('POST',{domain:'owned.lynli.me',prefix:'hello',capacityBytes:1073741824}));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.address,'hello@owned.lynli.me');
+ const created=await request('/api/v1/email/mailboxes',json('POST',{domain:'owned.lynli.me',prefix:'hello',capacityBytes:1073741824},{'Idempotency-Key':'owned-mailbox-idempotency-01'}));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.address,'hello@owned.lynli.me');
  const blockedSso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(blockedSso.status,404);await server.locals.mutate(st=>{st.managed.mailboxes[item.id].status='active';});const sso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(sso.status,200);assert.match((await sso.json()).url,/\/sso\?token=/);
  await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='frozen';st.claims['owned.lynli.me'].giftable=false;});let rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'frozen');assert.equal(emailProvider.mailboxes.get(item.id).status,'disabled');
  await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='active';st.claims['owned.lynli.me'].giftable=true;});rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'active');assert.equal(emailProvider.mailboxes.get(item.id).status,'active');
@@ -961,6 +1047,8 @@ test("mock alias provider writes once, supports pause/resume and removes the rem
  const replay=await request('/api/v1/mail-routes',json('POST',body,key));assert.equal(replay.status,200);assert.equal(emailProvider.aliases.size,1);
  await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='frozen';st.claims['alias.lynli.me'].giftable=false;});let sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'frozen');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
  await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='active';st.claims['alias.lynli.me'].giftable=true;});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'pending_verification');assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');
- await server.locals.mutate(st=>{delete st.claims['alias.lynli.me'];});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'frozen');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
+ await server.locals.mutate(st=>{delete st.claims['alias.lynli.me'];});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'deleted');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
  await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'disabled'}));assert.equal([...emailProvider.aliases.values()][0].status,'disabled');await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'pending_verification'}));assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');await request('/api/v1/mail-routes/'+item.id,json('DELETE',{}));assert.equal(emailProvider.aliases.size,0);
 });
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

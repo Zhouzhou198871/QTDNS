@@ -1015,3 +1015,12 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .mail-confirm-dialog .hosting-dialog-actions button{flex:1}
 .mail-result-dialog [data-result-body]{user-select:text}
 @media(max-width:390px){.mail-dns-checks{grid-template-columns:repeat(2,minmax(0,1fr))}.mail-hero-clean{padding:13px}.mail-steps{font-size:9px}}
+
+.mail-resource-card,.mail-domain-availability{background:var(--surface,#fff);border:1px solid var(--line,#e7ebf1);border-radius:16px;padding:16px;margin:14px 0}
+.mail-resource-card p,.mail-domain-availability p{color:var(--muted,#667085);font-size:13px;line-height:1.65;margin:6px 0}
+.mail-domain-status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.mail-domain-status-grid article{display:flex;flex-direction:column;gap:7px;padding:12px;border:1px solid var(--line,#e7ebf1);border-radius:12px;background:var(--surface-soft,#f8fafc)}
+.mail-domain-status-grid article b{font-size:14px;color:var(--text,#182230)}
+.mail-domain-status-grid article span{font-size:12px;color:var(--muted,#667085);line-height:1.5}
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
