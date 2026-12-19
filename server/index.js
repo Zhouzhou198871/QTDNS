@@ -809,15 +809,16 @@ function createApiServer(options = {}) {
         const user=await auth(req,{});
         const items=await read(s=>{
           const own=(rows)=>Object.values(rows||{}).filter(x=>x&&x.userId===user.id);
-          const domainOrders=own(s.orders).map(x=>({...x,userId:undefined,kind:x.kind||"domain"}));
+          const statusSummary=(status)=>({quoted:"订单已提交，等待处理。",pending:"订单已提交，等待处理。",payment_confirmed:"订单已提交，等待处理。",processing:"服务正在处理中。",charging:"服务正在处理中。",pending_verification:"正在等待验证。",pending_dns:"正在等待配置确认。",succeeded:"服务已完成。",active:"服务已完成。",deployed:"站点已发布。",cancelled:"订单已取消。",expired:"订单已过期，未完成处理。",failed:"服务未完成，请检查填写信息后重试。",rolled_back:"订单已回滚。",refunded:"订单已退款或回滚。",disabled:"服务已停用。" }[String(status||"").toLowerCase()]||"处理状态以本平台最新记录为准。");
+          const domainOrders=own(s.orders).map(x=>({id:String(x.id||""),kind:x.kind||"domain",domain:String(x.domain||""),resource:String(x.resource||""),email:String(x.email||""),prefix:String(x.prefix||""),years:Number(x.years||0),amount:x.amount,currency:x.currency,status:String(x.status||"pending"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,pointsSpent:x.pointsSpent,capacityExpiresAt:x.capacityExpiresAt||null,validatedAt:x.validatedAt||x.validationAt||x.queuedAt||null,processingAt:x.processingAt||null,summary:statusSummary(x.status)}));
           const serviceRows=[
             ...own(s.managed?.certificates).map(x=>({...x,kind:"ssl",resource:x.domain||x.resource||x.name})),
             ...own(s.managed?.instances).map(x=>({...x,kind:"site",resource:x.domain||x.resource||x.name})),
             ...own(s.managed?.monitors).map(x=>({...x,kind:"monitoring",resource:x.domain||x.resource||x.name})),
             ...own(s.emailSendRecords||s.mailSendRecords).map(x=>({...x,kind:"sending",resource:x.domain||x.recipient||x.resource}))
-          ].map(x=>({...x,userId:undefined,summary:x.summary||x.subject||x.description||"服务记录已同步。"}));
-          const quotaRows=Object.values(s.mailQuotaReservations||{}).filter(x=>x&&String(x.userId)===user.id&&x.status==="committed").map(x=>({id:x.id||x.key||"quota-record",kind:"email_quota",status:"succeeded",resource:x.resource||"邮箱配额",pointsSpent:Number(x.pointsSpent||x.points||x.totalPoints||0),capacityExpiresAt:x.capacityExpiresAt||null,summary:x.kind==="alias"?"邮箱位兑换记录":x.kind==="capacity_upgrade"?"容量扩展记录":"邮箱配额记录",createdAt:x.createdAt||x.updatedAt||null,updatedAt:x.updatedAt||x.createdAt||null}));
-          const pointsRows=(s.pointsLedger||[]).filter(x=>x&&x.userId===user.id&&/^redeem_/i.test(String(x.reason||""))).map(x=>({id:x.id,kind:"points",status:"succeeded",pointsSpent:Math.abs(Number(x.amount||0)),summary:String(x.reason||"积分兑换"),createdAt:x.createdAt,updatedAt:x.createdAt}));
+          ].map(x=>({id:String(x.id||""),kind:x.kind,domain:String(x.domain||""),resource:String(x.resource||""),email:String(x.email||x.recipient||""),status:String(x.status||"pending"),amount:x.amount,currency:x.currency,pointsSpent:x.pointsSpent,capacityExpiresAt:x.capacityExpiresAt||null,createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,summary:statusSummary(x.status)}));
+          const quotaRows=Object.values(s.mailQuotaReservations||{}).filter(x=>x&&String(x.userId)===user.id&&x.status==="committed").map(x=>({id:x.id||x.key||"quota-record",kind:"email_quota",status:"succeeded",resource:x.resource||"邮箱配额",pointsSpent:Number(x.pointsSpent||x.points||x.totalPoints||0),capacityExpiresAt:x.capacityExpiresAt||null,summary:x.kind==="alias"?"额外邮箱位兑换已记账。":x.kind==="capacity_upgrade"?"容量扩展已记账。":"邮箱配额变动已记账。",createdAt:x.createdAt||x.updatedAt||null,updatedAt:x.updatedAt||x.createdAt||null}));
+          const pointsRows=(s.pointsLedger||[]).filter(x=>x&&x.userId===user.id&&/^redeem_/i.test(String(x.reason||""))).map(x=>({id:x.id,kind:"points",status:"succeeded",pointsSpent:Math.abs(Number(x.amount||0)),summary:"积分兑换已记入账本。",createdAt:x.createdAt,updatedAt:x.createdAt}));
           return [...domainOrders,...serviceRows,...quotaRows,...pointsRows].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
         });
         return send(res,200,{orders:items,total:items.length});
@@ -833,7 +834,7 @@ function createApiServer(options = {}) {
           rows=await read(s=>Object.values(s.emailSendRecords||s.mailSendRecords||{}).filter(x=>x.userId===user.id));
         }
         if(key==="monitoring"){ready=String(env.ENABLE_REAL_MONITORING||"false")==="true"&&typeof provider.runMonitorCheck==="function";notice=ready?"巡检服务已就绪。":"自动巡检与通知规则暂未开启。";rows=await read(s=>Object.values(s.managed?.monitors||{}).filter(x=>x.userId===user.id));}
-        const items=rows.map(x=>({id:String(x.id||""),domain:String(x.domain||""),resource:String(x.resource||x.hostname||""),name:String(x.name||""),status:String(x.status||"pending"),summary:String(x.summary||x.subject||x.description||"记录状态以最新结果为准。"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,expiresAt:x.expiresAt||x.renewAt||null,lastCheckedAt:x.lastCheckedAt||null}));
+        const items=rows.map(x=>({id:String(x.id||""),domain:String(x.domain||""),resource:String(x.resource||x.hostname||""),name:String(x.name||""),status:String(x.status||"pending"),summary:({active:"服务运行正常。",succeeded:"服务已完成。",deployed:"站点已发布。",failed:"服务未完成，请检查设置后重试。",expired:"服务已到期。",processing:"服务正在处理中。",pending:"等待处理。",pending_verification:"等待验证。",pending_dns:"等待配置确认。"}[String(x.status||"").toLowerCase()]||"记录状态以本平台最新结果为准。"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,expiresAt:x.expiresAt||x.renewAt||null,lastCheckedAt:x.lastCheckedAt||null}));
         return send(res,200,{service:key,ready,actionAvailable:key==="sending"&&ready&&emailProvider.ready===true,notice,sendingDomain:key==="sending"?String(env.MAIL_FROM_DOMAIN||""):"",items,total:items.length});
       }
       if(req.method==="POST"&&p==="/api/v1/automation/sending/test"){
