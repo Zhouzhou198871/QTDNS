@@ -309,3 +309,24 @@ test("VPS and VPN entry points and customer-facing legacy queue are removed",()=
  assert.equal(app.includes("托管、网络等尚未实时开通"),false);
  assert.equal(html.includes('id="meToolsPanel"'),false);
 });
+
+
+test("mail workspace includes three modes, provider readiness, DNS check, embedded inbox and external binding guard",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ for(const token of ['data-mode="forward"','data-mode="mailbox"','data-mode="external"','data-panel="forward"','data-panel="mailbox"','data-panel="external"','/api/v1/email/status','/api/v1/email/records','/api/v1/email/dns?domain=','/api/v1/email/webmail/sso','data-webmail','外部邮箱代收暂未启用','mail-confirm-dialog','aria-expanded','data-mail-prefix','data-mail-target'])assert.ok(branch.includes(token),'missing '+token);
+ assert.ok(branch.includes('selectedMode'));assert.ok(branch.includes('validPrefix'));assert.ok(branch.includes('validEmail'));assert.ok(branch.includes('data-mail-kind'));
+ assert.ok(css.includes('.mail-mode-tabs')&&css.includes('.mail-webview iframe')&&css.includes('.mail-inline-edit')&&css.includes('safe-area-inset-bottom'));
+});
+
+test("mail UI avoids browser prompt and does not display provider brands",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ assert.equal(branch.includes('prompt('),false);
+ for(const word of ['Cloudflare','DNSHE','Spaceship','Resend','CloudMail','cf-mail','Mox','Mailcow','Worker','上游','注册商','注册局','接口','401'])assert.equal(branch.includes(word),false,'mail UI exposes '+word);
+});
+
+
+test("full customer-facing assets pass the strict QT DNS white-label wording scan",()=>{
+ const source=html+"\n"+app+"\n"+css;
+ const forbidden=["Cloudflare","DNSHE","Spaceship","Resend","CloudMail","cf-mail","Mox","Mailcow","Worker","上游","注册商","注册局","接口","401"];
+ for(const word of forbidden)assert.equal(source.includes(word),false,"public asset contains "+word);
+});

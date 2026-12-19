@@ -7,12 +7,13 @@ const path=require("node:path");
 const crypto=require("node:crypto");
 const {createApiServer}=require("./index");
 const {MockSpaceshipProvider}=require("./spaceship");
+const {EmailProvider}=require("./email-provider");
 
 async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",...options.env},
+    provider,emailProvider:options.emailProvider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",...options.env},
     authUser:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
@@ -932,7 +933,7 @@ test("mail aliases are user-scoped, idempotent, domain-validated and never claim
  const enable=await request("/api/v1/mail-routes/"+item.id,json("PATCH",{status:"pending_verification"}));assert.equal((await enable.json()).item.status,"pending_verification");
  const del=await request("/api/v1/mail-routes/"+item.id,json("DELETE",{}));assert.equal((await del.json()).item.status,"deleted");
  const duplicate=await request("/api/v1/mail-routes",json("POST",body));assert.equal(duplicate.status,201);
- await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"].status="frozen";st.claims["xn--rss322a.xn--fiqs8s"].giftable=false;});const frozenList=await request("/api/v1/mail-routes");assert.equal((await frozenList.json()).items.filter(x=>x.status!=="deleted").every(x=>x.status==="disabled"),true);
+ await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"].status="frozen";st.claims["xn--rss322a.xn--fiqs8s"].giftable=false;});const frozenList=await request("/api/v1/mail-routes");assert.equal((await frozenList.json()).items.filter(x=>x.status!=="deleted").every(x=>x.status==="frozen"),true);
 });
 
 test("mail alias creation rejects frozen and unowned domains and reserved aliases",async t=>{
@@ -942,4 +943,31 @@ test("mail alias creation rejects frozen and unowned domains and reserved aliase
  assert.equal((await request("/api/v1/mail-routes",json("POST",{domain:"foreign.example",alias:"info",target:"owner@example.net"}))).status,400);
  await server.locals.mutate(st=>{st.claims["ok.lynli.me"]={id:"ok-mail",userId:"user-1",domain:"ok.lynli.me",status:"active",giftable:true};});
  const reserved=await request("/api/v1/mail-routes",json("POST",{domain:"ok.lynli.me",alias:"admin",target:"owner@example.net"}));assert.equal(reserved.status,400);
+});
+
+
+test("email status stays unconfigured by default and external binding never accepts a password",async t=>{
+ const {request}=await setup(t);const s=await request('/api/v1/email/status');const d=await s.json();assert.equal(s.status,200);assert.equal(d.provider.mailboxEnabled,false);assert.equal(d.modes.external,false);
+ const bind=await request('/api/v1/email/external/bind',json('POST',{email:'person@example.net',password:'not-accepted'}));assert.equal(bind.status,400);assert.equal((await bind.json()).code,'PLAINTEXT_PASSWORD_NOT_ACCEPTED');
+ const probe=await request('/api/v1/email/test-delivery',json('POST',{}));assert.equal(probe.status,200);assert.equal((await probe.json()).success,false);
+});
+
+test("mock complete mailbox is user-scoped and domain freeze/restore changes its visible state",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock',EMAIL_WEBMAIL_URL:'https://mail.example.test',EMAIL_WEBMAIL_SSO_SECRET:'test-secret'});const {request,server}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.claims['owned.lynli.me']={id:'owned-mail',userId:'user-1',domain:'owned.lynli.me',status:'active',giftable:true};});
+ const created=await request('/api/v1/email/mailboxes',json('POST',{domain:'owned.lynli.me',prefix:'hello',capacityBytes:1073741824}));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.address,'hello@owned.lynli.me');
+ const sso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(sso.status,200);assert.match((await sso.json()).url,/\/sso\?token=/);
+ await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='frozen';st.claims['owned.lynli.me'].giftable=false;});let rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'frozen');assert.equal(emailProvider.mailboxes.get(item.id).status,'disabled');
+ await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='active';st.claims['owned.lynli.me'].giftable=true;});rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'active');assert.equal(emailProvider.mailboxes.get(item.id).status,'active');
+});
+
+
+test("mock alias provider writes once, supports pause/resume and removes the remote rule",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock'});const {request,server}=await setup(t,{emailProvider});await server.locals.mutate(st=>{st.claims['alias.lynli.me']={id:'alias-domain',userId:'user-1',domain:'alias.lynli.me',status:'active',giftable:true};});
+ const body={domain:'alias.lynli.me',alias:'team',target:'team@example.net'},key={'Idempotency-Key':'alias-provider-key-0001'};const created=await request('/api/v1/mail-routes',json('POST',body,key));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.mailServiceReady,true);assert.equal(emailProvider.aliases.size,1);
+ const replay=await request('/api/v1/mail-routes',json('POST',body,key));assert.equal(replay.status,200);assert.equal(emailProvider.aliases.size,1);
+ await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='frozen';st.claims['alias.lynli.me'].giftable=false;});let sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'frozen');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
+ await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='active';st.claims['alias.lynli.me'].giftable=true;});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'pending_verification');assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');
+ await server.locals.mutate(st=>{delete st.claims['alias.lynli.me'];});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'frozen');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
+ await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'disabled'}));assert.equal([...emailProvider.aliases.values()][0].status,'disabled');await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'pending_verification'}));assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');await request('/api/v1/mail-routes/'+item.id,json('DELETE',{}));assert.equal(emailProvider.aliases.size,0);
 });

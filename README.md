@@ -39,3 +39,18 @@ node --test server/index.test.js
 
 API systemd：qtdns-api.service；Caddy：qtdns-web.service；站点：https://dns.lynli.me
 SafeW/Telegram 菜单入口 URL：https://dns.lynli.me/
+
+## 邮件服务接入
+
+邮件模块使用 `server/email-provider.js` 的 `EmailProvider` 抽象。未配置时只保存待验证的转发草稿，不创建真实邮箱，也不显示虚假的收发成功。`.env` 中预留：
+
+- `EMAIL_PROVIDER_MODE=http_mail_api`
+- `EMAIL_API_BASE`、`EMAIL_API_KEY`
+- `EMAIL_WEBMAIL_URL`、`EMAIL_WEBMAIL_SSO_SECRET`
+- `EMAIL_FROM_DOMAIN`、`EMAIL_ADMIN_MAILBOX`
+- `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_ZONE_MAP`
+- `ENABLE_REAL_MAIL_PROVISION=false`、`ENABLE_REAL_DNS_WRITE=false`；可选 IMAP/SMTP 连通性字段为 `EMAIL_IMAP_HOST`、`EMAIL_IMAP_PORT`、`EMAIL_SMTP_HOST`、`EMAIL_SMTP_PORT`
+
+通用邮件服务适配约定：`GET /health` 返回 `{ "status": "ok" }`；`POST /mailboxes` 创建邮箱；`DELETE /mailboxes/{id}` 删除；`POST /mailboxes/{id}/suspend`、`resume`、`reset-password` 管理账号；`POST /aliases`、`PATCH /aliases/{id}`、`DELETE /aliases/{id}` 管理转发规则；`POST /health/delivery-test` 返回真实投递探测结果。邮箱登录地址应配置为本平台同源反向代理路径，接收 120 秒有效的 HMAC SSO token。服务 API 的返回对象需包含邮箱 `id`、`address` 和 `status`。
+
+真实邮箱创建要求 API 健康探测通过并显式开启 `ENABLE_REAL_MAIL_PROVISION=true`；真实 DNS 写入仍独立受 `ENABLE_REAL_DNS_WRITE` 控制。DNS 计划先查重，保留相同记录并跳过同名冲突，不覆盖已有非本平台记录。DNSHE 托管域名只提供公开解析检测和手动记录指引。外部邮箱绑定入口当前关闭；AES-256-GCM 加密工具已预留，不接收明文邮箱密码。

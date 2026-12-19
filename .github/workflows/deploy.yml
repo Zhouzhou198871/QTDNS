@@ -28,7 +28,9 @@ jobs:
           test -s public/assets/qtdns-bot-avatar.svg
           node --check app.js
           node --check server/index.js
-          node --test app.test.js server/index.test.js
+          node --check server/email-provider.js
+          node --check server/email-dns.js
+          node --test app.test.js server/index.test.js server/email-provider.test.js
           git diff --check
           if grep -Ein '官方接口|官方转入请求|注册商|注册局|上游|Spaceship|Namecheap|模拟环境|内部账本|白名单豁免|401' index.html app.js styles.css; then exit 1; else echo "Customer copy scan: CLEAN"; fi
   package:
