@@ -48,7 +48,7 @@ test('delivery verification endpoint refuses to claim success without a configur
 test('Worker health checks the actual D1 and R2 bindings before reporting storage ready',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})},EMAIL:{send:async()=>({messageId:'m1'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
- assert.equal(d.mailStoreReady,true);assert.equal(d.sendReady,true);assert.equal(d.receiveReady,true);
+ assert.equal(d.mailStoreReady,true);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveReady,true);
 });
 test('Worker refuses to create mailboxes for domains without verified send and receive routes',async()=>{
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_ALLOWED_DOMAINS:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'false',MAIL_RECEIVING_DOMAINS:'',MAIL_DB:{prepare(){throw new Error('database must not be touched');}}};
@@ -58,7 +58,21 @@ test('Worker refuses to create mailboxes for domains without verified send and r
 test('D1 metadata ready without R2 still reports store ready and attachments disabled',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
- assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);assert.equal(d.sendReady,true);assert.equal(d.receiveReady,true);
+ assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveReady,true);
+});
+test('delivery test returns a real send receipt without requiring receive routing',async()=>{
+ let row=null;
+ const mailDb={prepare(sql){return {bind(...args){return {
+  run:async()=>{if(sql.startsWith('INSERT'))row={id:args[0],recipient:args[1]};if(sql.startsWith('UPDATE'))row={...row,sent_at:args[0],send_message_id:args[1]};return {meta:{changes:1}};},
+  first:async()=>sql.includes('delivery_probes')?row:{ok:1}
+ };}};}};
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:mailDb,EMAIL:{send:async()=>({messageId:'mail-receipt-123'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'false',MAIL_RECEIVING_DOMAINS:''};
+ const sent=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.com'})}),env);const d=await sent.json();assert.equal(sent.status,200);assert.equal(d.success,true);assert.equal(d.messageId,'mail-receipt-123');
+ const checked=await worker.fetch(new Request('https://mail.example.test/health/delivery-test/'+d.probeId,{headers:{authorization:'Bearer api-key'}}),env);const c=await checked.json();assert.equal(c.success,true);assert.equal(c.received,false);assert.equal(c.messageId,'mail-receipt-123');
+});
+test('send readiness requires a recent real provider send receipt',async()=>{
+ const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.includes('delivery_probes')?{sent_at:new Date().toISOString(),send_message_id:'message-123'}:{ok:1}};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,true);
 });
 test('R2 attachment store readiness is reported as a separate flag',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})}};

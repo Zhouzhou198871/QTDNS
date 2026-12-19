@@ -31,13 +31,13 @@ test("ZIP extraction accepts static assets and rejects traversal, symlinks and e
  const duplicateArchive=(await fs.readFile(zip)).toString("base64");await assert.rejects(()=>m.createFromZip("u1",{archiveBase64:duplicateArchive}),/ARCHIVE_PATH_INVALID/);
  await run("python3",["-c","import zipfile,sys;z=zipfile.ZipFile(sys.argv[1],'w');z.writestr('index.html','ok');[z.writestr('assets/f'+str(i)+'.txt','x') for i in range(1000)];z.close()",zip]);
  const tooManyFiles=(await fs.readFile(zip)).toString("base64");await assert.rejects(()=>m.createFromZip("u1",{archiveBase64:tooManyFiles}),/SITE_FILE_COUNT_EXCEEDED/);
- await run("python3",["-c","import zipfile,sys;z=zipfile.ZipFile(sys.argv[1],'w',compression=zipfile.ZIP_DEFLATED);z.writestr('index.html','ok');z.writestr('assets/a.txt','a'*(26*1024*1024));z.writestr('assets/b.txt','b'*(25*1024*1024));z.close()",zip]);
+ await run("python3",["-c","import zipfile,sys;z=zipfile.ZipFile(sys.argv[1],'w',compression=zipfile.ZIP_DEFLATED);z.writestr('index.html','ok');z.writestr('assets/a.txt','a'*(11*1024*1024));z.writestr('assets/b.txt','b'*(10*1024*1024));z.close()",zip]);
  const expandedTooLarge=(await fs.readFile(zip)).toString("base64");await assert.rejects(()=>m.createFromZip("u1",{archiveBase64:expandedTooLarge}),/SITE_QUOTA_EXCEEDED/);
 });
-test("50MB quota is enforced per user across deployed sites",async t=>{
- const m=await manager(t),html="x".repeat(26*1024*1024);await m.createFromHtml("u1",{html:"<html>"+html+"</html>"});
- await assert.rejects(()=>m.createFromHtml("u1",{html:"<html>"+"y".repeat(25*1024*1024)+"</html>"}),/SITE_QUOTA_EXCEEDED/);
- const other=await m.createFromHtml("u2",{html:"<h1>independent quota</h1>"});assert.ok(other.site.id);assert.equal(MAX_SITE_BYTES,50*1024*1024);const released=await m.remove("u1",(await m.list("u1")).items[0].id);assert.equal(released,true);const afterDelete=await m.createFromHtml("u1",{html:"<html>released</html>"});assert.ok(afterDelete.site.id);assert.equal((await m.list("u1")).quota.used,Buffer.byteLength("<html>released</html>"));
+test("20MB quota is enforced per user across deployed sites",async t=>{
+ const m=await manager(t),html="x".repeat(11*1024*1024);await m.createFromHtml("u1",{html:"<html>"+html+"</html>"});
+ await assert.rejects(()=>m.createFromHtml("u1",{html:"<html>"+"y".repeat(10*1024*1024)+"</html>"}),/SITE_QUOTA_EXCEEDED/);
+ const other=await m.createFromHtml("u2",{html:"<h1>independent quota</h1>"});assert.ok(other.site.id);assert.equal(MAX_SITE_BYTES,20*1024*1024);const released=await m.remove("u1",(await m.list("u1")).items[0].id);assert.equal(released,true);const afterDelete=await m.createFromHtml("u1",{html:"<html>released</html>"});assert.ok(afterDelete.site.id);assert.equal((await m.list("u1")).quota.used,Buffer.byteLength("<html>released</html>"));
 });
 
 test("Spaces storage uses isolated user prefixes while local preview, versions, rollback and quota remain available",async t=>{

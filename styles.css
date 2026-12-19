@@ -1120,3 +1120,5 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .mail-send-domain-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.mail-send-domain-form input{min-width:0;min-height:44px;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:13px}.mail-send-dns-row small{display:block;grid-column:1/-1;line-height:1.55}.mail-send-dns-row .mail-send-text-button{justify-self:start}@media(max-width:420px){.mail-send-domain-form{grid-template-columns:1fr}.mail-send-domain-form button{width:100%}}
 
 .mail-send-confirm-check{display:flex;align-items:flex-start;gap:9px;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:12px;line-height:1.6}.mail-send-confirm-check input{width:18px;height:18px;flex:0 0 auto;margin-top:1px}.mail-api-doc-code button:disabled{opacity:.45;cursor:not-allowed}
+
+.mail-send-diagnostic-title{display:block;margin-top:12px;font-size:12px;color:var(--muted);}

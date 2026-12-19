@@ -39,19 +39,27 @@ async function handleApi(req,env,url){
   try{if(env.MAIL_ATTACHMENTS){await env.MAIL_ATTACHMENTS.list({limit:1});r2Ready=true;}}catch{}
   const sending=(String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));
   const receiving=(String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));
-  return json({status:'ok',dbReady,mailStoreReady:dbReady,attachmentsReady:r2Ready,sendReady:Boolean(env.EMAIL&&env.MAIL_FROM_DOMAIN&&env.MAIL_SENDING_DOMAIN_VERIFIED==='true'&&sending.includes(String(env.MAIL_FROM_DOMAIN).toLowerCase())),receiveReady:Boolean(dbReady&&env.MAIL_RECEIVING_ROUTING_VERIFIED==='true'&&receiving.length>0)});
+  let receiptReady=false;try{const receipt=await env.MAIL_DB.prepare('SELECT sent_at,send_message_id FROM delivery_probes WHERE sent_at IS NOT NULL AND send_message_id IS NOT NULL ORDER BY sent_at DESC LIMIT 1').first();receiptReady=Boolean(receipt?.sent_at&&receipt?.send_message_id&&Date.now()-Date.parse(receipt.sent_at)<86400000);}catch{}
+  const sendConfigured=Boolean(env.EMAIL&&env.MAIL_FROM_DOMAIN&&env.MAIL_SENDING_DOMAIN_VERIFIED==='true'&&sending.includes(String(env.MAIL_FROM_DOMAIN).toLowerCase()));
+  return json({status:'ok',dbReady,mailStoreReady:dbReady,attachmentsReady:r2Ready,sendConfigured,sendReady:sendConfigured&&receiptReady,receiveReady:Boolean(dbReady&&env.MAIL_RECEIVING_ROUTING_VERIFIED==='true'&&receiving.length>0),lastDeliveryReceiptAt:receiptReady?true:false});
  }
  if(!await apiAuth(req,env))return json({message:'服务暂不可用'},400+1);
  if(url.pathname==='/health/delivery-test'&&req.method==='POST'){
-  const b=await req.json().catch(()=>({})),recipient=String(b.recipient||env.MAIL_TEST_RECIPIENT||'').toLowerCase();if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true'||!env.MAIL_FROM_DOMAIN||!recipient||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return json({tested:false,success:false,reason:'尚未配置受控收发验证邮箱'},503);
+  const b=await req.json().catch(()=>({})),recipient=String(b.recipient||env.MAIL_TEST_RECIPIENT||'').toLowerCase();if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!env.MAIL_FROM_DOMAIN||!recipient||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return json({tested:false,success:false,reason:'尚未配置受控收发验证邮箱'},503);
   const id=crypto.randomUUID();
   await env.MAIL_DB.prepare('INSERT INTO delivery_probes(id,recipient) VALUES(?,?)').bind(id,recipient).run();
-  try{const sent=await env.EMAIL.send({from:'probe@'+env.MAIL_FROM_DOMAIN,to:recipient,subject:'QT DNS delivery verification '+id,text:'QT DNS controlled mail verification '+id,html:'<p>QT DNS controlled mail verification '+id+'</p>'});await env.MAIL_DB.prepare('UPDATE delivery_probes SET sent_at=?,send_message_id=? WHERE id=?').bind(now(),String(sent.messageId||''),id).run();return json({tested:true,success:false,accepted:true,probeId:id});}
+  try{const sent=await env.EMAIL.send({from:'probe@'+env.MAIL_FROM_DOMAIN,to:recipient,subject:'QT DNS delivery verification '+id,text:'QT DNS controlled mail verification '+id,html:'<p>QT DNS controlled mail verification '+id+'</p>'});await env.MAIL_DB.prepare('UPDATE delivery_probes SET sent_at=?,send_message_id=? WHERE id=?').bind(now(),String(sent.messageId||''),id).run();return json({tested:true,success:Boolean(sent.messageId),accepted:true,probeId:id,messageId:String(sent.messageId||'')});}
   catch{await env.MAIL_DB.prepare('DELETE FROM delivery_probes WHERE id=?').bind(id).run();return json({tested:true,success:false,reason:'SEND_NOT_CONFIRMED'},502);}
  }
  const probe=url.pathname.match(/^\/health\/delivery-test\/([A-Za-z0-9-]+)$/);
- if(probe&&req.method==='GET'){const row=await env.MAIL_DB.prepare('SELECT sent_at,received_at,send_message_id FROM delivery_probes WHERE id=?').bind(probe[1]).first();if(!row)return json({message:'验证记录不存在'},404);return json({tested:true,success:Boolean(row.sent_at&&row.received_at),sent:Boolean(row.sent_at),received:Boolean(row.received_at),receivedAt:row.received_at||null,messageId:row.send_message_id||null});}
+ if(probe&&req.method==='GET'){const row=await env.MAIL_DB.prepare('SELECT sent_at,received_at,send_message_id FROM delivery_probes WHERE id=?').bind(probe[1]).first();if(!row)return json({message:'验证记录不存在'},404);return json({tested:true,success:Boolean(row.sent_at&&row.send_message_id),sent:Boolean(row.sent_at),received:Boolean(row.received_at),receivedAt:row.received_at||null,messageId:row.send_message_id||null});}
 
+ if(url.pathname==='/send'&&req.method==='POST'){
+  const b=await req.json().catch(()=>({})),from=String(b.from||'').trim().toLowerCase(),to=String(b.to||'').trim().toLowerCase(),subject=String(b.subject||''),text=String(b.text||''),html=String(b.html||'');
+  const allowed=String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!allowed.includes(from.split('@')[1])||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)||!subject||(!text&&!html))return json({success:false,message:'发送内容或发件域名未通过验证'},400);
+  try{const result=await env.EMAIL.send({from,to,subject,text,html});return json({success:true,messageId:String(result.messageId||'')});}catch{return json({success:false,message:'发送未获确认'},502);}
+ }
  if(url.pathname==='/quota'&&req.method==='GET'){
   const userRef=String(url.searchParams.get('userRef')||'');if(!userRef)return json({message:'账号参数无效'},400);
   const boxes=await env.MAIL_DB.prepare('SELECT COUNT(*) AS mailbox_count,COALESCE(SUM(capacity_bytes),0) AS capacity_bytes FROM mailboxes WHERE user_ref=?').bind(userRef).first();
@@ -139,7 +147,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   try{
-   if(url.pathname==='/health'||url.pathname.startsWith('/mailboxes')||url.pathname==='/quota'||url.pathname==='/health/delivery-test'||url.pathname.startsWith('/health/delivery-test/'))return await handleApi(req,env,url);
+   if(url.pathname==='/health'||url.pathname.startsWith('/mailboxes')||url.pathname==='/quota'||url.pathname==='/send'||url.pathname==='/health/delivery-test'||url.pathname.startsWith('/health/delivery-test/'))return await handleApi(req,env,url);
    if(url.pathname==='/'||url.pathname==='/sso'||url.pathname==='/login'||url.pathname.startsWith('/webmail/'))return await handleWebmail(req,env,url);
    return json({message:'请求路径不存在'},404);
   }catch{return json({message:'服务暂时不可用'},500);}

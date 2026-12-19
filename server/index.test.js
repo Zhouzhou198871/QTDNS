@@ -57,7 +57,7 @@ test("official group configuration rejects external and malformed links",async t
  }
 });
 
-test("static site API deploys user-isolated HTML sites with real 50MB quota and version actions",async t=>{
+test("static site API deploys user-isolated HTML sites with real 20MB quota and version actions",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
  const created=await request("/api/v1/sites",json("POST",{name:"controlled-test",html:"<!doctype html><title>controlled</title><h1>ready</h1>"}));
@@ -71,6 +71,16 @@ test("static site API deploys user-isolated HTML sites with real 50MB quota and 
  const paused=await request(`/api/v1/sites/${data.site.id}/pause`,json("PATCH",{paused:true}));assert.equal((await paused.json()).site.status,"paused");const resumed=await request(`/api/v1/sites/${data.site.id}/pause`,json("PATCH",{paused:false}));assert.equal((await resumed.json()).site.status,"deployed");
  const deleted=await request(`/api/v1/sites/${data.site.id}`,{method:"DELETE"});assert.equal(deleted.status,200);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
 });
+test("public static-site assets use a same-origin white-label proxy and reject path traversal",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-public-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
+ const created=await request("/api/v1/sites",json("POST",{name:"public-proxy-test",html:"<!doctype html><title>proxy</title><h1>same origin</h1>"}));assert.equal(created.status,201);const site=(await created.json()).site;
+ const url=new URL(site.url);assert.equal(url.origin,"https://dns.lynli.me");assert.match(url.pathname,new RegExp("^/api/v1/public/sites/"+site.id+"/current/$"));
+ const served=await request(url.pathname);assert.equal(served.status,200);assert.match(served.headers.get("content-type"),/text\/html/);assert.match(await served.text(),/same origin/);
+ const asset=await request("/api/v1/public/sites/"+site.id+"/current/index.html");assert.equal(asset.status,200);assert.match(await asset.text(),/same origin/);
+ const traversal=await request("/api/v1/public/sites/"+site.id+"/current/%2e%2e%2f..%2fstate.json");assert.equal(traversal.status,404);
+});
+
 test("site domain verification stays pending until owned-domain DNS and HTTPS content both match",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-site-domain-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const {request,server}=await setup(t,{env:{ENABLE_REAL_DNS_WRITE:"false",QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
@@ -83,7 +93,7 @@ test("site domain verification stays pending until owned-domain DNS and HTTPS co
 test("static site API rejects over-quota content without creating a deployment",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-quota-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
- const tooLarge="x".repeat(50*1024*1024+1);const r=await request("/api/v1/sites",json("POST",{html:tooLarge}));assert.equal(r.status,413);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
+ const tooLarge="x".repeat(20*1024*1024+1);const r=await request("/api/v1/sites",json("POST",{html:tooLarge}));assert.equal(r.status,413);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
 });
 
 test("AI API proxies real provider responses, stores token usage and isolates user ledgers",async t=>{
@@ -1216,10 +1226,10 @@ test("monthly 1GB capacity redemption updates the selected mailbox, records expi
 
 test("failed capacity fulfillment rolls back the reward, restores points and records a neutral failure",async t=>{
  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});emailProvider.updateMailboxCapacity=async()=>{throw new Error("provider unavailable");};const {request,server,dataFile}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.managed.mailboxes["rollback-mailbox-1"]={id:"rollback-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824};});
+ await server.locals.mutate(st=>{st.managed.mailboxes["rollback-mailbox-1"]={id:"rollback-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824,capacityExpiresAt:"2027-01-01T00:00:00.000Z"};});
  await server.locals.creditPoints("user-1",500,"test_seed","capacity-rollback-seed");
  const r=await request("/api/v1/points/redeem",json("POST",{productId:"mail-capacity-1gb",mailboxId:"rollback-mailbox-1"},{"Idempotency-Key":"capacity-market-rollback-0001"}));assert.equal(r.status,503);assert.equal((await r.json()).message,"权益暂未生效，积分已退回，请稍后重试。");
- const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.managed.mailboxes["rollback-mailbox-1"].capacityBytes,1073741824);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),500);assert.equal(data.pointsRedemptions[0].status,"failed");assert.equal(data.pointsLedger.filter(x=>x.redemptionId===data.pointsRedemptions[0].id&&x.amount>0).length,1);
+ const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.managed.mailboxes["rollback-mailbox-1"].capacityBytes,1073741824);assert.equal(data.managed.mailboxes["rollback-mailbox-1"].capacityExpiresAt,"2027-01-01T00:00:00.000Z");assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),500);assert.equal(data.pointsRedemptions[0].status,"failed");assert.equal(data.pointsLedger.filter(x=>x.redemptionId===data.pointsRedemptions[0].id&&x.amount>0).length,1);
 });
 
 test("points ledger, redemption and check-in records are user-scoped and searchable",async t=>{
@@ -1240,7 +1250,7 @@ test("points product stock and per-user limits are enforced atomically",async t=
 test("static-site dashboard APIs expose capabilities, upload real HTML and scope deployment history",async t=>{
  const {request}=await setup(t);
  const cap=await request("/api/v1/sites/capabilities"),capData=await cap.json();
- assert.equal(cap.status,200);assert.equal(capData.upload.enabled,true);assert.equal(capData.upload.maxSingleFileBytes,50*1024*1024);assert.equal(capData.upload.maxArchiveBytes,50*1024*1024);assert.equal(capData.upload.maxExpandedBytes,50*1024*1024);assert.equal(capData.upload.maxFiles,1000);assert.equal(capData.ai.enabled,false);
+ assert.equal(cap.status,200);assert.equal(capData.upload.enabled,true);assert.equal(capData.upload.maxSingleFileBytes,20*1024*1024);assert.equal(capData.upload.maxArchiveBytes,20*1024*1024);assert.equal(capData.upload.maxExpandedBytes,20*1024*1024);assert.equal(capData.upload.maxFiles,1000);assert.equal(capData.ai.enabled,false);
  const unavailable=await request("/api/v1/sites/ai/generate",json("POST",{prompt:"生成一个作品集"},{"Idempotency-Key":"site-ai-generate-0001"}));
  assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).code,"AI_NOT_CONFIGURED");
  const uploaded=await request("/api/v1/sites/upload",json("POST",{name:"上传站点",fileName:"index.html",html:"<!doctype html><html><body><h1>Upload</h1></body></html>"}));
@@ -1258,9 +1268,9 @@ test("self-hosted mail API exposes authenticated quota, enforces send idempotenc
  const publicKeyFile=path.join(dir,"mail.txt");await fs.writeFile(publicKeyFile,'p=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=');let sends=0;
  const mailService=createMailService({stateFile:path.join(dir,"mail-state.json"),publicKeyFile,dnsLookup,egressProbe:async()=>true,localSmtpProbe:async()=>true,smtpSend:async()=>{sends++;return {queueId:"QMAIL123",accepted:["recipient@example.com"],rejected:[]};}});
  const {request}=await setup(t,{mailService});
- const status=await request("/api/v1/mail/status"),snapshot=await status.json();assert.equal(status.status,200);assert.equal(snapshot.plan.id,"free");assert.equal(snapshot.quota.dailyLimit,100);assert.equal(snapshot.ready,true);assert.equal(snapshot.sendReady,true);
+ const status=await request("/api/v1/mail/status"),snapshot=await status.json();assert.equal(status.status,200);assert.equal(snapshot.plan.id,"free");assert.equal(snapshot.quota.dailyLimit,100);assert.equal(snapshot.ready,false);assert.equal(snapshot.sendReady,false);assert.equal(snapshot.channelStatus,"self_host_smtp_receipt_pending");
  const key="mail-api-idempotency-0001",payload={from:"noreply@lynli.me",to:"recipient@example.com",subject:"hello",text:"body"};
- const first=await request("/api/v1/mail/send",json("POST",payload,{"Idempotency-Key":key}));assert.equal(first.status,200);assert.equal((await first.json()).record.queueId,"QMAIL123");
+ const first=await request("/api/v1/mail/send",json("POST",payload,{"Idempotency-Key":key}));assert.equal(first.status,200);assert.equal((await first.json()).record.queueId,"QMAIL123");const readyAfterReceipt=await request("/api/v1/mail/status");assert.equal((await readyAfterReceipt.json()).sendReady,true);
  const second=await request("/api/v1/mail/send",json("POST",payload,{"Idempotency-Key":key}));assert.equal(second.status,200);assert.equal((await second.json()).replayed,true);assert.equal(sends,1);
  const apiKey=await request("/api/v1/mail/api-keys",json("POST",{}));assert.equal(apiKey.status,403);assert.equal((await apiKey.json()).code,"MAIL_API_KEY_PLAN_REQUIRED");
  await mailService.setPlan("user-1","basic");

@@ -105,8 +105,7 @@ function createAiService({env:inputEnv=process.env,stateFile="/var/lib/qtdns/qtd
   const content=data.choices?.[0]?.message?.content;
   const promptTokens=Number(data.usage?.prompt_tokens),completionTokens=Number(data.usage?.completion_tokens),totalTokens=Number(data.usage?.total_tokens??(promptTokens+completionTokens));
   if(typeof content!=="string"||!data.usage||![promptTokens,completionTokens,totalTokens].every(Number.isFinite)||promptTokens<0||completionTokens<0||totalTokens<promptTokens+completionTokens||totalTokens>1000000)return {retry:true,code:"AI_USAGE_INVALID"};
-  const providerCost=Number(data.usage?.cost);
-  const costUsd=Number.isFinite(providerCost)&&providerCost>=0?Number(providerCost.toFixed(10)):tokenCost(provider,promptTokens,completionTokens);
+  const costUsd=tokenCost(provider,promptTokens,completionTokens);
   return {content,usage:{promptTokens,completionTokens,totalTokens,costUsd,provider:provider.name,pricePerMillionTokensUsd:{prompt:provider.inputPrice,completion:provider.outputPrice}}};
  }
  async function chat(userId,{messages,temperature=0.7,maxTokens=1024,idempotencyKey=""}={}){
