@@ -27,7 +27,7 @@ test("all nine shortcut cards open independent service views",()=>{
 });
 test("service views connect to their corresponding account APIs",()=>{
  for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/managed"])assert.ok(app.includes(endpoint));
- assert.ok(app.includes("刷新申请记录"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("redeemService"));
+ assert.ok(app.includes("X-Device-Id"));assert.ok(app.includes("qtdns-device-id"));assert.ok(app.includes("刷新申请记录"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("redeemService"));
 });
 test("customer-facing source contains no prohibited internal or provider language",()=>{
  const forbidden=["上游","模拟","内部账本","内部返现","管理员白名单","豁免","真实购买关闭","DNS写入关闭","暂无返现入账","实时服务提醒","官方服务"];
