@@ -15,7 +15,7 @@ async function setup(t,options={}) {
     provider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",...options.env},
     authUser:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
-    freeSubdomainSuffixes:["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
+    freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
   });
   await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
   t.after(async()=>{await new Promise(resolve=>server.close(resolve));await fs.rm(dir,{recursive:true,force:true});});
@@ -410,25 +410,60 @@ test("gift action creates a server-side approval task",async t=>{
   assert.equal(r.status,202);const item=(await r.json()).item;assert.equal(item.action,"gift");assert.equal(item.status,"mock_queued");
 });
 
-test("admin whitelist bypasses group membership and persists six preconfigured external domains idempotently",async t=>{
-  const {SpaceshipProvider}=require("./spaceship");
-  const fetchImpl=async()=>new Response(JSON.stringify({message:"private upstream error"}),{status:401});
-  const provider=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},fetchImpl);
-  const {request,dataFile}=await setup(t,{provider,fetchImpl,authUser:()=>({id:"14051706",name:"晴天",username:"nannan555"}),membershipCheck:async()=>{throw new Error("membership should not be called");}});
+test("admin whitelist bypasses membership and six free pools persist without becoming owned domains",async t=>{
+  const expected=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+  const {request,dataFile}=await setup(t,{freeSubdomainSuffixes:expected,authUser:()=>({id:"14051706",name:"晴天",username:"nannan555"}),membershipCheck:async()=>{throw new Error("membership should not be called");}});
   const auth=await request("/api/safew/auth",json("POST",{initData:"test"}));
   assert.equal(auth.status,200);assert.equal((await auth.json()).membership.adminWhitelist,true);
+  const pools=await request("/api/v1/subdomains/options"),poolBody=await pools.json();
+  assert.deepEqual(poolBody.suffixes,expected.map(x=>"."+x));
   const domains=await request("/api/v1/domains"),body=await domains.json();
-  assert.equal(domains.status,200);assert.equal(body.domains.length,6);assert.equal(body.upstreamStatus,"unauthenticated");assert.equal(body.upstreamMessage,"上游认证待完成");
-  const expected=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
-  assert.deepEqual(body.domains.map(x=>x.domain).sort(),expected.sort());
-  assert.ok(body.domains.every(x=>x.userId==="14051706"&&x.dnsStatus==="external_manual_queue"&&x.ownershipVerified===false));
-  const again=await request("/api/v1/domains");assert.equal((await again.json()).domains.length,6);
-  const claims=await request("/api/v1/subdomains/claims");assert.equal((await claims.json()).claims.length,6);
-  const search=await request("/api/v1/subdomains/search?q=shuji");assert.equal((await search.json()).items[0].domain,"shuji.cc.cd");
-  const persisted=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(Object.keys(persisted.managedDomains).length,6);
+  assert.equal(domains.status,200);assert.equal(body.domains.length,0);
+  const claims=await request("/api/v1/subdomains/claims");assert.equal((await claims.json()).claims.length,0);
+  const check=await request("/api/v1/subdomains/check?prefix=alice&suffix=.shuji.cc.cd");
+  assert.equal((await check.json()).available,true);
+  const reserved=await request("/api/v1/subdomains/check?prefix=admin&suffix=.shuji.cc.cd");
+  assert.equal((await reserved.json()).available,false);
+  const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
+  const created=await request("/api/v1/subdomains/claims",json("POST",{domain:"alice.shuji.cc.cd",claimToken:token},{"Idempotency-Key":"admin-pool-claim-idempotency-01"}));
+  assert.equal(created.status,201);
+  const after=await request("/api/v1/domains"),afterBody=await after.json();
+  assert.deepEqual(afterBody.domains.map(x=>x.domain),["alice.shuji.cc.cd"]);
+  const adminPools=await request("/api/v1/admin/subdomains/pools");assert.equal(adminPools.status,200);
+  const toggled=await request("/api/v1/admin/subdomains/pools",json("PUT",{pools:[{suffix:"shuji.cc.cd",enabled:false}]}));assert.equal(toggled.status,200);
+  const unavailable=await request("/api/v1/subdomains/check?prefix=bob&suffix=.shuji.cc.cd");assert.equal((await unavailable.json()).available,false);
+  const persisted=JSON.parse(await fs.readFile(dataFile,"utf8"));
+  assert.equal(Object.keys(persisted.managedDomains).length,0);
+  assert.equal(persisted.subdomainPools.length,6);
+  assert.equal(persisted.subdomainPools.find(x=>x.suffix===".shuji.cc.cd").enabled,false);
 });
+
+test("non-admin cannot manage free subdomain pool switches",async t=>{
+  const {request}=await setup(t);
+  const r=await request("/api/v1/admin/subdomains/pools",json("PUT",{pools:[{suffix:"lynli.me",enabled:false}]}));
+  assert.equal(r.status,403);
+});
+
 test("account limits show real internal caps and usage, not an upstream balance",async t=>{
   const {request}=await setup(t,{env:{SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_USER_DAILY_LIMIT_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25"}});
   const r=await request("/api/v1/account/limits"),d=await r.json();
   assert.equal(r.status,200);assert.equal(d.basis,"internal_order_limits");assert.equal(d.singleOrderLimit,10);assert.equal(d.dailyUserLimit,10);assert.equal(d.dailyUserRemaining,10);assert.equal(d.upstreamBalance.status,"not_available");
 });
+test("account limits explicitly report upstream 401 while retaining internal limits",async t=>{
+  const provider={mode:"REAL",configured:true,selfTest:{httpStatus:401},listDomains:async()=>{throw Object.assign(new Error("unauthorized"),{status:401});}};
+  const {request}=await setup(t,{provider,env:{SPACESHIP_MAX_ORDER_USD:"10",SPACESHIP_USER_DAILY_LIMIT_USD:"10",SPACESHIP_DAILY_LIMIT_USD:"25"}});
+  const r=await request("/api/v1/account/limits"),d=await r.json();
+  assert.equal(r.status,200);assert.equal(d.upstreamBalance.status,"unauthenticated");assert.equal(d.upstreamBalance.message,"上游未认证，暂不可读取余额");assert.equal(d.singleOrderLimit,10);
+});
+
+test("formal domain availability never reports fake availability when upstream returns 401",async t=>{
+  const {SpaceshipProvider}=require("./spaceship");
+  const provider=new SpaceshipProvider({SPACESHIP_API_KEY:"k",SPACESHIP_API_SECRET:"s"},async()=>new Response(JSON.stringify({message:"raw upstream detail"}),{status:401}));
+  const {request}=await setup(t,{provider});
+  const r=await request("/api/v1/domains/availability",json("POST",{domain:"real-check-example.com"}));
+  const data=await r.json();
+  assert.equal(r.status,401);assert.equal(data.message,"上游认证未完成，暂不可查询。");assert.equal(data.available,undefined);
+  assert.equal(JSON.stringify(data).includes("raw upstream detail"),false);
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

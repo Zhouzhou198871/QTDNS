@@ -38,10 +38,30 @@ test("domain, order, DNS and account queue actions expose live filters and serve
 
 test("homepage does not render a service-status false-positive card and uses server account limits", () => {
   assert.doesNotMatch(html, /服务状态|接入情况|未发现待接入项目|检查连接|服务端已接入/);
-  assert.match(html, /账户可用额度（内部限额，非上游余额）/);
+  assert.match(html, /账户内部可用额度（不是上游余额）/);
   assert.match(app, /apiRequest\("\/api\/v1\/account\/limits"\)/);
   assert.match(app, /dailyUserRemaining/);
+  assert.match(app, /upstreamBalance/);
+  assert.match(html, /homeSubdomainSuffix/);assert.match(html, /homeSubdomainPrefix/);
+  assert.match(app, /apiRequest\("\/api\/v1\/subdomains\/check\?/);
+  assert.match(app, /submitSubdomainClaim/);
   assert.match(app, /apiRequest\("\/api\/v1\/subdomains\/search\?q=/);
   assert.match(app, /internalDomainMatch/);
   assert.doesNotMatch(app, /未发现待接入项目|API 已连接|服务端已接入/);
 });
+test("six-pool homepage claim flow and admin pool controls are wired",()=>{
+  for(const id of ["homeSubdomainSuffix","homeSubdomainPrefix","homeSubdomainClaim","adminPoolPanel","adminPoolList","refreshAdminPools"])assert.ok(html.includes(id));
+  assert.match(app,/apiRequest\("\/api\/v1\/subdomains\/options"\)/);
+  assert.match(app,/apiRequest\("\/api\/v1\/subdomains\/check\?/);
+  assert.match(app,/apiRequest\("\/api\/v1\/admin\/subdomains\/pools"/);
+  assert.match(app,/submitSubdomainClaim/);
+});
+
+test("customer UI contains no provider brand or external navigation links",()=>{
+  assert.doesNotMatch(html,/spaceship|sfw\.bar|t\.me\//i);
+  assert.doesNotMatch(html,/<a[^>]+href="https?:/i);
+  assert.match(html,/adminPoolPanel/);assert.match(html,/openSupportTicket/);
+  assert.match(html,/homeDomainAssetCount/);assert.match(html,/homeOrderAssetCount/);
+});
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

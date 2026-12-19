@@ -12,7 +12,7 @@ const GROUPS = [
   { id: 10000981331, key:"qingtian", name: "DNS免费领取交流群", url: "https://sfw.bar/DNSJLQ" }
 ];
 const ADMIN_ID = "14051706";
-const ADMIN_DOMAINS = ["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+const DEFAULT_SUBDOMAIN_POOLS = ["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
 const RESERVED = new Set(["www","api","admin","root","support","help","mail","ftp","smtp","ns1","ns2","test","demo","localhost","qtdns","spaceship","billing","status","cdn"]);
 const DNS_TYPES = new Set(["A","AAAA","CNAME","TXT","MX","SRV"]);
 const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
@@ -90,7 +90,8 @@ function createApiServer(options = {}) {
   const paymentProvider = options.paymentProvider || createPaymentProvider(env, provider.mode || "REAL");
   const dataFile = options.dataFile || env.QTDNS_STATE_FILE || "/var/lib/qtdns/state.json";
   const origins = new Set(options.allowedOrigins || String(env.QTDNS_ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean));
-  const suffixes = (options.freeSubdomainSuffixes || String(env.QTDNS_FREE_DOMAIN_SUFFIXES || "").split(",")).map(normalizeSuffix).filter(Boolean);
+  const configuredPools = (options.freeSubdomainSuffixes || String(env.QTDNS_FREE_DOMAIN_SUFFIXES || "").split(",")).map(normalizeSuffix).filter(Boolean);
+  const poolDefaults = [...new Set(configuredPools.length ? configuredPools : DEFAULT_SUBDOMAIN_POOLS.map(x => "." + x))];
   const botToken = env.QTDNS_BOT_TOKEN || env.BOT_TOKEN || env.SAFEW_BOT_TOKEN || "";
   const apiBase = String(env.SAFEW_API_BASE || "https://api.safew.im").replace(/\/+$/,"");
   let state = defaultState();
@@ -101,16 +102,17 @@ function createApiServer(options = {}) {
     if (loaded) return;
     try { state = { ...defaultState(), ...JSON.parse(await fs.readFile(dataFile,"utf8")) }; }
     catch (e) { if (e.code !== "ENOENT") throw e; }
-    state.managedDomains ||= {}; state.claims ||= {};
-    let seeded=false;
-    for (const domain of ADMIN_DOMAINS) if (!state.managedDomains[domain]) {
-      const item={id:"preseed-"+domain,domain,userId:ADMIN_ID,username:"nannan555",status:"preconfigured_external",dnsStatus:"external_manual_queue",managementMode:"external_dns_manual_queue",source:"admin_preseed",ownershipVerified:false,createdAt:new Date().toISOString()};
-      state.managedDomains[domain]=item;
-      if (!state.claims[domain]) state.claims[domain]={id:item.id,domain,userId:ADMIN_ID,status:"preconfigured_external",dnsStatus:"external_manual_queue",source:"admin_preseed",createdAt:item.createdAt};
-      seeded=true;
+    state.managedDomains ||= {}; state.claims ||= {}; state.claimKeys ||= {};
+    let changed=false;
+    if (!Array.isArray(state.subdomainPools)) {
+      state.subdomainPools=poolDefaults.map(suffix=>({suffix,enabled:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}));
+      changed=true;
     }
-    loaded=true; if(seeded) await persist();
+    for (const [domain,item] of Object.entries(state.managedDomains)) if (item && item.source === "admin_preseed") { delete state.managedDomains[domain]; changed=true; }
+    for (const [domain,item] of Object.entries(state.claims)) if (item && item.source === "admin_preseed") { delete state.claims[domain]; changed=true; }
+    loaded=true; if(changed) await persist();
   }
+  async function enabledPoolSuffixes() { return read(st => (st.subdomainPools || []).filter(x => x.enabled).map(x => x.suffix)); }
   async function persist() {
     await fs.mkdir(path.dirname(dataFile), { recursive: true });
     const tmp = dataFile + ".tmp";
@@ -237,7 +239,31 @@ function createApiServer(options = {}) {
         const probe=provider.selfTest||{}, upstreamState=probe.status==="passed"?"authenticated":probe.httpStatus===401?"unauthenticated":probe.status==="credentials_missing"?"credentials_missing":"not_verified";
         return send(res,200,{status:"ok",mode,integrations:{safeWAuth:botToken?"configured":"not_configured",membershipCheck:botToken||options.authUser?"server_checked_on_request":"not_configured",domainProvider:upstreamState,domains:upstreamState,orders:"local_transactional",dns:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true"?"write_enabled":"write_disabled",notifications:botToken?"worker_enabled":"worker_not_configured"},realPurchaseEnabled:String(env.ENABLE_REAL_PURCHASE||"false")==="true",realDnsWriteEnabled:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true",payment:paymentProvider.mode,domainServiceCheck:provider.selfTest||null});
       }
-      if (req.method==="GET" && p==="/api/v1/subdomains/options") return send(res,200,{suffixes});
+      if (req.method==="GET" && p==="/api/v1/subdomains/options") {
+        const pools=await read(st=>(st.subdomainPools||[]).map(({suffix,enabled})=>({suffix,enabled})).filter(x=>x.enabled));
+        return send(res,200,{suffixes:pools.map(x=>x.suffix),pools});
+      }
+      if (req.method==="GET" && p==="/api/v1/admin/subdomains/pools") {
+        const user=await auth(req,{}); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        return send(res,200,{pools:await read(st=>st.subdomainPools||[])});
+      }
+      if (req.method==="PUT" && p==="/api/v1/admin/subdomains/pools") {
+        const b=await bodyJson(req),user=await auth(req,b); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        const requested=Array.isArray(b.pools)?b.pools:[];
+        const result=await mutate(st=>{for(const item of requested){const suffix=normalizeSuffix(item.suffix);if(!poolDefaults.includes(suffix))continue;const pool=st.subdomainPools.find(x=>x.suffix===suffix);if(pool){pool.enabled=Boolean(item.enabled);pool.updatedAt=new Date().toISOString();}}return st.subdomainPools;});
+        return send(res,200,{pools:result});
+      }
+      if (req.method==="GET" && p==="/api/v1/subdomains/check") {
+        const prefix=String(u.searchParams.get("prefix")||"").trim().toLowerCase();
+        const suffix=normalizeSuffix(u.searchParams.get("suffix"));
+        if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix))return send(res,200,{valid:false,available:false,reason:"前缀格式不正确"});
+        if(RESERVED.has(prefix))return send(res,200,{valid:false,available:false,reason:"该前缀为系统保留词"});
+        const pool=await read(st=>(st.subdomainPools||[]).find(x=>x.suffix===suffix&&x.enabled));
+        if(!pool)return send(res,200,{valid:false,available:false,reason:"该基础池当前未开放"});
+        const domain=prefix+suffix;
+        const exists=await read(st=>Boolean(st.claims[domain]||st.managedDomains[domain]));
+        return send(res,200,{valid:true,available:!exists,domain,reason:exists?"该域名已被领取":"可以领取"});
+      }
       if (req.method==="GET" && p==="/api/v1/account/limits") {
         const user=await auth(req,{}), today=new Date().toISOString().slice(0,10);
         const limits=await read(st=>{
@@ -245,15 +271,18 @@ function createApiServer(options = {}) {
           const all=Object.values(st.orders).filter(active).reduce((n,o)=>n+Number(o.amount||0),0);
           const own=Object.values(st.orders).filter(o=>o.userId===user.id&&active(o)).reduce((n,o)=>n+Number(o.amount||0),0);
           const userLimit=Number(env.SPACESHIP_USER_DAILY_LIMIT_USD||10), globalLimit=Number(env.SPACESHIP_DAILY_LIMIT_USD||25), orderLimit=Number(env.SPACESHIP_MAX_ORDER_USD||10);
-          return {currency:"USD",basis:"internal_order_limits",singleOrderLimit:orderLimit,dailyUserLimit:userLimit,dailyUserUsed:Number(own.toFixed(2)),dailyUserRemaining:Number(Math.max(0,userLimit-own).toFixed(2)),dailyGlobalLimit:globalLimit,dailyGlobalUsed:Number(all.toFixed(2)),dailyGlobalRemaining:Number(Math.max(0,globalLimit-all).toFixed(2)),upstreamBalance:{status:"not_available",message:"未配置可验证的上游余额接口"}};
+          const probe=provider.selfTest||{};
+          const upstreamBalance=probe.httpStatus===401?{status:"unauthenticated",message:"上游未认证，暂不可读取余额"}:probe.httpStatus===403?{status:"permission_required",message:"上游权限不足，暂不可读取余额"}:{status:"not_available",message:"上游余额接口尚未验证；当前仅展示内部额度"};
+          return {currency:"USD",basis:"internal_order_limits",singleOrderLimit:orderLimit,dailyUserLimit:userLimit,dailyUserUsed:Number(own.toFixed(2)),dailyUserRemaining:Number(Math.max(0,userLimit-own).toFixed(2)),dailyGlobalLimit:globalLimit,dailyGlobalUsed:Number(all.toFixed(2)),dailyGlobalRemaining:Number(Math.max(0,globalLimit-all).toFixed(2)),upstreamBalance};
         });
         return send(res,200,{accountType:"额度与限额（非上游余额）",...limits});
       }
       if (req.method==="GET" && p==="/api/v1/subdomains/search") {
         const user=await auth(req,{}), q=String(u.searchParams.get("q")||"").trim().toLowerCase();
-        if(!q)return send(res,200,{items:[],claimableSuffixes:suffixes});
-        const items=await read(st=>Object.values(st.managedDomains||{}).filter(x=>(String(user.id)===ADMIN_ID||x.userId===user.id)&&(x.domain.includes(q)||x.domain.split(".")[0].startsWith(q))));
-        return send(res,200,{items,claimableSuffixes:suffixes,query:q});
+        const claimableSuffixes=await enabledPoolSuffixes();
+        if(!q)return send(res,200,{items:[],claimableSuffixes});
+        const items=await read(st=>[...Object.values(st.managedDomains||{}),...Object.values(st.claims||{})].filter(x=>x.userId===user.id&&(x.domain.includes(q)||x.domain.split(".")[0].startsWith(q))));
+        return send(res,200,{items,claimableSuffixes,query:q});
       }
       if (req.method==="POST" && p==="/api/safew/auth") {
         const b=await bodyJson(req), user=await auth(req,b);
@@ -262,7 +291,7 @@ function createApiServer(options = {}) {
       if (req.method==="GET" && p==="/api/v1/domains") {
         const user=await auth(req,{});
         const take=Math.min(100,Math.max(1,Number(u.searchParams.get("take")||100))), skip=Math.max(0,Number(u.searchParams.get("skip")||0));
-        const own=await read(st=>Object.values(st.managedDomains||{}).filter(x=>String(user.id)===ADMIN_ID||x.userId===user.id));
+        const own=await read(st=>[...Object.values(st.managedDomains||{}),...Object.values(st.claims||{})].filter(x=>x.userId===user.id && x.source!=="admin_preseed"));
         let upstream=[],upstreamStatus="not_checked";
         try { const result=await provider.listDomains(take,skip), data=result.data||{}; upstream=data.items||data.domains||[]; upstreamStatus="authenticated"; }
         catch(error){upstreamStatus=Number(error.status)===401?"unauthenticated":"unavailable";}
@@ -287,8 +316,8 @@ function createApiServer(options = {}) {
         const b=await bodyJson(req), user=await auth(req,b);
         const domain=String(b.domain||"").trim().toLowerCase().replace(/\.$/,"");
         if (!DOMAIN_RE.test(domain)) return send(res,400,{code:"INVALID_DOMAIN"});
-        const internal=await read(st=>st.managedDomains?.[domain]||null);
-        if(internal&&(String(user.id)===ADMIN_ID||internal.userId===String(user.id)))return send(res,200,{domain,type:"secondary_domain",available:false,ownershipVerified:false,status:internal.status,dnsStatus:internal.dnsStatus,managementMode:internal.managementMode,message:"这是已预置的外部二级域名资产，不属于正式域名购买。"});
+        const internal=await read(st=>st.claims?.[domain]||st.managedDomains?.[domain]||null);
+        if(internal)return send(res,200,{domain,type:"secondary_domain",available:false,ownershipVerified:internal.ownershipVerified===true,status:internal.status,dnsStatus:internal.dnsStatus,message:"该域名已被领取或已存在。"});
         const result=await provider.checkAvailability([domain]);
         const item=(result.data.domains||[]).find(x=>String(x.domain).toLowerCase()===domain);
         if (!item) return send(res,502,{code:"INVALID_PROVIDER_RESPONSE"});
@@ -470,12 +499,14 @@ function createApiServer(options = {}) {
       }
       if (req.method==="POST" && p==="/api/v1/subdomains/claims") {
         const b=await bodyJson(req), user=await auth(req,b), domain=String(b.domain||"").trim().toLowerCase();
-        const suffix=suffixes.find(x=>domain.endsWith(x)), prefix=suffix?domain.slice(0,-suffix.length):"";
+        const activeSuffixes=await enabledPoolSuffixes();
+        const suffix=activeSuffixes.find(x=>domain.endsWith(x)), prefix=suffix?domain.slice(0,-suffix.length):"";
         if (!suffix || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix) || RESERVED.has(prefix)) return send(res,400,{code:"INVALID_OR_RESERVED_SUBDOMAIN"});
         const key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
         if (!/^[A-Za-z0-9_-]{16,128}$/.test(key)) return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
         const claim=await mutate(async s=>{
           s.claimTokens ||= {};
+          if(!(s.subdomainPools||[]).some(x=>x.suffix===suffix&&x.enabled))return {poolDisabled:true};
           const old=s.claimKeys[key]; if(old) return old.userId===user.id?{...s.claims[old.domain],replayed:true}:{conflict:true};
           if(s.claims[domain]) return {exists:true};
           const claimToken=String(b.claimToken||"");
@@ -500,6 +531,7 @@ function createApiServer(options = {}) {
           s.notifications.push({id:crypto.randomUUID(),userId:user.id,text:"二级域名领取成功："+domain,status:"queued",attempts:0,createdAt:new Date().toISOString()});
           return item;
         });
+        if(claim.poolDisabled) return send(res,409,{code:"SUBDOMAIN_POOL_DISABLED",message:"该基础池当前未开放领取。"});
         if(claim.conflict) return send(res,409,{code:"IDEMPOTENCY_CONFLICT"});
         if(claim.exists) return send(res,409,{code:"ALREADY_CLAIMED"});
         if(claim.limit) return send(res,429,{code:"CLAIM_LIMIT_REACHED"});
@@ -585,3 +617,5 @@ if(require.main===module){
   createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
 }
 module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

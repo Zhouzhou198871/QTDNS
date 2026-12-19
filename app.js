@@ -74,7 +74,7 @@
       $("#homeUserAvatar").src = safeUser.photo_url || safeUser.photoUrl;
       $("#profileAvatar").src = safeUser.photo_url || safeUser.photoUrl;
     }
-    $("#accountSecurityText").textContent = "聊天身份已读取；正式绑定状态仍以服务端验证结果为准。";
+    $("#accountSecurityText").textContent = "聊天资料仅用于页面展示；账户权限与可执行操作均由服务端验证。";
     $("#copyUserId").disabled = safeUser.id === undefined || safeUser.id === null;
   } else {
     $("#welcomeName").textContent = "朋友";
@@ -100,20 +100,21 @@
     document.body.classList.toggle("membership-pending", false);
     document.body.classList.toggle("membership-verified", ready);
     document.body.classList.remove("membership-restricted");
-    if(admin){const heading=document.querySelector(".home-follow-heading b"),note=document.querySelector(".home-follow-heading p");if(heading)heading.textContent="管理员白名单";if(note)note.textContent="当前账号已豁免社群核验。";}
+    if(admin){const heading=document.querySelector(".home-follow-heading b"),note=document.querySelector(".home-follow-heading p");if(heading)heading.textContent="管理员白名单";if(note)note.textContent="当前账号已豁免社群核验。";$("#adminPoolPanel").hidden=false;loadAdminPools();}
     $("#membershipCheckMessage").textContent = admin ? "管理员白名单：无需社群核验。" : ready ? "两项社群资格均已核验通过。" : "请加入未通过的群组，然后点击重新核验。";
     $("#followGateStatus").textContent = admin ? "管理员白名单已由服务端确认。" : ready ? "两项群成员资格已由服务器核验通过。" : "等待服务器核验两个群组成员资格。";
   }
 
   async function loadAccountLimits() {
     const balance=$("#balance"), state=$("#accountState");
-    if(!safeW||!safeW.initData){balance.textContent="暂不可读取";state.textContent="请从小程序入口登录后读取服务端额度";return;}
+    if(!safeW||!safeW.initData){balance.textContent="暂不可读取";state.textContent="登录后读取真实内部限额";$("#upstreamBalanceState").textContent="上游余额状态：未登录，暂不可读取";return;}
     state.textContent="正在读取服务端内部限额…";
     try {
       const data=await apiRequest("/api/v1/account/limits");
       balance.textContent="$"+Number(data.dailyUserRemaining||0).toFixed(2);
-      state.textContent="今日个人剩余额度 $"+Number(data.dailyUserRemaining||0).toFixed(2)+" / $"+Number(data.dailyUserLimit||0).toFixed(2)+" · 单笔上限 $"+Number(data.singleOrderLimit||0).toFixed(2)+" · 已用 $"+Number(data.dailyUserUsed||0).toFixed(2);
-    } catch(error) { balance.textContent="暂不可用";state.textContent=error.message||"服务端额度暂不可用"; }
+      state.textContent="个人今日剩余 $"+Number(data.dailyUserRemaining||0).toFixed(2)+" / $"+Number(data.dailyUserLimit||0).toFixed(2)+" · 单笔上限 $"+Number(data.singleOrderLimit||0).toFixed(2)+" · 全站今日剩余 $"+Number(data.dailyGlobalRemaining||0).toFixed(2)+" / $"+Number(data.dailyGlobalLimit||0).toFixed(2);
+      $("#upstreamBalanceState").textContent="上游余额状态："+String(data.upstreamBalance&&data.upstreamBalance.message||"暂不可读取");
+    } catch(error) { balance.textContent="暂不可用";state.textContent=error.message||"服务端额度暂不可用";$("#upstreamBalanceState").textContent="上游余额状态：暂不可读取"; }
   }
   async function runMembershipCheck() {
     if (!safeW || !safeW.initData) {
@@ -128,6 +129,7 @@
       renderMembership(data.membership);
       $("#accountState").textContent = "账号已验证";
       loadAccountLimits();
+      window.setTimeout(loadAccountLimits,1800);
       $("#accountSecurityText").textContent = "身份凭证有效，群成员状态由服务器实时核验。";
       $("#boundState").textContent = "已绑定并登录";
       $("#homeMiniappState").textContent = data.membership && data.membership.adminWhitelist ? "管理员白名单" : data.membership && data.membership.verified ? "已通过社群核验" : "等待社群核验";
@@ -163,6 +165,9 @@
       for (const item of items) { const card=document.createElement("div"); card.className="commerce-status"; const title=document.createElement("b"); title.textContent=item.title || item.type || "服务提醒"; const detail=document.createElement("p"); detail.textContent=item.message || item.text || item.status || "状态已更新"; card.append(title,detail); target.append(card); }
     } catch (error) { target.replaceChildren(); const empty=document.createElement("div"); empty.className="empty-card"; const message=document.createElement("p"); message.textContent=error.message || "服务暂时不可用"; const retry=document.createElement("button"); retry.type="button"; retry.textContent="重试"; retry.addEventListener("click",()=>$("#refreshHomeNotices").click()); empty.append("提醒暂不可用",message,retry); target.append(empty); }
   });
+  $("#openSupportTicket")?.addEventListener("click",async()=>{const button=$("#openSupportTicket");button.disabled=true;try{const result=await apiRequest("/api/v1/managed",{method:"POST",body:{kind:"tickets",title:"联系客服",payload:{source:"account_support"}}});toast(result.notice||"客服工单已提交");showTab("me");}catch(error){toast(error.message||"客服工单提交失败");}finally{button.disabled=false;}});
+
+  $("#refreshHomeNotices")?.click();
   $("#copyUserId").addEventListener("click", async () => {
     if (!safeUser || safeUser.id === undefined || safeUser.id === null) return;
     try {
@@ -532,8 +537,10 @@
         return { ...item, domain };
       });
       renderDomainAssets();
-      if(data.upstreamStatus==="unauthenticated")$("#domainCount").textContent=serverDomains.length+" 个内部资产；上游认证待完成";
-      else if(data.upstreamStatus!=="authenticated")$("#domainCount").textContent=serverDomains.length+" 个内部资产；上游暂不可用";
+      $("#homeDomainAssetCount").textContent=serverDomains.length+" 个已领取 / 已购买域名";
+      if(data.upstreamStatus==="unauthenticated")$("#domainCount").textContent=serverDomains.length+" 个本人域名资产；上游认证待完成";
+      else if(data.upstreamStatus!=="authenticated")$("#domainCount").textContent=serverDomains.length+" 个本人域名资产；上游状态待核验";
+      else $("#domainCount").textContent=serverDomains.length+" 个本人域名资产；上游查询已完成";
     } catch (error) {
       $("#domainCount").textContent = `同步失败：${error.message}`;
       renderEmptyCommerceList("#domainList", "域名列表暂不可用", "同步失败不会影响已有域名；稍后可重试。");
@@ -552,6 +559,7 @@
       if (!Array.isArray(data.orders)) throw new Error("订单列表响应格式无效。");
       serverOrders = data.orders;
       renderOrderList();
+      $("#homeOrderAssetCount").textContent=serverOrders.length+" 笔服务端订单";
       $("#orderStatus").textContent = "服务端订单同步完成；本地购买意向仍不是订单。";
     } catch (error) {
       $("#orderStatus").textContent = `订单同步失败：${error.message}；本地草稿仍保留在当前页面。`;
@@ -612,15 +620,26 @@
     renderSubdomainIntents();
   }
 
+  async function loadAdminPools() {
+    const list=$("#adminPoolList"),status=$("#adminPoolStatus");if(!list||$("#adminPoolPanel").hidden)return;
+    status.textContent="正在读取基础池配置…";list.replaceChildren();
+    try {
+      const data=await apiRequest("/api/v1/admin/subdomains/pools");
+      for(const pool of data.pools||[]){const row=document.createElement("label");row.className="commerce-status";const name=document.createElement("span");name.textContent=pool.suffix;const toggle=document.createElement("input");toggle.type="checkbox";toggle.checked=Boolean(pool.enabled);toggle.addEventListener("change",async()=>{toggle.disabled=true;try{const result=await apiRequest("/api/v1/admin/subdomains/pools",{method:"PUT",body:{pools:[{suffix:pool.suffix,enabled:toggle.checked}]}});const saved=(result.pools||[]).find(x=>x.suffix===pool.suffix);toggle.checked=Boolean(saved&&saved.enabled);status.textContent=pool.suffix+(toggle.checked?" 已启用":" 已停用");await loadSubdomainOptions();}catch(error){toggle.checked=!toggle.checked;status.textContent=error.message||"基础池设置失败";}finally{toggle.disabled=false;}});row.append(name,toggle);list.append(row);}
+      status.textContent="基础池配置已从持久化存储读取；关闭后用户不能选择或领取。";
+    }catch(error){status.textContent=error.message||"基础池配置暂不可用";}
+  }
+  $("#refreshAdminPools")?.addEventListener("click",loadAdminPools);
+
   async function loadSubdomainOptions() {
     const suffixSelect = $("#subdomainSuffix");
+    const homeSuffixSelect = $("#homeSubdomainSuffix");
     const submitButton = $("#previewSubdomainClaim");
-    suffixSelect.replaceChildren(new Option("正在加载可领取后缀…", ""));
-    suffixSelect.disabled = true;
+    [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>{select.replaceChildren(new Option("正在加载基础池…", ""));select.disabled=true;});
     submitButton.disabled = true;
     if (!apiBase) {
-      suffixSelect.replaceChildren(new Option("服务端未配置领取后缀", ""));
-      $("#subdomainOptionsStatus").textContent = "服务接口尚未配置；没有可验证的领取后缀。";
+      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>select.replaceChildren(new Option("服务端未配置基础池", "")));
+      $("#subdomainOptionsStatus").textContent = "服务接口尚未配置；没有可验证的领取基础池。";
       return;
     }
     $("#subdomainOptionsStatus").textContent = "正在读取服务端允许领取的后缀……";
@@ -632,18 +651,45 @@
         if (!normalized) throw new Error("领取后缀列表包含无效域名。");
         return `.${normalized}`;
       });
-      suffixSelect.replaceChildren(new Option("选择可领取后缀", ""));
-      suffixes.forEach((suffix) => suffixSelect.add(new Option(suffix, suffix)));
-      suffixSelect.disabled = suffixes.length === 0;
+      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>{select.replaceChildren(new Option("选择基础池", ""));suffixes.forEach(suffix=>select.add(new Option(suffix,suffix)));select.disabled=suffixes.length===0;});
       submitButton.disabled = suffixes.length === 0;
       $("#subdomainOptionsStatus").textContent = suffixes.length
         ? "后缀由服务端提供；提交后会由服务器执行一次性领取校验。"
         : "服务端暂未配置可领取后缀。";
     } catch (error) {
-      suffixSelect.replaceChildren(new Option("暂无可用后缀", ""));
+      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>select.replaceChildren(new Option("基础池暂不可用", "")));
       $("#subdomainOptionsStatus").textContent = `无法读取领取选项：${error.message}`;
+      if($("#homeSubdomainStatus"))$("#homeSubdomainStatus").textContent="基础池暂不可用，请重试。";
     }
   }
+
+  async function submitSubdomainClaim(prefix,suffix,statusElement,button) {
+    if(!safeW||!safeW.initData){statusElement.textContent="请从小程序入口登录后提交领取。";return false;}
+    button.disabled=true;const oldText=button.textContent;button.textContent="提交中…";statusElement.textContent="正在提交领取申请…";
+    try {
+      const token=await apiRequest("/api/v1/subdomains/token");
+      const result=await apiRequest("/api/v1/subdomains/claims",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{domain:prefix+suffix,claimToken:token.claimToken}});
+      const claim=result.claim||result;
+      subdomainIntents.unshift({domain:claim.domain||prefix+suffix,claimId:claim.id,status:claim.status});
+      renderSubdomainIntents();
+      statusElement.textContent=result.dnsPending?"已提交："+(claim.domain||prefix+suffix)+"；DNS 进入待处理队列。":"领取成功："+(claim.domain||prefix+suffix)+"。";
+      await loadDomains().catch(()=>{});toast("领取申请已提交");return true;
+    } catch(error) {statusElement.textContent=error.message||"领取未成功，请重试。";return false;}
+    finally {button.textContent=oldText;button.disabled=false;}
+  }
+  let homeSubdomainCheckTimer=null,homeSubdomainCheckSequence=0;
+  async function checkHomeSubdomain() {
+    const prefix=$("#homeSubdomainPrefix").value.trim().toLowerCase(),suffix=$("#homeSubdomainSuffix").value,button=$("#homeSubdomainClaim"),status=$("#homeSubdomainStatus"),seq=++homeSubdomainCheckSequence;
+    button.disabled=true;
+    if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)||!suffix){status.textContent="请选择基础池并输入 1–63 位合法前缀。";return;}
+    status.textContent="正在查询前缀占用状态…";
+    try {const data=await apiRequest("/api/v1/subdomains/check?prefix="+encodeURIComponent(prefix)+"&suffix="+encodeURIComponent(suffix));if(seq!==homeSubdomainCheckSequence)return;status.textContent=data.reason+(data.domain?"："+data.domain:"");button.disabled=!data.available;}
+    catch(error){if(seq!==homeSubdomainCheckSequence)return;status.textContent=error.message||"暂时无法校验，请重试。";button.disabled=true;}
+  }
+  ["#homeSubdomainPrefix"].forEach(sel=>$(sel).addEventListener("input",()=>{clearTimeout(homeSubdomainCheckTimer);homeSubdomainCheckTimer=setTimeout(checkHomeSubdomain,220);}));
+  $("#homeSubdomainSuffix").addEventListener("change",checkHomeSubdomain);
+  $("#homeSubdomainClaim").addEventListener("click",async()=>{const ok=await submitSubdomainClaim($("#homeSubdomainPrefix").value.trim().toLowerCase(),$("#homeSubdomainSuffix").value,$("#homeSubdomainStatus"),$("#homeSubdomainClaim"));if(ok){$("#homeSubdomainPrefix").value="";$("#homeSubdomainClaim").disabled=true;}});
+  loadSubdomainOptions();
 
   $("#refreshDomains").addEventListener("click", loadDomains);
   $("#refreshOrders").addEventListener("click", loadOrders);
@@ -675,35 +721,12 @@
   claimSearch.addEventListener("input",()=>document.querySelectorAll("#subdomainIntentList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(claimSearch.value.toLowerCase())));
   $("#subdomainForm").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const prefix = $("#subdomainPrefix").value.trim().toLowerCase();
-    const suffix = $("#subdomainSuffix").value;
-    if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)) {
-      $("#subdomainPrefix").setCustomValidity("前缀需为 1–63 位字母、数字或连字符，且不能以连字符开头或结尾。");
-      $("#subdomainPrefix").reportValidity(); return;
-    }
+    const prefix=$("#subdomainPrefix").value.trim().toLowerCase(),suffix=$("#subdomainSuffix").value,button=$("#previewSubdomainClaim");
+    if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix)){ $("#subdomainPrefix").setCustomValidity("前缀需为 1–63 位字母、数字或连字符。");$("#subdomainPrefix").reportValidity();return; }
     $("#subdomainPrefix").setCustomValidity("");
-    if (!suffix || $("#subdomainSuffix").disabled || !safeW || !safeW.initData) {
-      $("#subdomainOptionsStatus").textContent = "请从 SafeW 小程序入口登录，并选择服务端配置的领取后缀。"; return;
-    }
-    const domain = prefix + suffix;
-    if (subdomainIntents.some((intent) => intent.domain === domain)) {
-      $("#subdomainClaimStatus").textContent = domain + " 已在申请列表中。"; return;
-    }
-    try {
-      const token = await apiRequest("/api/v1/subdomains/token");
-      const result = await apiRequest("/api/v1/subdomains/claims", {
-        method: "POST",
-        headers: { "Idempotency-Key": window.crypto.randomUUID() },
-        body: { domain, claimToken: token.claimToken },
-      });
-      const claim = result.claim || result;
-      subdomainIntents.unshift({ domain: claim.domain || domain, claimId: claim.id || result.claimId, status: claim.status || result.status });
-      renderSubdomainIntents();
-      $("#subdomainClaimStatus").textContent = result.dnsAutoCreated
-        ? "领取成功：" + domain + "，Mock DNS 解析已自动生成。"
-        : "领取申请已保存：" + domain + "。真实解析需开启 DNS 写入并配置目标地址。";
-      $("#subdomainDialog").close(); toast("二级域名领取成功");
-    } catch (error) { $("#subdomainClaimStatus").textContent = error.message || "领取申请未能提交。"; }
+    if(!suffix||$("#subdomainSuffix").disabled){$("#subdomainOptionsStatus").textContent="请选择当前开放的基础池。";return;}
+    const ok=await submitSubdomainClaim(prefix,suffix,$("#subdomainClaimStatus"),button);
+    if(ok)$("#subdomainDialog").close();
   });
 
   $("#domainSearchForm").addEventListener("submit", async (event) => {
@@ -743,13 +766,6 @@
     }
 
     try {
-      if(!name.includes(".") && $("#domainSuffix").value===".lynli.me"){
-        currentSearch={domain,years,available:false,internalClaimable:true};
-        $("#searchResultStatus").textContent="内部二级域名候选："+domain+"。这是领取流程，不是正式域名购买。";
-        $("#searchMessage").textContent="点击下方按钮进入二级域名领取，最终以服务端前缀校验为准。";
-        $("#addDomainToCart").textContent="前往领取";
-        $("#addDomainToCart").disabled=false;return;
-      }
       $("#addDomainToCart").textContent="加入待购清单";
       const localSearch=await apiRequest("/api/v1/subdomains/search?q="+encodeURIComponent(name));
       const localItems=Array.isArray(localSearch.items)?localSearch.items:[];
@@ -1244,6 +1260,7 @@
   renderSubdomainIntents();
   if (initialPage === "domains") loadDomains();
   if (initialPage === "orders") loadOrders();
+  if (initialPage === "home") { loadDomains(); loadOrders(); }
 
   // Live service panels: all submissions are persisted server-side and unsupported
   // provider actions are explicitly routed to the internal fulfillment queue.
@@ -1316,3 +1333,5 @@
   if (initialPage === "me") { /* panels are initialized above */ }
   // SafeW identity and group membership are verified together at initial launch.
 })();
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]

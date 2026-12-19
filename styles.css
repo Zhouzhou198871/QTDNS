@@ -166,6 +166,15 @@ main { width: min(100%, 680px); margin: 0 auto; padding: 18px 16px 30px; }
 .search-row input:focus, .search-row select:focus, .select-card select:focus { border-color: #9ab6fa; box-shadow: 0 0 0 3px rgb(49 104 232 / 10%); }
 .search-row select { width: 82px; padding: 0 8px; }
 .search-options { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 12px; }
+.secondary-pool-search { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--surface-subtle); }
+.secondary-pool-search > b { display:block; margin-bottom:8px; font-size:13px; }
+.secondary-pool-row { display:flex; gap:7px; }
+.secondary-pool-row select,.secondary-pool-row input { min-width:0; height:40px; padding:0 9px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--ink); }
+.secondary-pool-row select { flex:1.15; }
+.secondary-pool-row input { flex:1; width:30%; }
+.secondary-pool-row button { flex:none; padding:0 13px; border:0; border-radius:9px; background:var(--primary); color:#fff; font-weight:700; }
+.secondary-pool-row button:disabled { opacity:.45; }
+.secondary-pool-search p { margin:8px 0 0; color:var(--muted); font-size:11px; line-height:1.5; }
 .search-options select { min-width: 90px; height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-subtle); color: var(--ink); font-size: 12px; }
 .search-row button, .domain-feature button, .record-actions button {
   min-height: 42px;
@@ -465,3 +474,5 @@ body.membership-pending main,body.membership-pending .app-head,body.membership-p
 #retryMembershipCheck:disabled{opacity:.55}#membershipCheckMessage{display:block;text-align:center;color:#74808b;font-size:12px;line-height:1.5;margin-top:12px}
 
 /* 社群资格失效时，仅保留已购域名资产入口。 */
+
+[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
