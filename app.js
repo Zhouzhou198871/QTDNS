@@ -1,4 +1,4 @@
-/* QT DNS asset build: 2026.12.19-mail-r7 */
+/* QT DNS asset build: 2026.12.19-mail-r8 */
 window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r7";
 (() => {
   const $ = (selector) => document.querySelector(selector);
@@ -370,7 +370,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.19-mail-r7";
     purchase:{title:"域名购买",description:"搜索域名、选择后缀并查看服务报价。",kind:"purchase"},
     transfer:{title:"域名转入",description:"填写域名和转移码，提交申请并查询进度。",kind:"transfer"},
     gift:{title:"域名赠送",description:"站内好友过户、正式域名转出与好友领取链接。",kind:"gift"},
-    mail:{title:"域名邮箱 / 邮件转发",description:"为本人域名创建邮箱别名与转发规则，查看验证状态。",kind:"mail"},
+    mail:{title:"域名邮箱",description:"开通域名邮箱，管理邮箱账号、别名与转发规则。",kind:"mail"},
     points:{title:"积分商城",description:"查看积分、签到方式、兑换和奖励记录。",kind:"points"},
     dns:{title:"DNS 解析查询",description:"输入本人域名，查询解析记录与当前状态。",kind:"dns"}
   };
