@@ -464,7 +464,7 @@ test("static site page has live upload, repository import, quota, version and de
  assert.ok(cloud.includes("创建并部署"));
 });
 test("monitoring page creates rules, runs real probes and reads reports and alert delivery",()=>{
- for(const marker of ["/api/v1/monitoring","立即检测","查看报告","/report","/check","告警记录","HTTP","SSL","DNS","deliveryStatus"])assert.ok(cloud.includes(marker),"missing "+marker);
+ for(const marker of ["/api/v1/monitoring","立即检测","查看报告","/report","/check","告警记录","HTTP","SSL","DNS","deliveryStatus","DNS / NS 变更对比","cloud-dns-diff-item"])assert.ok(cloud.includes(marker),"missing "+marker);
 });
 test("QT AI page renders real token usage, fee, animated progress and server-only proxy calls",()=>{
  for(const marker of ["QT AI","晴天智能","0.5","/api/v1/ai/usage","/api/v1/ai/chat","totalTokens","cloud-ai-progress","costUsd"])assert.ok((cloud+html).includes(marker),"missing "+marker);
