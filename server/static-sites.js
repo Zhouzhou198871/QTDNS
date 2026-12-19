@@ -115,5 +115,3 @@ function createStaticSiteManager({root="/var/lib/qtdns/sites",stateFile=path.joi
  return {root,list,get,createFromHtml,createFromZip,importRepository,remove,rollback,redeploy,quotaBytes:MAX_SITE_BYTES,publicError};
 }
 module.exports={createStaticSiteManager,MAX_SITE_BYTES,safeRepo,safeBranch};
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
