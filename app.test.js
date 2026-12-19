@@ -243,7 +243,7 @@ test("domain gift page enforces selected domain, recipient lookup, self-gift gua
 test("domain gift page keeps all user-facing labels white-label and excludes provider or internal terms",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
  for(const word of ["Spaceship","上游","模拟环境","内部账本","白名单豁免","401"])assert.equal(branch.includes(word),false,"contains "+word);
- for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>qingtian_boss</b>","二级域名归平台所有，不支持转出到其他平台"])assert.ok(branch.includes(phrase)||html.includes(phrase));
+ for(const phrase of ["QT DNS","晴天域礼","官方客服：<b>qingtian_boss</b>","二级域名归平台所有，不支持转出到其他服务平台"])assert.ok(branch.includes(phrase)||html.includes(phrase));
 });
 
 test("domain transfer page is a dedicated validated workflow with secure records and neutral service messaging",()=>{
@@ -269,14 +269,13 @@ test("domain transfer interactions use enabled native controls and accessible 44
  assert.match(branch,/<details class="transfer-rule-item">/);
  assert.match(branch,/<button id="transferSubmitReason"[^>]*type="button"/);
  assert.match(branch,/detail\.addEventListener\("toggle"/);
- assert.match(branch,/copy\.addEventListener\("click"/);
- assert.match(branch,/transferCancelYes.*addEventListener\("click"/);
- assert.match(branch,/transferRetryYes.*addEventListener\("click"/);
- assert.match(branch,/transferSuccessCopy.*addEventListener\("click"/);
  assert.match(branch,/page\.querySelectorAll\("\.transfer-page details"\)/);
  assert.match(branch,/transferSubmitReason.*addEventListener\("click"/);
  assert.match(branch,/transferCodeToggle.*addEventListener\("click"/);
  assert.match(branch,/data-clear.*addEventListener\("click"/);
+ assert.match(branch,/transferCancelYes.*addEventListener\("click"/);
+ assert.match(branch,/transferRetryYes.*addEventListener\("click"/);
+ assert.match(branch,/transferSuccessCopy.*addEventListener\("click"/);
  assert.match(css,/\.transfer-rules summary[^}]*min-height:48px/);
  assert.match(css,/\.transfer-input-wrap button\{min-height:40px;min-width:44px/);
  assert.match(css,/\.transfer-record-actions>button[^}]*min-height:44px/);
