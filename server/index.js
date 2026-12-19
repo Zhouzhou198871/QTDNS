@@ -323,7 +323,7 @@ function createApiServer(options = {}) {
       } catch(error) {
         const status=Number(error.status)||0;
         if(status===401||status===403||status===429||status>=500)console.warn("[domain-transfer] provider request unavailable",{status,recordId:snapshot.id,code:String(error.message||"REQUEST_FAILED").slice(0,48)});
-        await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.status!=="submitting")return;if(providerRequestStarted&&(status>=500||!status)){x.status="transferring";x.fulfillment="provider_submission_unknown";x.failReason="提交结果正在核对，系统将查询原服务平台状态，不会重复发起。";x.nextPollAt=Date.now()+60000;}else if(error.message==="CONTACT_DETAILS_REQUIRED"||error.message==="CONTACT_CREATE_FAILED"){x.status="failed";x.fulfillment="contact_configuration_required";x.failReason="当前联系人资料未完成配置，请联系客服补全资料后重新提交。";x.failedAt=new Date().toISOString();}else if(status===401||status===403||status===429||status>=500||!status){x.status="pending_review";x.fulfillment="provider_retry";x.failReason="当前暂不可读取办理状态，系统将在稍后重试。";x.nextAttemptAt=Date.now()+300000;}else{x.status="failed";x.fulfillment="provider_rejected";x.failReason="本次申请未被接受，请核对转移码与域名条件后重提。";x.failedAt=new Date().toISOString();}x.updatedAt=new Date().toISOString();});
+        await mutate(st=>{const x=st.domainTransferRecords?.[snapshot.id];if(!x||x.status!=="submitting")return;if(providerRequestStarted&&(status>=500||!status)){x.status="transferring";x.fulfillment="provider_submission_unknown";x.failReason="提交结果正在核对，系统将查询注册商状态，不会重复发起。";x.nextPollAt=Date.now()+60000;}else if(error.message==="CONTACT_DETAILS_REQUIRED"||error.message==="CONTACT_CREATE_FAILED"){x.status="failed";x.fulfillment="contact_configuration_required";x.failReason="当前联系人资料未完成配置，请联系客服补全资料后重新提交。";x.failedAt=new Date().toISOString();}else if(status===401||status===403||status===429||status>=500||!status){x.status="pending_review";x.fulfillment="provider_retry";x.failReason="当前暂不可读取办理状态，系统将在稍后重试。";x.nextAttemptAt=Date.now()+300000;}else{x.status="failed";x.fulfillment="provider_rejected";x.failReason="本次申请未被接受，请核对转移码与域名条件后重提。";x.failedAt=new Date().toISOString();}x.updatedAt=new Date().toISOString();});
       }
     }
     const polling=await read(st=>Object.values(st.domainTransferRecords||{}).filter(x=>x.direction==="in"&&x.status==="transferring"&&Number(x.nextPollAt||0)<=now).slice(0,3));
@@ -998,3 +998,47 @@ function createApiServer(options = {}) {
         const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||asset.type!=="formal")return send(res,403,{code:"FORMAL_DOMAIN_REQUIRED",message:"仅本人名下的正式域名支持此操作。"});if(!asset.giftable)return send(res,409,{code:"DOMAIN_NOT_TRANSFERABLE",message:asset.reason||"域名当前不可转出。"});
         if(provider.mode!=="REAL"||typeof provider.getDomainAuthCode!=="function"||typeof provider.getDomainInfo!=="function")return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});
         try{const info=(await provider.getDomainInfo(domain)).data||{},statuses=(info.eppStatuses||info.statuses||[]).map(x=>String(typeof x==="string"?x:x.status||x.name||""));const locked=Boolean(info.isLocked||info.transferLock||statuses.some(x=>/clientTransferProhibited|transfer.?prohibited/i.test(x))),expiry=info.expiresAt||info.expirationDate||info.expires,expired=Boolean(expiry&&Date.parse(expiry)<Date.now()),restricted=statuses.some(x=>/clientHold|serverHold|pendingDelete|redemptionPeriod/i.test(x));if(locked||expired||restricted)return send(res,409,{code:"DOMAIN_NOT_TRANSFERABLE",message:locked?"请先解除域名转移锁后再申请。":"当前域名状态暂不满足转出条件。"});const authData=(await provider.getDomainAuthCode(domain)).data||{};const code=String(authData.authCode||authData.code||"");if(!code)return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});const record={id:crypto.randomUUID(),userId:user.id,domain,maskedAuthCode:code.length>8?code.slice(0,3)+"••••"+code.slice(-3):"••••••",status:"transfer_code_issued",createdAt:new Date().toISOString(),expiresAt:authData.expires||authData.expiresAt||null};await mutate(st=>{st.domainTransferRecords||={};st.domainTransferRecords[record.id]=record;});return send(res,200,{item:record,authCode:code,expiresAt:record.expiresAt});}catch(error){if(Number(error.status)===401||Number(error.status)===403||Number(error.status)===404||Number(error.status)>=500)return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});return send(res,503,{code:"TRANSFER_SERVICE_UNAVAILABLE",message:"当前服务暂不可用，请稍后重试。"});}
+      }
+      if (req.method==="POST" && /^\/api\/v1\/domains\/[^/]+\/actions$/.test(p)) {
+        const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]);
+        if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN"});
+        const action=String(b.action||"");
+        const allowed=new Set(["renew","transfer_out","auto_renew","domain_lock","whois_privacy","nameservers","contact_update","ssl_issue","ssl_renew","force_https","dns_propagation","mail_auth_check","expiry_monitor","park_domain"]);
+        if(!allowed.has(action))return send(res,400,{code:"INVALID_DOMAIN_ACTION"});
+        if(action==="dns_propagation") {
+          const records=provider.mode==="MOCK"?await read(s=>s.dns[domain]||[]):(await provider.listDnsRecords(domain,500,0)).data.items||[];
+          const result={id:crypto.randomUUID(),userId:user.id,kind:"domainActions",title:domain+" DNS 检测",domain,action,status:"mock_checked",payload:{recordCount:records.length,checkedAt:new Date().toISOString()},createdAt:new Date().toISOString()};
+          await mutate(s=>{s.managed ||= {};s.managed.domainActions ||= {};s.managed.domainActions[result.id]=result;});
+          return send(res,200,{item:result});
+        }
+        const item={id:crypto.randomUUID(),userId:user.id,kind:"domainActions",title:domain+" · "+action,domain,action,status:provider.mode==="MOCK"?"mock_queued":"queued_for_manual_delivery",fulfillment:"internal_queue",payload:b.payload||{},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+        await mutate(s=>{s.managed ||= {};s.managed.domainActions ||= {};s.managed.domainActions[item.id]=item;});
+        await queueNotice(user.id,"域名服务申请已受理："+domain+"。可在我的页面查询状态。");
+        return send(res,202,{item,notice:"申请已进入内部处理队列；当前未执行外部变更。"});
+      }
+      if (req.method==="POST" && p==="/api/v1/notifications/test") {
+        const b=await bodyJson(req), user=await auth(req,b);
+        await queueNotice(user.id,"QT DNS 通知通道测试成功。");
+        return send(res,202,{queued:true});
+      }
+      if (req.method==="GET" && p==="/api/v1/notifications") {
+        const user=await auth(req,{}), items=await read(s=>s.notifications.filter(x=>x.userId===user.id).map(({id,text,status,attempts,createdAt})=>({id,text,status,attempts,createdAt})));
+        return send(res,200,{items,total:items.length});
+      }
+      return send(res,404,{code:"NOT_FOUND"});
+    } catch(e) {
+      const msg=String(e&&e.message||"");const safe=(/^(SPACESHIP_|DOMAIN_|CONTACT_|REAL_|INVALID_OPERATION|OPERATION_)/.test(msg)||Number(e.status)>=500)?publicProviderError(e):{code:/^[A-Z0-9_]{1,64}$/.test(msg)?msg:"REQUEST_FAILED",message:Number(e.status)===401?"请重新登录后重试。":Number(e.status)===403?"当前账号暂不具备此操作权限。":"请求未完成，请检查填写内容后重试。"};
+      return send(res,Number(e.status)||500,safe);
+    }
+  }
+  const server=http.createServer((req,res)=>{route(req,res).catch(()=>send(res,500,{code:"INTERNAL_ERROR"}));});
+  server.on("close",()=>{if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);});
+  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile};
+  return server;
+}
+if(require.main===module){
+  const port=Number(process.env.PORT||3210);
+  const allowedOrigins=String(process.env.QTDNS_ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean);
+  createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
+}
+module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
