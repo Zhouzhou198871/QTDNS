@@ -270,6 +270,8 @@ test("domain transfer interactions use enabled native controls and accessible 44
  assert.match(branch,/<button id="transferSubmitReason"[^>]*type="button"/);
  assert.match(branch,/detail\.addEventListener\("toggle"/);
  assert.match(branch,/page\.querySelectorAll\("\.transfer-page details"\)/);
+ assert.match(branch,/summary\.addEventListener\("click"/);
+ assert.match(branch,/toast\(message\)/);
  assert.match(branch,/transferSubmitReason.*addEventListener\("click"/);
  assert.match(branch,/transferCodeToggle.*addEventListener\("click"/);
  assert.match(branch,/data-clear.*addEventListener\("click"/);
