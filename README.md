@@ -54,3 +54,7 @@ SafeW/Telegram 菜单入口 URL：https://dns.lynli.me/
 通用邮件服务适配约定：`GET /health` 返回 `{ "status": "ok" }`；`POST /mailboxes` 创建邮箱；`DELETE /mailboxes/{id}` 删除；`POST /mailboxes/{id}/suspend`、`resume`、`reset-password` 管理账号；`POST /aliases`、`PATCH /aliases/{id}`、`DELETE /aliases/{id}` 管理转发规则；`POST /health/delivery-test` 返回真实投递探测结果。邮箱登录地址应配置为本平台同源反向代理路径，接收 120 秒有效的 HMAC SSO token。服务 API 的返回对象需包含邮箱 `id`、`address` 和 `status`。
 
 真实邮箱创建要求 API 健康探测通过并显式开启 `ENABLE_REAL_MAIL_PROVISION=true`；真实 DNS 写入仍独立受 `ENABLE_REAL_DNS_WRITE` 控制。DNS 计划先查重，保留相同记录并跳过同名冲突，不覆盖已有非本平台记录。DNSHE 托管域名只提供公开解析检测和手动记录指引。外部邮箱绑定入口当前关闭；AES-256-GCM 加密工具已预留，不接收明文邮箱密码。
+
+## 积分商城商品配置
+
+积分商城商品目录保存在服务端 `/var/lib/qtdns/points-products.json`（文件权限 0600），首次启动自动生成默认商品。修改该 JSON 后重启 `qtdns-api.service` 即可更新商品，不需要修改页面。每项包含 `id`、`name`、`category`、`points`、`rewardType`、`rewardValue`、`termDays`、`stock`（-1 表示不限量）、`limitPerUser`（0 表示不限次）、`enabled`、`icon`、`description`、`sort`。当前可发放的权益类型为 `claim_qualification`、`mail_slot`、`mail_capacity`；容量扩展需要选择本人已开通的邮箱，并在邮箱服务可用时才允许兑换。

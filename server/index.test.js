@@ -1074,7 +1074,7 @@ test("automation service pages return user-scoped real records and remain pendin
   st.managed.monitors["monitor-1"]={id:"monitor-1",userId:"user-1",domain:"watch.example.com",status:"pending"};
   st.emailSendRecords={"send-1":{id:"send-1",userId:"user-1",recipient:"masked@example.com",status:"succeeded",summary:"测试发送已完成",createdAt:"2026-12-02T00:00:00.000Z"}};
   st.mailQuotaReservations={"user-1:mail-quota:test":{id:"quota-1",userId:"user-1",kind:"capacity_upgrade",status:"committed",totalPoints:500,createdAt:"2026-12-03T00:00:00.000Z",updatedAt:"2026-12-03T00:00:00.000Z",capacityExpiresAt:"2027-01-02T00:00:00.000Z"}};
-  st.pointsLedger.push({id:"points-1",userId:"user-1",amount:-300,reason:"redeem_90_days",createdAt:"2026-12-04T00:00:00.000Z"});
+  st.pointsRedemptions.push({id:"points-1",userId:"user-1",productId:"domain-90",productName:"域名时长 · 90 天",pointsSpent:300,status:"succeeded",rewardSummary:"90 天域名领取资格已发放",createdAt:"2026-12-04T00:00:00.000Z"});
  });
  for(const key of ["ssl","sites","sending","monitoring"]){
   const r=await request("/api/v1/automation/"+key),d=await r.json();assert.equal(r.status,200);assert.equal(d.ready,false);assert.equal(d.actionAvailable,false);assert.ok(Array.isArray(d.items));
@@ -1093,4 +1093,68 @@ test("automation service pages return user-scoped real records and remain pendin
  assert.ok(orders.orders.some(x=>x.id==="points-1"&&x.kind==="points"&&x.pointsSpent===300));
  const other=await (await request("/api/v1/automation/ssl",{headers:{"x-test-user":"user-2"}})).json();
  assert.deepEqual(other.items.map(x=>x.id),["cert-2"]);
+});
+
+test("points catalogue exposes the four configurable default products and supports persisted JSON overrides",async t=>{
+ const {request,server}=await setup(t);
+ const custom=[{id:"custom-domain",name:"自定义域名奖励",category:"other",points:120,rewardType:"claim_qualification",rewardValue:90,stock:8,limitPerUser:2,enabled:true,icon:"calendar-90",description:"自定义商品配置",sort:1}];
+ await fs.writeFile(server.locals.pointsCatalogFile,JSON.stringify(custom));
+ const r=await request("/api/v1/points/catalog"),d=await r.json();assert.equal(r.status,200);assert.deepEqual(d.products.map(x=>x.id),["custom-domain"]);assert.equal(d.products[0].points,120);
+});
+
+test("points catalogue defaults include domain duration, mailbox slot and monthly capacity products",async t=>{
+ const {request}=await setup(t);const r=await request("/api/v1/points/catalog"),d=await r.json();assert.equal(r.status,200);
+ assert.deepEqual(d.products.map(x=>[x.id,x.points,x.rewardType]),[["domain-90",300,"claim_qualification"],["domain-180",500,"claim_qualification"],["mail-slot-1",500,"mail_slot"],["mail-capacity-1gb",500,"mail_capacity"]]);
+ assert.equal(d.products.find(x=>x.id==="mail-capacity-1gb").available,false);
+});
+
+test("points redemption rejects insufficient balance, handles concurrent requests once and isolates users",async t=>{
+ const {request,server}=await setup(t);await server.locals.creditPoints("user-1",500,"test_seed","points-market-seed");
+ const send=(key)=>request("/api/v1/points/redeem",json("POST",{productId:"mail-slot-1"},{"Idempotency-Key":key}));
+ const [a,b]=await Promise.all([send("slot-redeem-concurrent-0001"),send("slot-redeem-concurrent-0002")]);
+ assert.deepEqual([a.status,b.status].sort(),[201,409]);
+ const winner=a.status===201?"slot-redeem-concurrent-0001":"slot-redeem-concurrent-0002";
+ const replay=await send(winner);assert.equal(replay.status,200);assert.equal((await replay.json()).replayed,true);
+ const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.slotLimit,6);assert.equal(quota.extraSlots,1);
+ const other=await (await request("/api/v1/points/catalog",{headers:{"x-test-user":"user-2"}})).json();assert.equal(other.points,0);assert.equal(other.redemptions.length,0);
+ const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));assert.equal(data.pointsRedemptions.filter(x=>x.userId==="user-1"&&x.productId==="mail-slot-1").length,1);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1"&&x.reason==="points_redeem:mail-slot-1"&&x.amount<0).length,1);
+});
+
+test("domain duration products deduct the exact configured points and issue 90/180-day qualifications",async t=>{
+ const {request,server,dataFile}=await setup(t);await server.locals.creditPoints("user-1",800,"test_seed","domain-market-seed");
+ const a=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"domain-90-product-redeem-001"}));
+ const b=await request("/api/v1/points/redeem",json("POST",{productId:"domain-180"},{"Idempotency-Key":"domain-180-product-redeem-001"}));assert.equal(a.status,201);assert.equal(b.status,201);
+ const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),0);assert.deepEqual(data.users["user-1"].entitlements.map(x=>x.days),[90,180]);assert.equal(data.qualificationLedger.filter(x=>x.userId==="user-1"&&x.amount===1).length,2);
+});
+
+test("monthly 1GB capacity redemption updates the selected mailbox, records expiry and synchronizes provider",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});emailProvider.mailboxes.set("market-mailbox-1",{id:"market-mailbox-1",domain:"mail.example.com",prefix:"box",address:"box@mail.example.com",status:"active",capacityBytes:1073741824});const {request,server,dataFile}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managed.mailboxes["market-mailbox-1"]={id:"market-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824};});
+ await server.locals.creditPoints("user-1",500,"test_seed","capacity-market-seed");
+ const r=await request("/api/v1/points/redeem",json("POST",{productId:"mail-capacity-1gb",mailboxId:"market-mailbox-1"},{"Idempotency-Key":"capacity-market-redeem-0001"}));assert.equal(r.status,201);
+ const data=JSON.parse(await fs.readFile(dataFile,"utf8"));const mailbox=data.managed.mailboxes["market-mailbox-1"],redemption=data.pointsRedemptions[0];assert.equal(mailbox.capacityBytes,2147483648);assert.ok(Date.parse(mailbox.capacityExpiresAt)>Date.now());assert.equal(redemption.reward.providerSynced,true);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),0);
+});
+
+test("failed capacity fulfillment rolls back the reward, restores points and records a neutral failure",async t=>{
+ const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});emailProvider.updateMailboxCapacity=async()=>{throw new Error("provider unavailable");};const {request,server,dataFile}=await setup(t,{emailProvider});
+ await server.locals.mutate(st=>{st.managed.mailboxes["rollback-mailbox-1"]={id:"rollback-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824};});
+ await server.locals.creditPoints("user-1",500,"test_seed","capacity-rollback-seed");
+ const r=await request("/api/v1/points/redeem",json("POST",{productId:"mail-capacity-1gb",mailboxId:"rollback-mailbox-1"},{"Idempotency-Key":"capacity-market-rollback-0001"}));assert.equal(r.status,503);assert.equal((await r.json()).message,"权益暂未生效，积分已退回，请稍后重试。");
+ const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.managed.mailboxes["rollback-mailbox-1"].capacityBytes,1073741824);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),500);assert.equal(data.pointsRedemptions[0].status,"failed");assert.equal(data.pointsLedger.filter(x=>x.redemptionId===data.pointsRedemptions[0].id&&x.amount>0).length,1);
+});
+
+test("points ledger, redemption and check-in records are user-scoped and searchable",async t=>{
+ const {request,server}=await setup(t);await doCheckin(request,"user-1");await server.locals.creditPoints("user-1",300,"test_seed","search-points-seed");
+ await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"search-domain-90-redeem-0001"}));
+ const ledger=await (await request("/api/v1/points/ledger?q=domain-90&page=1&pageSize=10")).json();assert.equal(ledger.total,1);
+ const redemptions=await (await request("/api/v1/points/redemptions?q=90%20%E5%A4%A9")).json();assert.equal(redemptions.total,1);
+ const checkins=await (await request("/api/v1/points/checkins")).json();assert.equal(checkins.total,1);assert.equal(checkins.items[0].points,10);
+ const other=await (await request("/api/v1/points/ledger",{headers:{"x-test-user":"user-2"}})).json();assert.equal(other.total,0);assert.equal(other.balance,0);
+});
+
+test("points product stock and per-user limits are enforced atomically",async t=>{
+ const {request,server}=await setup(t);await server.locals.mutate(st=>{const x=st.pointsProducts.find(x=>x.id==="domain-90");x.stock=1;x.limitPerUser=1;});await server.locals.creditPoints("user-1",600,"test_seed","limit-market-seed");
+ const first=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"limit-domain-90-redeem-001"}));assert.equal(first.status,201);
+ const second=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"limit-domain-90-redeem-002"}));assert.equal(second.status,409);
+ const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));assert.equal(data.pointsProducts.find(x=>x.id==="domain-90").stock,0);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1"&&x.reason==="points_redeem:domain-90").length,1);
 });

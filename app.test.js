@@ -47,7 +47,7 @@ test("twelve shortcut cards use accessible local inline SVG icons and preserve t
 });
 test("service views connect to their corresponding account APIs",()=>{
  for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/mail-routes"])assert.ok(app.includes(endpoint));
- assert.ok(app.includes("X-Device-Id"));assert.ok(app.includes("qtdns-device-id"));assert.ok(app.includes("刷新域名列表")||app.includes("刷新"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("redeemService"));
+ assert.ok(app.includes("X-Device-Id"));assert.ok(app.includes("qtdns-device-id"));assert.ok(app.includes("刷新域名列表")||app.includes("刷新"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("/api/v1/points/catalog"));assert.ok(app.includes("productId:item.id"));
 });
 test("customer-facing source contains no prohibited internal or provider language",()=>{
  const forbidden=["上游","模拟","内部账本","内部返现","管理员白名单","豁免","真实购买关闭","DNS写入关闭","暂无返现入账","实时服务提醒","官方服务"];
@@ -389,4 +389,25 @@ test("four automation cards have independent routes, status refresh, search and 
  assert.ok(app.includes('function loadAutomationService'));
  assert.ok(app.includes('data.items'));
  assert.ok(app.includes('actionAvailable!==true'));
+});
+
+test("orders page has no dynamically injected legacy order search panel",()=>{
+ assert.equal(app.includes("orderToolsPanel"),false);assert.equal(app.includes("订单检索"),false);
+ assert.equal((html.match(/id="orderSearchInput"/g)||[]).length,1);
+ assert.equal((html.match(/id="orderTypeFilter"/g)||[]).length,1);
+ assert.equal((html.match(/id="orderStatusFilter"/g)||[]).length,1);
+ assert.equal((html.match(/id="refreshOrders"/g)||[]).length,1);
+});
+
+test("points marketplace uses a dynamic server catalogue, categories, real redemption and account records",()=>{
+ for(const endpoint of ["/api/v1/points/catalog","/api/v1/points/redeem","/api/v1/points/ledger","/api/v1/points/redemptions","/api/v1/points/checkins"])assert.ok(app.includes(endpoint));
+ for(const label of ["域名时长","邮箱与配额","复制签到指令","非指定群","官方客服","qingtian_boss","积分不足","容量扩展"] )assert.ok(app.includes(label));
+ for(const cssClass of ["points-product-grid","points-category-bar","points-record-list","points-rules","points-result-dialog"])assert.ok(css.includes("."+cssClass));
+ assert.ok(app.includes("data-category"));assert.ok(app.includes("recordPage*10"));assert.ok(app.includes("renderProducts"));assert.ok(app.includes("renderRecords"));
+});
+
+test("points records have type and status filters, success result actions and 44px disclosure target",()=>{
+ assert.ok(app.includes('aria-label":"记录类型筛选"'));assert.ok(app.includes('aria-label":"记录状态筛选"'));
+ for(const label of ["查看记录","去我的域名","查看配额"])assert.ok(app.includes(label));
+ assert.ok(css.includes(".points-rules summary{display:flex;min-height:48px"));
 });
