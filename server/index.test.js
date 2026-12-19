@@ -650,5 +650,3 @@ test("domain availability accepts IDN domains after Punycode normalization",asyn
  const r=await request("/api/v1/domains/availability",json("POST",{domain:"xn--rss322a.xn--fiqs8s"}));
  assert.equal(r.status,200);assert.equal((await r.json()).available,true);
 });
-
-[executed on device: VM-O56WKS39 (4f3fc380-c6a4-47bb-b000-83f7325fa28f)]
