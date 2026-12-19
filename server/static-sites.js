@@ -1,0 +1,100 @@
+"use strict";
+const fs=require("node:fs/promises");
+const path=require("node:path");
+const crypto=require("node:crypto");
+const {execFile}=require("node:child_process");
+const {promisify}=require("node:util");
+const run=promisify(execFile);
+const MAX_SITE_BYTES=20*1024*1024;
+const ALLOWED=new Set([".html",".htm",".css",".js",".mjs",".json",".txt",".xml",".webmanifest",".svg",".png",".jpg",".jpeg",".webp",".gif",".ico",".avif",".woff",".woff2",".ttf",".otf",".eot",".pdf",".mp4",".webm",".mp3",".ogg",".wav"]);
+const PY_SAFE=String.raw`import os,sys,zipfile,stat
+src,dst=sys.argv[1],sys.argv[2]
+allowed=set('.html .htm .css .js .mjs .json .txt .xml .webmanifest .svg .png .jpg .jpeg .webp .gif .ico .avif .woff .woff2 .ttf .otf .eot .pdf .mp4 .webm .mp3 .ogg .wav'.split())
+total=0
+with zipfile.ZipFile(src) as z:
+ for info in z.infolist():
+  name=info.filename.replace('\\','/')
+  if not name or name.endswith('/'): continue
+  parts=name.split('/')
+  if name.startswith('/') or any(x in ('','.','..') for x in parts) or ':' in parts[0]: raise ValueError('ARCHIVE_PATH_INVALID')
+  mode=(info.external_attr>>16)&0xffff
+  kind=stat.S_IFMT(mode)
+  if stat.S_ISLNK(mode) or (kind and kind not in (stat.S_IFREG,stat.S_IFDIR)): raise ValueError('ARCHIVE_FILE_TYPE_INVALID')
+  if os.path.splitext(name)[1].lower() not in allowed: raise ValueError('ARCHIVE_FILE_TYPE_INVALID')
+  total+=info.file_size
+  if total>20*1024*1024: raise ValueError('SITE_QUOTA_EXCEEDED')
+  target=os.path.realpath(os.path.join(dst,*parts))
+  if os.path.commonpath([os.path.realpath(dst),target])!=os.path.realpath(dst): raise ValueError('ARCHIVE_PATH_INVALID')
+  os.makedirs(os.path.dirname(target),exist_ok=True)
+  with z.open(info) as r,open(target,'wb') as w:
+   while True:
+    b=r.read(1024*1024)
+    if not b: break
+    w.write(b)
+`;
+const PY_COPY=String.raw`import os,sys,shutil
+src,dst=sys.argv[1],sys.argv[2]
+allowed=set('.html .htm .css .js .mjs .json .txt .xml .webmanifest .svg .png .jpg .jpeg .webp .gif .ico .avif .woff .woff2 .ttf .otf .eot .pdf .mp4 .webm .mp3 .ogg .wav'.split())
+total=0
+publish=src
+for candidate in ('dist','build','public','out'):
+ p=os.path.join(src,candidate)
+ if os.path.isfile(os.path.join(p,'index.html')):
+  publish=p
+  break
+if not os.path.isfile(os.path.join(publish,'index.html')): raise ValueError('SITE_INDEX_REQUIRED')
+for root,dirs,files in os.walk(publish,followlinks=False):
+ dirs[:]=[d for d in dirs if not os.path.islink(os.path.join(root,d)) and d not in ('.git','node_modules','.github')]
+ for f in files:
+  p=os.path.join(root,f)
+  if os.path.islink(p): raise ValueError('REPOSITORY_LINK_INVALID')
+  ext=os.path.splitext(f)[1].lower()
+  if ext not in allowed: continue
+  rel=os.path.relpath(p,publish)
+  if any(x.startswith('.') for x in rel.split(os.sep)): continue
+  total+=os.path.getsize(p)
+  if total>20*1024*1024: raise ValueError('SITE_QUOTA_EXCEEDED')
+  out=os.path.join(dst,rel);os.makedirs(os.path.dirname(out),exist_ok=True);shutil.copyfile(p,out)
+`;
+function safeName(v){const x=String(v||"我的站点").trim().replace(/[<>"'`]/g,"").slice(0,64);return x||"我的站点";}
+function safeBranch(v){const x=String(v||"main").trim();if(!/^[A-Za-z0-9._/-]{1,100}$/.test(x)||x.includes("..")||x.startsWith("-")||x.endsWith("/"))throw Error("BRANCH_INVALID");return x;}
+function safeRepo(v){let u;try{u=new URL(String(v||""));}catch{throw Error("REPOSITORY_URL_INVALID");}const hosts=new Set(["github.com","gitlab.com","codeberg.org","bitbucket.org"]);if(u.protocol!=="https:"||!hosts.has(u.hostname.toLowerCase())||u.username||u.password||u.search||u.hash)throw Error("REPOSITORY_URL_INVALID");const parts=u.pathname.split("/").filter(Boolean);if(parts.length<2||parts.some(x=>! /^[A-Za-z0-9_.-]{1,100}$/.test(x)||x==="."||x===".."))throw Error("REPOSITORY_URL_INVALID");parts[parts.length-1]=parts.at(-1).replace(/\.git$/i,"");return `https://${u.hostname.toLowerCase()}/${parts.join("/")}.git`;}
+async function treeSize(dir){let total=0;for(const e of await fs.readdir(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory())total+=await treeSize(p);else if(e.isFile())total+=(await fs.stat(p)).size;else throw Error("SITE_FILE_TYPE_INVALID");}return total;}
+async function ensureIndex(dir){const files=await fs.readdir(dir);if(!files.some(x=>/^index\.(html?|HTML?)$/.test(x)))throw Error("SITE_INDEX_REQUIRED");}
+function publicError(code){return ({SITE_QUOTA_EXCEEDED:"站点空间已达到 20MB 限额，请删除旧站点或减少文件后重试。",ARCHIVE_PATH_INVALID:"压缩包包含不安全路径，未部署任何文件。",ARCHIVE_FILE_TYPE_INVALID:"压缩包包含不支持的文件类型，未部署任何文件。",SITE_INDEX_REQUIRED:"站点内容缺少首页文件 index.html。",REPOSITORY_URL_INVALID:"仅支持有效的公开代码仓库地址。",BRANCH_INVALID:"分支名称格式不正确。",REPOSITORY_UNAVAILABLE:"公开仓库暂时无法读取，请检查地址、分支或稍后重试。",SITE_FILE_TYPE_INVALID:"站点包含不支持的文件类型。"})[code]||"站点部署未完成，请检查内容后重试。";}
+function createStaticSiteManager({root="/var/lib/qtdns/sites",stateFile=path.join(path.dirname(root),"qtdns-sites-state.json"),baseUrl="https://dns.lynli.me/sites",repositoryToken=""}={}){
+ let state=null,chain=Promise.resolve(),deployChain=Promise.resolve();
+ async function load(){if(state)return;await fs.mkdir(root,{recursive:true,mode:0o755});try{state=JSON.parse(await fs.readFile(stateFile,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;state={sites:{}};}state.sites||={};}
+ async function persist(){const tmp=stateFile+"."+crypto.randomUUID()+".tmp";await fs.writeFile(tmp,JSON.stringify(state),{mode:0o600});await fs.rename(tmp,stateFile);}
+ async function mutate(fn){const task=chain.then(async()=>{await load();const r=await fn(state);await persist();return r;});chain=task.catch(()=>{});return task;}
+ async function usage(userId,excludeId=null){await load();return Object.values(state.sites).filter(x=>x.userId===String(userId)&&x.id!==excludeId&&!x.deletedAt).reduce((n,x)=>n+Number(x.bytes||0),0);}
+ async function stageAndDeploy(userId,options){const task=deployChain.then(()=>stageAndDeployLocked(userId,options));deployChain=task.catch(()=>{});return task;}
+ async function stageAndDeployLocked(userId,{name,source,prepare,siteId=null}){
+  await load();const now=new Date().toISOString(),id=siteId||crypto.randomBytes(9).toString("hex"),work=path.join(root,".staging-"+crypto.randomUUID()),releaseId=crypto.randomBytes(8).toString("hex");
+  await fs.mkdir(work,{recursive:true,mode:0o700});
+  try{
+   const content=path.join(work,"content");await fs.mkdir(content,{recursive:true});await prepare(content,work);
+   await ensureIndex(content);const bytes=await treeSize(content);if(bytes>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");
+   const previous=state.sites[id];if(previous&&previous.userId!==String(userId))throw Error("SITE_NOT_FOUND");
+   const used=await usage(userId,id);if(used+bytes>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");
+   const siteDir=path.join(root,id),releaseDir=path.join(siteDir,"releases",releaseId),currentDir=path.join(siteDir,"current");
+   await fs.mkdir(path.dirname(releaseDir),{recursive:true,mode:0o755});await fs.cp(content,releaseDir,{recursive:true});await fs.chmod(releaseDir,0o755);
+   const next=path.join(siteDir,".current-"+releaseId);await fs.cp(releaseDir,next,{recursive:true});await fs.chmod(next,0o755);await fs.rm(currentDir,{recursive:true,force:true});await fs.rename(next,currentDir);
+   const deployment={id:releaseId,source,bytes,status:"deployed",createdAt:now};
+   const item={...(previous||{}),id,userId:String(userId),name:safeName(name||previous?.name),source,bytes,status:"deployed",url:`${baseUrl}/${id}/current/`,domainBinding:{status:"not_bound",domain:null},createdAt:previous?.createdAt||now,updatedAt:now,currentDeploymentId:releaseId,deployments:[...(previous?.deployments||[]),deployment].slice(-10),deletedAt:null};
+   await mutate(st=>{st.sites[id]=item;});
+   const keep=new Set(item.deployments.map(x=>x.id)),releases=path.join(siteDir,"releases");for(const entry of await fs.readdir(releases,{withFileTypes:true})){if(entry.isDirectory()&&!keep.has(entry.name))await fs.rm(path.join(releases,entry.name),{recursive:true,force:true});}
+   return {site:{...item,deployments:item.deployments},quota:{used:used+bytes,limit:MAX_SITE_BYTES,remaining:MAX_SITE_BYTES-used-bytes}};
+  }finally{await fs.rm(work,{recursive:true,force:true});}
+ }
+ async function createFromHtml(userId,b){const html=String(b.html||"");if(!html||Buffer.byteLength(html)>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");return stageAndDeploy(userId,{name:b.name,source:"html",prepare:async d=>fs.writeFile(path.join(d,"index.html"),html,{mode:0o644})});}
+ async function createFromZip(userId,b){const raw=Buffer.from(String(b.archiveBase64||""),"base64");if(!raw.length||raw.length>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");return stageAndDeploy(userId,{name:b.name,source:"zip",prepare:async(d,w)=>{const z=path.join(w,"upload.zip");await fs.writeFile(z,raw,{mode:0o600});try{await run("python3",["-c",PY_SAFE,z,d],{timeout:30000,maxBuffer:1024*1024});}catch(e){const m=String(e.stderr||e.message);const code=["SITE_QUOTA_EXCEEDED","ARCHIVE_PATH_INVALID","ARCHIVE_FILE_TYPE_INVALID"].find(x=>m.includes(x));throw Error(code||"ARCHIVE_FILE_TYPE_INVALID");}}});}
+ async function importRepository(userId,b){const repo=safeRepo(b.repository),branch=safeBranch(b.branch);return stageAndDeploy(userId,{name:b.name||repo.split("/").slice(-2).join("/").replace(/\.git$/,""),source:"repository",prepare:async(d,w)=>{const checkout=path.join(w,"repo");try{const origin=new URL(repo).origin,gitEnv=repositoryToken?{GIT_CONFIG_COUNT:"1",GIT_CONFIG_KEY_0:`http.${origin}/.extraheader`,GIT_CONFIG_VALUE_0:"AUTHORIZATION: Bearer "+repositoryToken}:{};await run("git",["clone","--depth=1","--single-branch","--branch",branch,repo,checkout],{timeout:90000,maxBuffer:4*1024*1024,env:{...process.env,...gitEnv}});await run("python3",["-c",PY_COPY,checkout,d],{timeout:30000,maxBuffer:1024*1024});}catch(e){const m=String(e.stderr||e.message);const code=m.includes("SITE_QUOTA_EXCEEDED")?"SITE_QUOTA_EXCEEDED":m.includes("SITE_FILE_TYPE_INVALID")?"SITE_FILE_TYPE_INVALID":m.includes("SITE_INDEX_REQUIRED")?"SITE_INDEX_REQUIRED":"REPOSITORY_UNAVAILABLE";throw Error(code);}}});}
+ async function list(userId){await load();const items=Object.values(state.sites).filter(x=>x.userId===String(userId)&&!x.deletedAt).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));const used=items.reduce((n,x)=>n+Number(x.bytes||0),0);return {items,quota:{used,limit:MAX_SITE_BYTES,remaining:MAX_SITE_BYTES-used}};}
+ async function get(userId,id){await load();const x=state.sites[id];if(!x||x.userId!==String(userId)||x.deletedAt)return null;return x;}
+ async function remove(userId,id){const item=await get(userId,id);if(!item)return false;await fs.rm(path.join(root,id),{recursive:true,force:true});await mutate(st=>{if(st.sites[id]){st.sites[id].deletedAt=new Date().toISOString();st.sites[id].status="deleted";}});return true;}
+ async function rollback(userId,id,deploymentId){const item=await get(userId,id);if(!item)throw Error("SITE_NOT_FOUND");const target=item.deployments.find(x=>x.id===deploymentId)||item.deployments.slice(-2,-1)[0];if(!target)throw Error("ROLLBACK_UNAVAILABLE");const release=path.join(root,id,"releases",target.id),bytes=await treeSize(release),used=await usage(userId,id);if(used+bytes>MAX_SITE_BYTES)throw Error("SITE_QUOTA_EXCEEDED");const current=path.join(root,id,"current"),tmp=path.join(root,id,".rollback-"+crypto.randomUUID());await fs.cp(release,tmp,{recursive:true});await fs.chmod(tmp,0o755);await fs.rm(current,{recursive:true,force:true});await fs.rename(tmp,current);const now=new Date().toISOString();await mutate(st=>{const x=st.sites[id];x.bytes=bytes;x.status="deployed";x.updatedAt=now;x.currentDeploymentId=target.id;x.deployments.push({id:target.id,source:"rollback",bytes,status:"deployed",createdAt:now,rollbackTo:target.id});x.deployments=x.deployments.slice(-10);});return get(userId,id);}
+ async function redeploy(userId,id){const item=await get(userId,id);if(!item)throw Error("SITE_NOT_FOUND");return stageAndDeploy(userId,{siteId:id,name:item.name,source:"redeploy",prepare:async d=>fs.cp(path.join(root,id,"current"),d,{recursive:true})});}
+ return {root,list,get,createFromHtml,createFromZip,importRepository,remove,rollback,redeploy,quotaBytes:MAX_SITE_BYTES,publicError};
+}
+module.exports={createStaticSiteManager,MAX_SITE_BYTES,safeRepo,safeBranch};
