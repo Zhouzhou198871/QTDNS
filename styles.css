@@ -1074,3 +1074,6 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .automation-rule-note{border-style:solid;background:#fff}.automation-rule-note b{color:var(--ink);font-size:12px}.automation-rule-note p{margin:6px 0 0}
 @media(max-width:380px){.orders-filter-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.orders-refresh{grid-column:1/-1}.automation-toolbar{grid-template-columns:minmax(0,1fr) 90px}.automation-refresh{grid-column:1/-1}}
 .automation-domain{grid-column:1/-1;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.automation-feature-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.automation-feature{min-width:0;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--surface)}
+.automation-feature b{font-size:11px;color:var(--ink)}.automation-feature p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.6}
