@@ -2,14 +2,26 @@
 const API_BASE="https://spaceship.dev/api/v1";
 class MockSpaceshipProvider {
   constructor() {
-    this.mode="MOCK"; this.configured=true; this.registrationEnabled=true; this.dnsWriteEnabled=true;
+    this.mode="MOCK"; this.configured=true; this.registrationEnabled=true; this.dnsWriteEnabled=true; this.transferEnabled=false;
     this.domains=new Map(); this.operations=new Map(); this.dns=new Map(); this.counter=0;
   }
   async checkAvailability(domains) {
     return {data:{domains:domains.map(domain=>({domain,result:this.domains.has(domain)?"unavailable":"available",premiumPricing:[{operation:"register",price:10.99,currency:"USD"}]}))}};
   }
   async getPrice(domain,years) { return {amount:Number((10.99*years).toFixed(2)),currency:"USD"}; }
+  async getTransferPrice(){return {amount:0,currency:"USD",years:1,mock:true};}
   async listDomains(take=20,skip=0) { const items=[...this.domains.values()].slice(skip,skip+take); return {data:{items,total:this.domains.size}}; }
+  async requestDomainTransfer(domain,payload={}) {
+    const operationId="mocktransfer"+(++this.counter);
+    const op={operationId,status:"pending",domain,direction:"in",createdAt:new Date().toISOString(),polls:0,scenario:payload.simulateFailure||"success"};
+    this.operations.set(operationId,op);
+    return {operationId};
+  }
+  async getDomainTransfer(domain) {
+    const op=[...this.operations.values()].find(x=>x.domain===domain&&x.direction==="in");
+    if(!op)throw Object.assign(new Error("TRANSFER_NOT_FOUND"),{status:404});
+    return {data:{direction:"in",status:op.status==="success"?"completed":op.status,startedAt:op.createdAt,finishedAt:op.status==="success"?new Date().toISOString():null}};
+  }
   async registerDomain(domain,payload={}) {
     const operationId="mockop"+(++this.counter);
     const confirmationToken="mockconfirm"+this.counter;
@@ -27,7 +39,8 @@ class MockSpaceshipProvider {
     const op=this.operations.get(id);
     if (!op) throw Object.assign(new Error("OPERATION_NOT_FOUND"),{status:404});
     op.polls++;
-    if (op.accepted && op.polls>=1) {
+    if(op.direction==="in"&&op.polls>=2){op.status=op.scenario==="failed"||op.scenario==="timeout"?"failed":"success";}
+    else if (op.accepted && op.polls>=1) {
       if (op.scenario==="failed" || op.scenario==="timeout") op.status="failed";
       else { op.status="success"; this.domains.set(op.domain,{domain:op.domain,years:1,status:"active",registeredAt:new Date().toISOString()}); }
     }
@@ -46,6 +59,7 @@ class SpaceshipProvider {
     this.fetch=fetchImpl; this.mode="REAL";
     this.registrationEnabled=String(env.ENABLE_REAL_PURCHASE||"false")==="true";
     this.dnsWriteEnabled=String(env.ENABLE_REAL_DNS_WRITE||"false")==="true";
+    this.transferEnabled=String(env.ENABLE_REAL_TRANSFER||"false")==="true";
   }
   get configured(){return Boolean(this.key&&this.secret);}
   async request(method,route,body){
@@ -57,6 +71,16 @@ class SpaceshipProvider {
   }
   checkAvailability(domains){return this.request("POST","/domains/available",{domains});}
   checkSingleAvailability(domain){return this.request("GET","/domains/"+encodeURIComponent(domain)+"/available");}
+  async getTransferPrice(domain){
+    const r=await this.request("POST","/domains/pricing/query",{domains:[domain]});
+    const item=(r.data.domains||[]).find(x=>x.domain===domain);
+    const entries=item&&item.prices&&item.prices.transfer;
+    if(!Array.isArray(entries)||!entries.length)throw Object.assign(new Error((item&&item.errorCode)||"DOMAIN_TRANSFER_PRICE_UNAVAILABLE"),{status:422});
+    const price=entries.find(x=>x.period&&Number(x.period.value)===1&&x.period.unit==="y")||entries[0];
+    const final=price&&price.priceInDefaultCurrency&&price.priceInDefaultCurrency.finalPrice;
+    if(!final||!Number.isFinite(Number(final.amount)))throw Object.assign(new Error("DOMAIN_TRANSFER_PRICE_UNAVAILABLE"),{status:422});
+    return {amount:Number(final.amount),currency:final.currency||"USD",years:Number(price.period&&price.period.value)||1,priceClass:item.priceClass||"standard"};
+  }
   async getPrice(domain,years){
     const r=await this.request("POST","/domains/pricing/query",{domains:[domain]});
     const item=(r.data.domains||[]).find(x=>x.domain===domain);
@@ -91,6 +115,12 @@ class SpaceshipProvider {
   listDomains(take=20,skip=0){return this.request("GET","/domains?take="+take+"&skip="+skip);}
   getDomainInfo(domain){return this.request("GET","/domains/"+encodeURIComponent(domain));}
   getDomainAuthCode(domain){return this.request("GET","/domains/"+encodeURIComponent(domain)+"/transfer/auth-code");}
+  requestDomainTransfer(domain,payload){
+    if(!this.transferEnabled)throw Object.assign(new Error("REAL_TRANSFER_DISABLED"),{status:423});
+    if(!payload||!payload.authCode||!payload.contacts||!payload.contacts.registrant||!payload.contacts.admin||!payload.contacts.tech||!payload.contacts.billing)throw Object.assign(new Error("TRANSFER_CONTACTS_REQUIRED"),{status:422});
+    return this.request("POST","/domains/"+encodeURIComponent(domain)+"/transfer",payload);
+  }
+  getDomainTransfer(domain){return this.request("GET","/domains/"+encodeURIComponent(domain)+"/transfer");}
   getAsyncOperation(id){if(!/^[A-Za-z0-9]{1,36}$/.test(id))throw Object.assign(new Error("INVALID_OPERATION_ID"),{status:400});return this.request("GET","/async-operations/"+encodeURIComponent(id));}
   async registerDomain(domain,payload){
     if(!this.registrationEnabled)throw Object.assign(new Error("REAL_PURCHASE_DISABLED"),{status:423});
