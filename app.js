@@ -91,15 +91,16 @@
     const states = Object.fromEntries((membership && membership.groups || []).map((item) => [item.key, item]));
     const love = states.loveso;
     const qt = states.qingtian;
-    const loveText = love ? (love.joined ? "已加入 ✓" : "未加入") : "未核验";
-    const qtText = qt ? (qt.joined ? "已加入 ✓" : "未加入") : "未核验";
-    ["#memberLoveSoState", "#overlayMemberLoveSoState"].forEach((selector) => { $(selector).textContent = loveText; $(selector).className = love && love.joined ? "member-ok" : "member-no"; });
-    ["#memberQingtianState", "#overlayMemberQingtianState"].forEach((selector) => { $(selector).textContent = qtText; $(selector).className = qt && qt.joined ? "member-ok" : "member-no"; });
+    const admin=Boolean(membership&&membership.adminWhitelist);
+    const loveText = admin ? "管理员豁免" : love ? (love.joined ? "已加入 ✓" : "未加入") : "未核验";
+    const qtText = admin ? "管理员豁免" : qt ? (qt.joined ? "已加入 ✓" : "未加入") : "未核验";
+    ["#memberLoveSoState", "#overlayMemberLoveSoState"].forEach((selector) => { $(selector).textContent = loveText; $(selector).className = admin || love && love.joined ? "member-ok" : "member-no"; });
+    ["#memberQingtianState", "#overlayMemberQingtianState"].forEach((selector) => { $(selector).textContent = qtText; $(selector).className = admin || qt && qt.joined ? "member-ok" : "member-no"; });
     const ready = Boolean(membership && membership.verified);
     document.body.classList.toggle("membership-pending", false);
     document.body.classList.toggle("membership-verified", ready);
     document.body.classList.remove("membership-restricted");
-    const admin=Boolean(membership&&membership.adminWhitelist);
+    if(admin){const heading=document.querySelector(".home-follow-heading b"),note=document.querySelector(".home-follow-heading p");if(heading)heading.textContent="管理员白名单";if(note)note.textContent="当前账号已豁免社群核验。";}
     $("#membershipCheckMessage").textContent = admin ? "管理员白名单：无需社群核验。" : ready ? "两项社群资格均已核验通过。" : "请加入未通过的群组，然后点击重新核验。";
     $("#followGateStatus").textContent = admin ? "管理员白名单已由服务端确认。" : ready ? "两项群成员资格已由服务器核验通过。" : "等待服务器核验两个群组成员资格。";
   }
@@ -114,7 +115,6 @@
       state.textContent="今日个人剩余额度 $"+Number(data.dailyUserRemaining||0).toFixed(2)+" / $"+Number(data.dailyUserLimit||0).toFixed(2)+" · 单笔上限 $"+Number(data.singleOrderLimit||0).toFixed(2)+" · 已用 $"+Number(data.dailyUserUsed||0).toFixed(2);
     } catch(error) { balance.textContent="暂不可用";state.textContent=error.message||"服务端额度暂不可用"; }
   }
-  loadAccountLimits();
   async function runMembershipCheck() {
     if (!safeW || !safeW.initData) {
       $("#membershipCheckMessage").textContent = "请从 @QTDNSbot 的小程序入口打开，才能安全识别账号。";
