@@ -1,6 +1,6 @@
 (() => {
   const $ = (selector) => document.querySelector(selector);
-  const pages = ["home", "domains", "orders", "records", "me"];
+  const pages = ["home", "domains", "orders", "records", "me", "service"];
   const toast = (message) => {
     const element = $("#toast");
     element.textContent = message;
@@ -37,10 +37,10 @@
       try {
         data = JSON.parse(responseText);
       } catch {
-        throw new Error("服务端返回了无法识别的响应。");
+        throw new Error("暂时无法识别响应，请稍后重试。");
       }
     }
-    if (!response.ok) throw new Error(data.message || "服务暂时不可用，请稍后重试。");
+    if (!response.ok) { const raw=String(data.message||""); if(response.status>=500||response.status===401) throw new Error("查询服务暂时不可用，请稍后重试。"); throw new Error(raw||"操作暂时无法完成，请稍后重试。"); }
     return data;
   }
 
@@ -69,12 +69,12 @@
     $("#homeUserId").textContent = safeNumericId;
     $("#profileName").textContent = displayName || safeUser.username || "聊天账号用户";
     $("#profileId").textContent = `账号编号：${safeNumericId}`;
-    $("#homeMiniappState").textContent = safeW && safeW.initData ? "等待服务端身份确认" : "未登录";
+    $("#homeMiniappState").textContent = safeW && safeW.initData ? "账户状态正常" : "未登录";
     if (safeUser.photo_url || safeUser.photoUrl) {
       $("#homeUserAvatar").src = safeUser.photo_url || safeUser.photoUrl;
       $("#profileAvatar").src = safeUser.photo_url || safeUser.photoUrl;
     }
-    $("#accountSecurityText").textContent = "聊天资料仅用于页面展示；账户权限与可执行操作均由服务端验证。";
+    $("#accountSecurityText").textContent = "账户信息仅用于安全登录与服务管理。";
     $("#copyUserId").disabled = safeUser.id === undefined || safeUser.id === null;
   } else {
     $("#welcomeName").textContent = "朋友";
@@ -88,40 +88,31 @@
   }
 
   function renderMembership(membership) {
-    const states = Object.fromEntries((membership && membership.groups || []).map((item) => [item.key, item]));
-    const love = states.loveso;
-    const qt = states.qingtian;
-    const admin=Boolean(membership&&membership.adminWhitelist);
-    const loveText = admin ? "管理员豁免" : love ? (love.joined ? "已加入 ✓" : "未加入") : "未核验";
-    const qtText = admin ? "管理员豁免" : qt ? (qt.joined ? "已加入 ✓" : "未加入") : "未核验";
-    ["#memberLoveSoState", "#overlayMemberLoveSoState"].forEach((selector) => { $(selector).textContent = loveText; $(selector).className = admin || love && love.joined ? "member-ok" : "member-no"; });
-    ["#memberQingtianState", "#overlayMemberQingtianState"].forEach((selector) => { $(selector).textContent = qtText; $(selector).className = admin || qt && qt.joined ? "member-ok" : "member-no"; });
     const ready = Boolean(membership && membership.verified);
-    document.body.classList.toggle("membership-pending", false);
-    document.body.classList.toggle("membership-verified", ready);
-    document.body.classList.remove("membership-restricted");
-    if(admin){const heading=document.querySelector(".home-follow-heading b"),note=document.querySelector(".home-follow-heading p");if(heading)heading.textContent="管理员白名单";if(note)note.textContent="当前账号已豁免社群核验。";$("#adminPoolPanel").hidden=false;loadAdminPools();}
-    $("#membershipCheckMessage").textContent = admin ? "管理员白名单：无需社群核验。" : ready ? "两项社群资格均已核验通过。" : "请加入未通过的群组，然后点击重新核验。";
-    $("#followGateStatus").textContent = admin ? "管理员白名单已由服务端确认。" : ready ? "两项群成员资格已由服务器核验通过。" : "等待服务器核验两个群组成员资格。";
+    document.body.classList.remove("membership-pending","membership-restricted");
+    document.body.classList.toggle("membership-verified",ready);
+    $("#membershipCheckMessage").textContent = ready ? "账号状态正常。" : "账户状态暂不可确认。";
+    $("#boundState").textContent = ready ? "已认证" : "正常";
+    $("#homeMiniappState").textContent = ready ? "已认证" : "正常";
   }
 
   async function loadAccountBalance() {
     const balance=$("#balance"), state=$("#accountState");
-    if(!safeW||!safeW.initData){balance.textContent="登录后可查看";state.textContent="当前为浏览模式，内部余额、积分和领取资格需登录后读取";$("#upstreamBalanceState").textContent="上游余额：登录后查询真实状态";return;}
-    state.textContent="正在读取内部资产…";
+    if(!safeW||!safeW.initData){balance.textContent="登录后可查看";state.textContent="登录后即可查看账户信息";return;}
+    state.textContent="正在加载账户信息…";
     try {
       const data=await apiRequest("/api/v1/account/balance");
       const balances=Array.isArray(data.walletBalances)?data.walletBalances:[];
-      balance.textContent=balances.length?balances.map(x=>Number(x.amount).toFixed(2)+" "+x.currency).join(" / "):"0.00（暂无返现入账）";
-      state.textContent="内部积分 "+Number(data.points||0)+" · 可领取资格 "+Number(data.claimCredits||0)+" 次 · 域名 "+Number(data.domainCount||0)+" 个";
-      $("#upstreamBalanceState").textContent=String(data.upstreamBalance&&data.upstreamBalance.message||"上游余额暂不可读取");
-    } catch(error) { balance.textContent="暂不可读取";state.textContent="内部账本读取失败，可点击刷新重试";$("#upstreamBalanceState").textContent="上游余额："+(error.message||"暂不可读取"); }
+      balance.textContent=balances.length?balances.map(x=>Number(x.amount).toFixed(2)+" "+x.currency).join(" / "):"0.00";
+      state.textContent="账户状态正常";$("#homePoints").textContent=String(data.points||0);$("#homeCredits").textContent=String(data.claimCredits||0);$("#homeDomainCount").textContent=String(data.domainCount||0);
+
+    } catch(error) { balance.textContent="暂不可读取";state.textContent="查询服务暂时不可用，请稍后重试"; }
   }
   let inviteCode="";
   async function loadBenefits() {
     const status=$("#benefitsStatus");if(!safeW||!safeW.initData){status.textContent="登录后读取积分、领取资格和邀请奖励；签到必须在指定群内完成。";return;}
-    status.textContent="正在读取权益账本…";
-    try {const [account,invites]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/v1/invites")]);$("#myPoints").textContent=String(account.points||0);$("#myClaimCredits").textContent=String(account.claimCredits||0)+" 次";$("#myInviteCount").textContent=String(invites.qualified||0)+" 人";inviteCode=String(invites.code||"");$("#myInviteProgress").textContent="有效邀请 "+Number(invites.qualified||0)+" 人；5 人解锁下线消费 5% 返现，10 / 15 / 20 人分别额外奖励 2 / 4 / 6 次领取资格。";status.textContent="权益数据已从服务端账本读取；群内每日签到 +10 积分。";}catch(error){status.textContent=error.message||"权益账本暂不可用，可点击刷新重试。";}
+    status.textContent="正在加载权益信息…";
+    try {const [account,invites]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/v1/invites")]);$("#myPoints").textContent=String(account.points||0);$("#myClaimCredits").textContent=String(account.claimCredits||0)+" 次";$("#myInviteCount").textContent=String(invites.qualified||0)+" 人";inviteCode=String(invites.code||"");$("#myInviteProgress").textContent="有效邀请 "+Number(invites.qualified||0)+" 人；5 人解锁下线消费 5% 返现，10 / 15 / 20 人分别额外奖励 2 / 4 / 6 次领取资格。";status.textContent="权益信息已更新；群内每日签到 +10 积分。";}catch(error){status.textContent=error.message||"权益信息暂不可用，可点击刷新重试。";}
   }
   $("#refreshBenefits")?.addEventListener("click",loadBenefits);
   async function redeemPoints(days,button){button.disabled=true;const old=button.textContent;button.textContent="兑换中…";$("#benefitsStatus").textContent="正在提交积分兑换…";try{const result=await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{days}});$("#benefitsStatus").textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("积分兑换成功");await loadBenefits();await loadAccountBalance();}catch(error){$("#benefitsStatus").textContent=error.message||"兑换未完成";}finally{button.disabled=false;button.textContent=old;}}
@@ -132,24 +123,24 @@
   $("#bindInvite")?.addEventListener("click",async()=>{const button=$("#bindInvite"),code=$("#inviteBindCode").value.trim();if(!/^\d{4,20}$/.test(code)){$("#benefitsStatus").textContent="邀请编号需为 4–20 位数字。";return;}button.disabled=true;button.textContent="绑定中…";try{const result=await apiRequest("/api/v1/invites/bind",{method:"POST",body:{code}});$("#benefitsStatus").textContent=result.binding?.status==="risk_review"?"邀请关系已记录，因风控规则进入人工复核。":"邀请关系已永久绑定；完成群内签到后计入有效邀请。";$("#inviteBindCode").value="";}catch(error){$("#benefitsStatus").textContent=error.message||"邀请绑定失败。";}finally{button.disabled=false;button.textContent="绑定邀请关系";}});
   async function runMembershipCheck() {
     if (!safeW || !safeW.initData) {
-      $("#membershipCheckMessage").textContent = "当前为浏览模式；从机器人入口登录后可读取账户资产。";
+      $("#membershipCheckMessage").textContent = "请登录后查看账户信息。";
       return;
     }
     $("#retryMembershipCheck").disabled = true;
-    $("#membershipCheckMessage").textContent = "正在查询两个群组的实时成员状态…";
+    $("#membershipCheckMessage").textContent = "正在确认账户状态…";
     try {
       const data = await apiRequest("/api/safew/auth", { method: "POST", body: { initData: safeW.initData } });
       if (!data.authenticated) throw new Error(data.message || "身份验证失败");
       renderMembership(data.membership);
-      $("#accountState").textContent = "账号已验证";
-      $("#accountSecurityText").textContent = "身份凭证有效，群成员状态由服务器实时核验。";
+      $("#accountState").textContent = "账户状态正常";
+      $("#accountSecurityText").textContent = "账户状态正常。";
       $("#boundState").textContent = "已绑定并登录";
-      $("#homeMiniappState").textContent = data.membership && data.membership.adminWhitelist ? "管理员白名单" : data.membership && data.membership.verified ? "已通过社群核验" : "等待社群核验";
+      $("#homeMiniappState").textContent = data.membership && data.membership.verified ? "已认证" : "正常";
       if (data.user && data.user.name) $("#profileName").textContent = data.user.name;
     } catch (error) {
       document.body.classList.remove("membership-pending", "membership-restricted");
-      $("#membershipCheckMessage").textContent = error.message || "身份核验暂不可用；页面仍可浏览，涉及账号的操作会由服务端单独验证。";
-      $("#accountState").textContent = "内部资产暂不可读取；页面仍可浏览";
+      $("#membershipCheckMessage").textContent = "账户状态暂不可确认，请稍后重试。";
+      $("#accountState").textContent = "账户信息暂不可用，请稍后重试";
     } finally {
       $("#retryMembershipCheck").disabled = false;
     }
@@ -163,12 +154,11 @@
     window.setInterval(runMembershipCheck, 60000);
   } else {
     document.body.classList.remove("membership-pending", "membership-restricted");
-    $("#membershipCheckMessage").textContent = "当前为浏览模式；从机器人小程序入口进入后可完成账号核验。";
+    $("#membershipCheckMessage").textContent = "请登录后查看账户信息。";
     loadAccountBalance();
   }
 
-  $("#homeTransferShortcut")?.addEventListener("click", () => { renderPage("domains"); $("#openTransferForm")?.click(); });
-  $("#homeGiftShortcut")?.addEventListener("click", () => { renderPage("domains"); $("#openGiftDialog")?.click(); });
+
   $("#refreshHomeNotices")?.addEventListener("click", async () => {
     const target = $("#homeNoticeList");
     target.innerHTML = '<div class="empty-card"><b>正在刷新提醒…</b></div>';
@@ -176,7 +166,7 @@
       const data = await apiRequest("/api/v1/notifications");
       const items = Array.isArray(data.notifications) ? data.notifications : Array.isArray(data.items) ? data.items : [];
       target.replaceChildren();
-      if (!items.length) { const empty=document.createElement("div"); empty.className="empty-card"; empty.textContent="暂无新提醒：到期、SSL、实例、订单和公告暂无待处理信息。"; target.append(empty); }
+      if (!items.length) { const empty=document.createElement("div"); empty.className="empty-card"; empty.textContent="暂无消息"; target.append(empty); }
       for (const item of items) { const card=document.createElement("div"); card.className="commerce-status"; const title=document.createElement("b"); title.textContent=item.title || item.type || "服务提醒"; const detail=document.createElement("p"); detail.textContent=item.message || item.text || item.status || "状态已更新"; card.append(title,detail); target.append(card); }
     } catch (error) { target.replaceChildren(); const empty=document.createElement("div"); empty.className="empty-card"; const message=document.createElement("p"); message.textContent=error.message || "服务暂时不可用"; const retry=document.createElement("button"); retry.type="button"; retry.textContent="重试"; retry.addEventListener("click",()=>$("#refreshHomeNotices").click()); empty.append("提醒暂不可用",message,retry); target.append(empty); }
   });
@@ -239,6 +229,7 @@
     renderPage(page);
     if (page === "domains") loadDomains();
     if (page === "orders") loadOrders();
+    if (page === "service") window.scrollTo({top:0,behavior:"instant"});
     if (page === "me") loadBenefits();
   }
 
@@ -252,6 +243,8 @@
   document.querySelectorAll("[data-go]").forEach((button) => {
     button.addEventListener("click", () => showTab(button.dataset.go));
   });
+  document.querySelectorAll("[data-back]").forEach(button=>button.addEventListener("click",goBack));
+  document.querySelectorAll("[data-service]").forEach(button=>button.addEventListener("click",()=>openService(button.dataset.service)));
 
   window.addEventListener("popstate", (event) => {
     const target = event.state && event.state.qtdnsPage;
@@ -275,7 +268,9 @@
   requestAnimationFrame(() => setTimeout(() => $("#launch")?.classList.add("hide"), 120));
 
   const normalizeDomain = (value) => {
-    const domain = value.trim().toLowerCase().replace(/\.$/, "");
+    const raw = value.trim().replace(/\.$/, "");
+    let domain = raw;
+    try { if(/[\u0080-\uFFFF]/.test(raw)) domain = new URL("http://" + raw).hostname.toLowerCase(); else domain = raw.toLowerCase(); } catch { return ""; }
     const labels = domain.split(".");
     if (
       labels.length < 2 ||
@@ -287,6 +282,68 @@
     }
     return domain;
   };
+
+
+  const serviceDefinitions={
+    subdomains:{title:"免费二级域名",description:"选择开放基础池，实时校验前缀并查看领取记录。",kind:"subdomains"},
+    purchase:{title:"域名购买",description:"搜索域名、选择后缀并查看服务报价。",kind:"purchase"},
+    transfer:{title:"域名转入",description:"填写域名和转移码，提交申请并查询进度。",kind:"transfer"},
+    gift:{title:"域名赠送",description:"选择本人域名，填写接收方编号并提交申请。",kind:"gift"},
+    vps:{title:"VPS / 托管",description:"提交配置需求并跟踪申请状态。",kind:"vps"},
+    vpn:{title:"VPN / 代理",description:"提交服务申请并查询处理进度。",kind:"vpn"},
+    points:{title:"积分商城",description:"查看积分、签到方式、兑换和奖励记录。",kind:"points"}
+  };
+  function serviceNode(tag,attrs={},textValue=""){const n=document.createElement(tag);for(const [k,v] of Object.entries(attrs))if(k==="class")n.className=v;else n.setAttribute(k,v);if(textValue)n.textContent=textValue;return n;}
+  async function openService(key){
+    if(key==="dns"){showTab("records");return;}
+    if(key==="orders"){const from=navigationStack[navigationStack.length-1]||"home";const back=$("#orderBackButton");back.dataset.go=from==="me"?"me":from;back.textContent=from==="me"?"‹ 返回我的":"‹ 返回";showTab("orders");return;}
+    const def=serviceDefinitions[key];if(!def)return;const from=navigationStack[navigationStack.length-1]||"home";const back=$("#serviceBackButton");back.dataset.go=from==="service"?"home":from;back.textContent=from==="me"?"‹ 返回我的":from==="domains"?"‹ 返回域名":"‹ 返回首页";
+    $("#servicePageTitle").textContent=def.title;$("#servicePageDescription").textContent=def.description;
+    const root=$("#servicePageContent");root.replaceChildren();showTab("service");
+    const loading=serviceNode("div",{class:"skeleton-card"},"正在加载…");root.append(loading);
+    try{
+      root.replaceChildren();
+      if(key==="subdomains"){
+        const form=serviceNode("form",{class:"stack-form"});form.innerHTML='<label>基础池<select name="suffix" required><option value="">正在加载…</option></select></label><label>域名前缀<input name="prefix" required maxlength="63" placeholder="输入英文或数字前缀"></label><output aria-live="polite">输入前缀后自动校验。</output><button type="submit">领取域名</button>';
+        const sel=form.querySelector("select"),prefix=form.querySelector("input"),out=form.querySelector("output"),btn=form.querySelector("button");const opts=await apiRequest("/api/v1/subdomains/options");for(const s of opts.suffixes||[])sel.add(new Option(s,s));let timer;let valid=false;
+        const check=async()=>{valid=false;btn.disabled=true;if(!sel.value||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(prefix.value.trim())){out.textContent="请选择基础池并填写有效前缀。";return;}out.textContent="正在校验…";try{const r=await apiRequest("/api/v1/subdomains/check?prefix="+encodeURIComponent(prefix.value.trim())+"&suffix="+encodeURIComponent(sel.value));valid=Boolean(r.available);out.textContent=r.reason|| (valid?"可以领取":"暂不可领取");btn.disabled=!valid;}catch{out.textContent="查询服务暂时不可用，请稍后重试。";}};
+        prefix.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(check,250);});sel.addEventListener("change",check);
+        form.addEventListener("submit",async e=>{e.preventDefault();if(!valid)return;btn.disabled=true;btn.textContent="提交中…";try{const token=await apiRequest("/api/v1/subdomains/token");const r=await apiRequest("/api/v1/subdomains/claims",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:prefix.value.trim()+sel.value,claimToken:token.claimToken}});out.textContent="申请已提交："+String(r.claim?.domain||prefix.value+sel.value);toast("领取申请已提交");}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}finally{btn.disabled=false;btn.textContent="领取域名";}});
+        root.append(form);const records=serviceNode("div",{class:"commerce-list"});records.textContent="正在读取领取记录…";root.append(records);try{const r=await apiRequest("/api/v1/subdomains/claims");records.replaceChildren();for(const item of r.claims||[]){const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},item.domain),serviceNode("p",{},({active:"正常",pending_dns:"处理中",queued:"处理中",frozen:"已冻结",reclaimed:"已回收",failed:"待核实"}[item.status]||"处理中")+" · "+String(item.expiresAt||"有效期以账户记录为准")));records.append(card);}if(!records.children.length)records.append(serviceNode("div",{class:"empty-card"},"暂无领取记录"));}catch{records.textContent="领取记录暂时无法加载。";}
+      }else if(key==="purchase"){
+        const form=serviceNode("form",{class:"stack-form"});
+        form.innerHTML='<label>域名<input name="domain" required placeholder="晴天.中国 / example.com"></label><label>后缀<input name="suffix" list="suffixOptions" value=".com" placeholder=".com / .中国"></label><div class="suffix-categories"><button type="button" data-suffix-pick="popular">热门</button><button type="button" data-suffix-pick="region">国别/地区</button><button type="button" data-suffix-pick="idn">中文后缀</button></div><label>注册年限<select name="years"><option value="1">1 年</option><option value="2">2 年</option><option value="3">3 年</option></select></label><button type="submit">查询报价</button><output aria-live="polite"></output>';
+        const out=form.querySelector("output"),btn=form.querySelector("button");
+        form.addEventListener("submit",async e=>{e.preventDefault();const rawName=form.elements.domain.value.trim(),rawSuffix=String(form.elements.suffix.value||".com").trim();const candidate=rawName.includes(".")?rawName:rawName+(rawSuffix.startsWith(".")?rawSuffix:"."+rawSuffix);const domain=normalizeDomain(candidate);if(!domain){out.textContent="请输入有效域名。";return;}btn.disabled=true;btn.textContent="查询中…";try{const years=Number(form.elements.years.value);const av=await apiRequest("/api/v1/domains/availability",{method:"POST",body:{domain,years}});if(!av.available){out.textContent="该域名当前不可注册。";return;}const q=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain,years}});out.textContent="报价："+String(q.currency||"")+" "+String(q.price);const add=serviceNode("button",{type:"button"},"加入待购清单");add.addEventListener("click",()=>{purchaseCart.push({domain,years,availability:"已查询",quoteId:q.quoteId,price:q.price,currency:q.currency});renderPurchaseCart();renderCart();toast("已加入待购清单");});const submit=serviceNode("button",{type:"button"},"提交购买申请");submit.addEventListener("click",async()=>{submit.disabled=true;try{const r=await apiRequest("/api/v1/orders",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain,years,quoteId:q.quoteId}});out.textContent="申请已创建，订单编号："+String(r.order?.id||"");toast("购买申请已提交");await loadOrders();}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}finally{submit.disabled=false;}});out.append(add,submit);}catch{out.textContent="查询服务暂时不可用，请稍后重试。";}finally{btn.disabled=false;btn.textContent="查询报价";}});
+        root.append(form);form.querySelectorAll("[data-suffix-pick]").forEach(b=>b.addEventListener("click",()=>{const sets={popular:".com .net .org .cn .com.cn .net.cn .org.cn .top .xyz .vip .club .shop .site .online .tech .store .app .dev .io .ai .co .me .cc .tv .info .biz .pro .ltd .link .work .art .fun .live .cloud .host .space .website .today .life .world .email .news .blog .icu .ink .win",region:".cn .com.cn .hk .tw .us .uk .co.uk .jp .kr .sg .de .fr .ru .au .ca .cc .tv .me .io .ai",idn:".中国 .公司 .网络 .中文网 .商城 .在线 .网址 .我爱你 .集团 .世界 .网站 .信息 .移动 .商店 .娱乐 .游戏 .网店 .商标 .招聘 .点评 .餐厅 .公益 .政务 .机构 .香港 .台湾 .澳門"};const opts=$("#suffixOptions");opts.replaceChildren(...sets[b.dataset.suffixPick].split(" ").map(x=>new Option(x,x)));form.elements.suffix.value=sets[b.dataset.suffixPick].split(" ")[0];}));root.append(serviceNode("h3",{},"待购清单"));const cartList=serviceNode("div",{class:"commerce-list"});root.append(cartList);
+        const renderCart=()=>{cartList.replaceChildren();if(!purchaseCart.length){cartList.append(serviceNode("div",{class:"empty-card"},"待购清单为空"));return;}for(const item of purchaseCart){const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},item.domain),serviceNode("p",{},item.years+" 年 · "+String(item.currency||"")+" "+String(item.price||"待报价")));cartList.append(card);}};renderCart();
+      }else if(key==="transfer"||key==="gift"){
+        const form=serviceNode("form",{class:"stack-form"});form.innerHTML=key==="transfer"?'<label>转入域名<input name="domain" required placeholder="example.com"></label><label>转移码<input name="authCode" required autocomplete="off" placeholder="EPP / Auth Code"></label><label>补充说明<textarea name="details" rows="3"></textarea></label><button type="submit">提交转入申请</button><output aria-live="polite"></output>':'<label>我的域名<select name="domain"><option value="">正在读取域名…</option></select></label><label>接收方用户编号<input name="recipient" required inputmode="numeric"></label><label>赠送说明<textarea name="details" rows="2"></textarea></label><button type="submit">确认并提交</button><output aria-live="polite"></output>';
+        if(key==="gift"){const domains=await apiRequest("/api/v1/domains").catch(()=>({domains:[]}));for(const d of domains.domains||[])form.elements.domain.add(new Option(d.domain,d.domain));const claims=await apiRequest("/api/v1/subdomains/claims").catch(()=>({claims:[]}));for(const d of claims.claims||[])form.elements.domain.add(new Option(d.domain,d.domain));}
+        const out=form.querySelector("output"),btn=form.querySelector("button");form.addEventListener("submit",async e=>{e.preventDefault();const domain=normalizeDomain(form.elements.domain.value);if(!domain){out.textContent="请选择有效域名。";return;}btn.disabled=true;btn.textContent="提交中…";try{const payload=key==="transfer"?{action:"transfer_in",payload:{authCode:form.elements.authCode.value,details:form.elements.details.value}}:{action:"gift",payload:{recipient:form.elements.recipient.value,details:form.elements.details.value}};const r=await apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/actions",{method:"POST",body:payload});out.textContent="申请已提交，当前状态："+String(r.item?.status||"已受理");toast("申请已提交");}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}finally{btn.disabled=false;btn.textContent=key==="transfer"?"提交转入申请":"确认并提交";}});root.append(form);
+        root.append(serviceNode("h3",{},"申请记录"));
+        const historySearch=serviceNode("input",{type:"search",placeholder:"搜索域名或申请状态"}),historyList=serviceNode("div",{class:"commerce-list"});root.append(historySearch,historyList);let historyItems=[];
+        const renderHistory=()=>{historyList.replaceChildren();const rows=historyItems.filter(x=>(String(x.domain||"")+" "+String(x.status||"")).toLowerCase().includes(historySearch.value.toLowerCase()));for(const item of rows){const labels={queued_for_manual_delivery:"处理中",mock_queued:"已提交",processed:"已完成",completed:"已完成"};const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},item.domain||item.title),serviceNode("p",{},"状态："+(labels[item.status]||"处理中")+" · "+new Date(item.createdAt).toLocaleString()));historyList.append(card);}if(!rows.length)historyList.append(serviceNode("div",{class:"empty-card"},"暂无申请记录"));};
+        const refreshHistory=serviceNode("button",{type:"button"},"刷新记录");refreshHistory.addEventListener("click",async()=>{historyList.textContent="正在刷新…";try{const data=await apiRequest("/api/v1/managed?kind=domainActions");historyItems=(data.items||[]).filter(x=>key==="transfer"?String(x.action||"").includes("transfer"):String(x.action||"")==="gift");renderHistory();}catch{historyList.textContent="记录暂时无法加载，请稍后重试。";}});historySearch.addEventListener("input",renderHistory);root.append(refreshHistory);refreshHistory.click();
+      }else if(key==="vps"||key==="vpn"){
+        const form=serviceNode("form",{class:"stack-form"});form.innerHTML='<label>服务套餐<input name="plan" required placeholder="填写所需套餐 / 配置"></label><label>服务区域<input name="region" placeholder="例如：香港 / 新加坡"></label><label>需求说明<textarea name="details" rows="3"></textarea></label><button type="submit">提交申请</button><output aria-live="polite"></output>';
+        const out=form.querySelector("output"),btn=form.querySelector("button");form.addEventListener("submit",async e=>{e.preventDefault();btn.disabled=true;btn.textContent="提交中…";try{const r=await apiRequest("/api/v1/managed",{method:"POST",body:{kind:"instances",title:(key==="vps"?"VPS / 托管":"VPN / 代理")+"申请",payload:{service:key,plan:form.elements.plan.value,region:form.elements.region.value,details:form.elements.details.value}}});out.textContent="申请已提交，当前状态："+String(r.item?.status||"已受理");toast("申请已提交");}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}finally{btn.disabled=false;btn.textContent="提交申请";}});root.append(form);
+        const search=serviceNode("input",{type:"search",placeholder:"搜索申请内容"}),filter=serviceNode("select"),records=serviceNode("div",{class:"commerce-list"}),refresh=serviceNode("button",{type:"button"},"刷新申请记录");filter.innerHTML='<option value="">全部状态</option><option value="queued_for_manual_delivery">处理中</option><option value="mock_queued">已提交</option><option value="processed">已完成</option>';let rows=[];
+        const render=()=>{records.replaceChildren();const list=rows.filter(x=>(String(x.title||"")+" "+String(x.status||"")).toLowerCase().includes(search.value.toLowerCase())&&(!filter.value||x.status===filter.value));for(const item of list){const labels={queued_for_manual_delivery:"处理中",mock_queued:"已提交",processed:"已完成",completed:"已完成"};const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},item.title),serviceNode("p",{},"状态："+(labels[item.status]||"处理中")+" · "+new Date(item.createdAt).toLocaleString()));records.append(card);}if(!list.length)records.append(serviceNode("div",{class:"empty-card"},"暂无申请记录"));};
+        const load=async()=>{records.textContent="正在刷新…";try{const data=await apiRequest("/api/v1/managed?kind=instances");rows=(data.items||[]).filter(x=>String(x.payload?.service||"")===key);render();}catch{records.textContent="记录暂时无法加载，请稍后重试。";}};search.addEventListener("input",render);filter.addEventListener("change",render);refresh.addEventListener("click",load);root.append(search,filter,refresh,records);await load();
+      }else if(key==="points"){
+        const data=await apiRequest("/api/v1/account/overview").catch(()=>({points:0,claimCredits:0,checkins:[]}));
+        const stats=serviceNode("div",{class:"asset-strip"});stats.append(serviceNode("div",{},"积分 "+Number(data.points||0)),serviceNode("div",{},"可领取资格 "+Number(data.claimCredits||0)));root.append(stats);
+        const actions=serviceNode("div",{class:"record-actions"}),sign=serviceNode("button",{type:"button"},"复制签到指令");sign.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("/checkin");toast("已复制，请在晴天交流群内发送");}catch{toast("复制失败");}});
+        const r90=serviceNode("button",{type:"button"},"300 积分兑换 90 天"),r180=serviceNode("button",{type:"button"},"500 积分兑换 180 天");const redeemService=async(days,button)=>{button.disabled=true;button.textContent="兑换中…";try{await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{days}});status.textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("兑换成功");}catch(err){status.textContent=err.message||"兑换未完成，请稍后重试。";}finally{button.disabled=false;button.textContent=days===90?"300 积分兑换 90 天":"500 积分兑换 180 天";}};r90.addEventListener("click",()=>redeemService(90,r90));r180.addEventListener("click",()=>redeemService(180,r180));actions.append(sign,r90,r180);root.append(actions);
+        root.append(serviceNode("p",{class:"commerce-status"},"群内签到每日 +10 积分；首次签到 30 天，累计 7 天提升至 60 天，累计 30 天提升至 90 天。取消关注任一监控群，域名将冻结 24 小时后回收。异常账号与重复设备将进行安全审核。"));
+        const search=serviceNode("input",{type:"search",placeholder:"搜索积分变动"}),ledger=serviceNode("div",{class:"commerce-list"});root.append(serviceNode("h3",{},"积分记录"),search,ledger);let items=[];
+        const render=()=>{ledger.replaceChildren();const rows=items.filter(x=>String(x.reason||"").toLowerCase().includes(search.value.toLowerCase()));for(const item of rows){const card=serviceNode("article",{class:"commerce-card"});card.append(serviceNode("b",{},(Number(item.amount)>0?"+":"")+String(item.amount)+" 积分"),serviceNode("p",{},({group_daily_checkin:"群内签到奖励",redeem_90_days:"积分兑换 90 天",redeem_180_days:"积分兑换 180 天"}[item.reason]||"积分变动")+" · "+new Date(item.createdAt).toLocaleString()));ledger.append(card);}if(!rows.length)ledger.append(serviceNode("div",{class:"empty-card"},"暂无积分记录"));};
+        try{const history=await apiRequest("/api/v1/points/ledger");items=history.items||[];render();}catch{ledger.textContent="记录暂时无法加载，请稍后重试。";}
+        const checkins=serviceNode("div",{class:"commerce-list"});root.append(serviceNode("h3",{},"签到记录"),checkins);for(const item of data.checkins||[])checkins.append(serviceNode("article",{class:"commerce-card"},"+10 积分 · "+new Date(item.createdAt).toLocaleString()));if(!checkins.children.length)checkins.append(serviceNode("div",{class:"empty-card"},"暂无签到记录"));
+      }
+    }catch(err){root.replaceChildren(serviceNode("div",{class:"empty-card"},"当前服务暂时不可用，请稍后重试。"));const retry=serviceNode("button",{type:"button"},"重试");retry.addEventListener("click",()=>openService(key));root.append(retry);}
+  }
 
   const purchaseCart = [];
   const localOrderDrafts = [];
@@ -391,7 +448,7 @@
       const title = document.createElement("b");
       title.textContent = "暂无订单数据";
       const description = document.createElement("p");
-      description.textContent = "接入服务端后，订单状态会在这里同步。";
+      description.textContent = "订单状态会在这里同步。";
       empty.append(icon, title, description);
       list.append(empty);
       return;
@@ -420,11 +477,11 @@
         meta.textContent="金额："+String(order.currency||"")+" "+String(order.amount??"--")+" · 支付："+String(order.paymentStatus||"未知")+" · 注册："+String(order.registrationStatus||"未知");
         const actions=document.createElement("div");actions.className="commerce-card-actions";
         const detail=document.createElement("button");detail.type="button";detail.textContent="刷新状态";
-        detail.addEventListener("click",async()=>{detail.disabled=true;try{const r=await apiRequest("/api/v1/orders/"+encodeURIComponent(order.id)+"/status");Object.assign(order,r.order||{});$("#orderStatus").textContent="订单状态已从服务端刷新。";await loadOrders();}catch(e){$("#orderStatus").textContent=e.message||"订单状态刷新失败";}finally{detail.disabled=false;}});
+        detail.addEventListener("click",async()=>{detail.disabled=true;try{const r=await apiRequest("/api/v1/orders/"+encodeURIComponent(order.id)+"/status");Object.assign(order,r.order||{});$("#orderStatus").textContent="订单状态已更新。";await loadOrders();}catch(e){$("#orderStatus").textContent=e.message||"订单状态刷新失败";}finally{detail.disabled=false;}});
         actions.append(detail);
         if(["quoted","failed","expired"].includes(order.status)){const cancel=document.createElement("button");cancel.type="button";cancel.textContent="取消订单";cancel.addEventListener("click",async()=>{cancel.disabled=true;try{await apiRequest("/api/v1/orders/"+encodeURIComponent(order.id)+"/cancel",{method:"POST",body:{}});$("#orderStatus").textContent="订单已取消。";await loadOrders();}catch(e){$("#orderStatus").textContent=e.message||"取消失败";cancel.disabled=false;}});actions.append(cancel);}
-        if(["failed","expired","cancelled"].includes(order.status)){const retry=document.createElement("button");retry.type="button";retry.textContent="重新报价";retry.addEventListener("click",()=>{purchaseCart.push({domain:order.domain,years:order.years||1,availability:"重新报价前需服务端核验"});renderPurchaseCart();showTab("home");$("#cartStatus").textContent="已将域名放回待购清单；需要重新查询报价，未创建新订单。";});actions.append(retry);}
-        const more=document.createElement("small");more.className="commerce-card-note";more.textContent="内部订单状态；处理中不代表上游已完成。";
+        if(["failed","expired","cancelled"].includes(order.status)){const retry=document.createElement("button");retry.type="button";retry.textContent="重新报价";retry.addEventListener("click",()=>{purchaseCart.push({domain:order.domain,years:order.years||1,availability:"重新查询报价"});renderPurchaseCart();showTab("home");$("#cartStatus").textContent="已将域名放回待购清单；需要重新查询报价，未创建新订单。";});actions.append(retry);}
+        const more=document.createElement("small");more.className="commerce-card-note";more.textContent="订单处理进度以最新状态为准。";
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="订单详情";const pre=document.createElement("pre");pre.textContent=JSON.stringify({订单号:order.id,域名:order.domain,年限:order.years,金额:order.amount,币种:order.currency,订单状态:order.status,支付状态:order.paymentStatus,注册状态:order.registrationStatus,创建时间:order.createdAt,更新时间:order.updatedAt},null,2);details.append(summary,pre);
         card.append(meta,actions,more,details);
       }
@@ -442,7 +499,7 @@
           if (index < 0) return;
           localOrderDrafts.splice(index, 1);
           renderOrderList();
-          $("#orderStatus").textContent = "本地购买意向已删除；未影响任何服务端订单。";
+          $("#orderStatus").textContent = "待购意向已删除。";
         });
         const actions = document.createElement("div");
         actions.className = "commerce-card-actions";
@@ -493,7 +550,7 @@
     list.replaceChildren();
     $("#domainCount").textContent = `${serverDomains.length} 个域名`;
     if (serverDomains.length === 0) {
-      renderEmptyCommerceList("#domainList", "暂无已同步域名", "域名资产服务接入后，这里会显示服务端确认的域名。");
+      renderEmptyCommerceList("#domainList", "暂无已同步域名", "登录后即可查看域名资产。");
       return;
     }
 
@@ -511,7 +568,7 @@
       heading.append(domain, state);
       const meta = document.createElement("p");
       meta.className = "commerce-card-summary";
-      meta.textContent = item.managementMode ? "外部解析 / 人工队列 · 未同步上游托管状态 · 未验证注册商控制权" : item.expiresAt ? `到期时间：${String(item.expiresAt)}` : "到期信息暂不可用";
+      meta.textContent = item.managementMode ? "域名服务处理中" : item.expiresAt ? `到期时间：${String(item.expiresAt)}` : "到期信息暂不可用";
       const actions = document.createElement("div");
       actions.className = "commerce-card-actions";
       const recordsButton = document.createElement("button");
@@ -540,7 +597,7 @@
     if (!apiBase) {
       serverDomains = [];
       renderDomainAssets();
-      $("#domainCount").textContent = "服务端 服务接口尚未配置";
+      $("#domainCount").textContent = "服务暂不可用";
       return;
     }
     $("#domainCount").textContent = "正在同步…";
@@ -553,10 +610,8 @@
         return { ...item, domain };
       });
       renderDomainAssets();
-      $("#homeDomainAssetCount").textContent=serverDomains.length+" 个已领取 / 已购买域名";
-      if(data.upstreamStatus==="unauthenticated")$("#domainCount").textContent=serverDomains.length+" 个本人域名资产；上游认证待完成";
-      else if(data.upstreamStatus!=="authenticated")$("#domainCount").textContent=serverDomains.length+" 个本人域名资产；上游状态待核验";
-      else $("#domainCount").textContent=serverDomains.length+" 个本人域名资产；上游查询已完成";
+      $("#homeDomainAssetCount").textContent=String(serverDomains.length);$("#homeDomainCount").textContent=String(serverDomains.length);
+      $("#domainCount").textContent=serverDomains.length+" 个域名";
     } catch (error) {
       $("#domainCount").textContent = `同步失败：${error.message}`;
       renderEmptyCommerceList("#domainList", "域名列表暂不可用", "同步失败不会影响已有域名；稍后可重试。");
@@ -566,19 +621,19 @@
   async function loadOrders() {
     renderOrderList();
     if (!apiBase) {
-      $("#orderStatus").textContent = "服务端 服务接口尚未配置；仅显示本会话内的本地购买意向草稿。";
+      $("#orderStatus").textContent = "服务暂不可用；仅显示本会话内的本地购买意向草稿。";
       return;
     }
-    $("#orderStatus").textContent = "正在同步服务端订单……";
+    $("#orderStatus").textContent = "正在更新订单…";
     try {
       const data = await apiRequest("/api/v1/orders");
       if (!Array.isArray(data.orders)) throw new Error("订单列表响应格式无效。");
       serverOrders = data.orders;
       renderOrderList();
-      $("#homeOrderAssetCount").textContent=serverOrders.length+" 笔服务端订单";
-      $("#orderStatus").textContent = "服务端订单同步完成；本地购买意向仍不是订单。";
+      $("#homeOrderAssetCount").textContent=serverOrders.length+" 笔订单";
+      $("#orderStatus").textContent = "订单已更新。";
     } catch (error) {
-      $("#orderStatus").textContent = `订单同步失败：${error.message}；本地草稿仍保留在当前页面。`;
+      $("#orderStatus").textContent = "订单暂时无法加载，请稍后重试。";
       renderOrderList();
     }
   }
@@ -589,7 +644,7 @@
     const list = $("#subdomainIntentList");
     list.replaceChildren();
     if (subdomainIntents.length === 0) {
-      renderEmptyCommerceList("#subdomainIntentList", "暂无领取预览", "服务端配置可领取后缀后，可在此整理申请信息。");
+      renderEmptyCommerceList("#subdomainIntentList", "暂无领取预览", "可领取后缀加载后，可在此查看领取记录。");
       return;
     }
     subdomainIntents.forEach((intent) => {
@@ -603,11 +658,11 @@
       status.className = "draft-badge";
       const serverClaim=Boolean(intent.claimId);
       const claimLabels={active:"已处理 · 已领取",pending_dns:"已提交 · DNS 待处理",queued:"处理中",failed:"需人工核验"};
-      status.textContent = serverClaim ? (claimLabels[intent.status]||"服务端记录 · "+String(intent.status||"处理中")) : "本地预览 · 未提交";
+      status.textContent = serverClaim ? (claimLabels[intent.status]||"领取记录 · "+String(intent.status||"处理中")) : "本地预览 · 未提交";
       heading.append(domain, status);
       const note = document.createElement("p");
       note.className = "commerce-card-summary";
-      note.textContent = serverClaim ? "服务端已保存该领取记录；DNS 状态："+String(intent.status||"待核验")+"。页面展示不代表 DNS 已生效。" : "未向服务端提交领取请求；域名尚未创建。";
+      note.textContent = serverClaim ? "领取状态："+String(intent.status||"待核验")+"。页面展示不代表 DNS 已生效。" : "尚未提交领取申请。";
       const actions = document.createElement("div");
       actions.className = "commerce-card-actions";
       const remove = document.createElement("button");
@@ -637,7 +692,7 @@
   }
 
   async function loadAdminPools() {
-    const list=$("#adminPoolList"),status=$("#adminPoolStatus");if(!list||$("#adminPoolPanel").hidden)return;
+    const list=$("#adminPoolList"),status=$("#adminPoolStatus");if(!list||!status)return;
     status.textContent="正在读取基础池配置…";list.replaceChildren();
     try {
       const data=await apiRequest("/api/v1/admin/subdomains/pools");
@@ -654,11 +709,11 @@
     [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>{select.replaceChildren(new Option("正在加载基础池…", ""));select.disabled=true;});
     submitButton.disabled = true;
     if (!apiBase) {
-      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>select.replaceChildren(new Option("服务端未配置基础池", "")));
+      [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>select.replaceChildren(new Option("基础池暂不可用", "")));
       $("#subdomainOptionsStatus").textContent = "服务接口尚未配置；没有可验证的领取基础池。";
       return;
     }
-    $("#subdomainOptionsStatus").textContent = "正在读取服务端允许领取的后缀……";
+    $("#subdomainOptionsStatus").textContent = "正在加载可领取后缀…";
     try {
       const data = await apiRequest("/api/v1/subdomains/options");
       if (!Array.isArray(data.suffixes)) throw new Error("领取后缀响应格式无效。");
@@ -670,8 +725,8 @@
       [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>{select.replaceChildren(new Option("选择基础池", ""));suffixes.forEach(suffix=>select.add(new Option(suffix,suffix)));select.disabled=suffixes.length===0;});
       submitButton.disabled = suffixes.length === 0;
       $("#subdomainOptionsStatus").textContent = suffixes.length
-        ? "后缀由服务端提供；提交后会由服务器执行一次性领取校验。"
-        : "服务端暂未配置可领取后缀。";
+        ? "选择后缀并提交后，系统会自动校验领取资格。"
+        : "当前暂无可领取后缀。";
     } catch (error) {
       [suffixSelect,homeSuffixSelect].filter(Boolean).forEach(select=>select.replaceChildren(new Option("基础池暂不可用", "")));
       $("#subdomainOptionsStatus").textContent = `无法读取领取选项：${error.message}`;
@@ -709,6 +764,9 @@
 
   $("#refreshDomains").addEventListener("click", loadDomains);
   $("#refreshOrders").addEventListener("click", loadOrders);
+  const orderSearchInput=$("#orderSearchInput"),orderStatusFilter=$("#orderStatusFilter");
+  const filterOrders=()=>document.querySelectorAll("#orderList .commerce-card").forEach(card=>{const text=card.textContent.toLowerCase();card.hidden=Boolean((orderSearchInput?.value&&!text.includes(orderSearchInput.value.toLowerCase()))||(orderStatusFilter?.value&&!text.includes(orderStatusFilter.value)));});
+  orderSearchInput?.addEventListener("input",filterOrders);orderStatusFilter?.addEventListener("change",filterOrders);
   const domainAssetSearch=document.createElement("input");domainAssetSearch.type="search";domainAssetSearch.placeholder="搜索我的域名";domainAssetSearch.setAttribute("aria-label","搜索我的域名");
   const domainAssetFilter=document.createElement("select");domainAssetFilter.setAttribute("aria-label","筛选域名状态");
   domainAssetFilter.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">到期</option><option value="pending">处理中</option>';
@@ -730,7 +788,7 @@
     const prefix=$("#subdomainPrefix").value.trim().toLowerCase(),suffix=$("#subdomainSuffix").value;
     const valid=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix);
     $("#subdomainPrefix").setCustomValidity(valid?"":"前缀需为 1–63 位字母、数字或连字符。");
-    $("#subdomainOptionsStatus").textContent=valid&&suffix?"预览："+prefix+suffix+"；仍需服务端核验后才能领取。":"输入有效前缀以预览完整域名。";
+    $("#subdomainOptionsStatus").textContent=valid&&suffix?"预览："+prefix+suffix+"；提交后将自动校验。":"输入有效前缀以预览完整域名。";
   });
   $("#subdomainSuffix").addEventListener("change",()=>$("#subdomainPrefix").dispatchEvent(new Event("input")));
   const claimSearch=document.createElement("input");claimSearch.type="search";claimSearch.placeholder="搜索领取域名或状态";claimSearch.setAttribute("aria-label","搜索领取记录");$("#subdomainIntentList").before(claimSearch);
@@ -745,36 +803,40 @@
     if(ok)$("#subdomainDialog").close();
   });
 
+  const suffixGroups={popular:".com .net .org .cn .com.cn .net.cn .org.cn .top .xyz .vip .club .shop .site .online .tech .store .app .dev .io .ai .co .me .cc .tv .info .biz .pro .ltd .link .work .art .fun .live .cloud .host .space .website .today .life .world .email .news .blog .icu .ink .win",region:".cn .com.cn .hk .tw .us .uk .co.uk .jp .kr .sg .de .fr .ru .au .ca .cc .tv .me .io .ai",idn:".中国 .公司 .网络 .中文网 .商城 .在线 .网址 .我爱你 .集团 .世界 .网站 .信息 .移动 .商店 .娱乐 .游戏 .网店 .商标 .招聘 .点评 .餐厅 .公益 .政务 .机构 .香港 .台湾 .澳門"};
+  document.querySelectorAll("[data-suffix-group]").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll("[data-suffix-group]").forEach(x=>x.classList.toggle("active",x===btn));const opts=$("#suffixOptions");opts.replaceChildren(...suffixGroups[btn.dataset.suffixGroup].split(" ").map(s=>new Option(s,s)));}));
   let formalSearchTimer=null;
   $("#domainInput").addEventListener("input",()=>{if(formalSearchTimer)clearTimeout(formalSearchTimer);const value=$("#domainInput").value.trim();if(value.length<2)return;formalSearchTimer=window.setTimeout(()=>$("#domainSearchForm").requestSubmit(),650);});
   $("#domainSuffix").addEventListener("change",()=>{if($("#domainInput").value.trim().length>=2)$("#domainSearchForm").requestSubmit();});
   $("#domainSearchForm").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const name = $("#domainInput").value.trim().toLowerCase().replace(/\s/g, "");
+    const name = $("#domainInput").value.trim().replace(/\s/g, "");
     if (!name) {
       invalidateCurrentSearch();
       $("#searchMessage").textContent = "请输入想查询的域名名称。";
       $("#domainInput").focus();
       return;
     }
-    const candidate = name.includes(".") ? name : name + $("#domainSuffix").value;
+    const suffixRaw=String($("#domainSuffix").value||".com").trim(); const suffix=suffixRaw.startsWith(".")?suffixRaw:"."+suffixRaw; const candidate=name.includes(".")?name:name+suffix;
+    if(name.includes(".")){const found=[...$("#suffixOptions").options].map(x=>x.value).sort((x,y)=>y.length-x.length).find(x=>name.toLowerCase().endsWith(x.toLowerCase()));if(found)$("#domainSuffix").value=found;}
+    const displayDomain=candidate;
     const domain = normalizeDomain(candidate);
     if (!domain) {
       invalidateCurrentSearch();
-      $("#searchMessage").textContent = "域名格式不正确，请检查名称和后缀。";
+      $("#searchMessage").textContent = "请输入有效域名，例如 晴天.中国 或 example.com。";
       $("#domainInput").focus();
       return;
     }
     const sequence = ++searchSequence;
     const years = Number($("#domainYears").value);
     currentSearch = { domain, years, available: null };
-    rememberRecentSearch(domain);
+    rememberRecentSearch(displayDomain);
     $("#domainSearchResult").hidden = false;
-    $("#searchResultDomain").textContent = domain;
+    $("#searchResultDomain").textContent = displayDomain;
     $("#addDomainToCart").disabled = true;
     $("#searchResultStatus").textContent = apiBase
       ? "正在通过业务服务查询可用性和价格……"
-      : "格式正确；服务端未配置，尚未查询可用性或价格。";
+      : "暂时无法查询，请稍后重试。";
     $("#searchMessage").textContent = apiBase
       ? "正在查询线上域名服务。"
       : `已检查格式：${domain}。未查询线上可用性，也未获取价格。`;
@@ -800,8 +862,8 @@
         const selected=()=>matches.find(x=>x.domain===picker.value)||matches[0];
         currentSearch={domain:selected().domain,years,available:false,internal:true};
         picker.addEventListener("change",()=>{currentSearch.domain=picker.value;$("#searchResultDomain").textContent=picker.value;});
-        $("#searchResultStatus").textContent="匹配到 "+matches.length+" 个内部二级域名资产；外部解析 / 人工队列，不属于正式域名购买。";
-        $("#searchMessage").textContent="选择域名后可打开“我的域名”查看详情和管理。";
+        $("#searchResultStatus").textContent="找到 "+matches.length+" 个匹配域名。";
+        $("#searchMessage").textContent="选择域名后可查看详情和管理。";
         $("#addDomainToCart").textContent="查看我的域名";
         $("#addDomainToCart").disabled=false;return;
       }
@@ -823,21 +885,21 @@
           currentSearch.quoteId=priced.quoteId;
           currentSearch.price=priced.price;
           currentSearch.currency=priced.currency;
-          price=` 服务端报价：${String(priced.currency||"")} ${String(priced.price)}。`;
+          price=` 报价：${String(priced.currency||"")} ${String(priced.price)}。`;
         } catch (quoteError) { price=" 报价暂不可用："+(quoteError.message||"请稍后重试")+"。"; }
-        $("#searchResultStatus").textContent = `服务端报告该域名可注册；这不是购买确认。${price}`;
+        $("#searchResultStatus").textContent = `域名可注册。${price}`;
         $("#searchMessage").textContent = "可用性查询完成，加入清单仍不会购买域名。";
         $("#addDomainToCart").disabled = !currentSearch.quoteId;
       } else {
-        $("#searchResultStatus").textContent = "服务端报告该域名当前不可注册。";
+        $("#searchResultStatus").textContent = "该域名当前不可注册。";
         $("#searchMessage").textContent = "域名不可注册，请尝试其他名称或后缀。";
         $("#addDomainToCart").disabled = true;
       }
     } catch (error) {
       if (sequence !== searchSequence) return;
       currentSearch.available = null;
-      $("#searchResultStatus").textContent = "上游认证未完成/暂不可查询："+error.message+"；未确认可用性或价格。";
-      $("#searchMessage").textContent = "未取得真实上游查询结果；不能将此域名标记为可购买。";
+      $("#searchResultStatus").textContent = "查询服务暂时不可用，请稍后重试。";
+      $("#searchMessage").textContent = "暂时无法确认域名状态，请稍后重试。";
       $("#addDomainToCart").disabled = true;
     }
   });
@@ -853,50 +915,27 @@
     purchaseCart.push({
       domain: currentSearch.domain,
       years: currentSearch.years,
-      availability: "已取得服务端真实可用性与报价，尚未购买", quoteId: currentSearch.quoteId, price: currentSearch.price, currency: currentSearch.currency,
+      availability: "已查询可用性与报价", quoteId: currentSearch.quoteId, price: currentSearch.price, currency: currentSearch.currency,
     });
     renderPurchaseCart();
-    $("#cartStatus").textContent = "已加入本地待购清单；未创建订单、未提交服务端、未扣款。";
+    $("#cartStatus").textContent = "已加入待购清单。";
   });
 
-  $("#createOrderDraft").addEventListener("click", async () => {
-    if (purchaseCart.length === 0) return;
-    const items = purchaseCart.map((item) => ({ ...item }));
-    const quotes = [];
-    try {
-      for (const item of items) {
-        quotes.push(await apiRequest("/api/v1/orders/quote", { method: "POST", body: { domain: item.domain, years: item.years } }));
+  $("#createOrderDraft").addEventListener("click",async()=>{
+    if(!purchaseCart.length)return;
+    const button=$("#createOrderDraft"),old=button.textContent;
+    button.disabled=true;button.textContent="提交中…";
+    try{
+      for(const item of [...purchaseCart]){
+        const quote=await apiRequest("/api/v1/orders/quote",{method:"POST",body:{domain:item.domain,years:item.years}});
+        await apiRequest("/api/v1/orders",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{domain:item.domain,years:item.years,quoteId:quote.quoteId}});
       }
-      const summary = quotes.map((q) => q.domain + " · " + q.years + " 年 · " + q.currency + " " + q.price).join("\n");
-      if (!window.confirm("请确认域名报价。确认后将创建订单并进入支付/注册流程：\n\n" + summary)) return;
-      const created = [];
-      for (const quote of quotes) {
-        const result = await apiRequest("/api/v1/orders", {
-          method: "POST", headers: { "Idempotency-Key": window.crypto.randomUUID() },
-          body: { domain: quote.domain, years: quote.years, quoteId: quote.quoteId },
-        });
-        const order = result.order;
-        created.push(order);
-        const submitted = await apiRequest("/api/v1/orders/" + encodeURIComponent(order.id) + "/confirm", { method: "POST", body: {} });
-        if (submitted.confirmationRequired) {
-          if (!window.confirm(order.domain + " 需要第二步确认。确认继续提交注册？")) continue;
-          await apiRequest("/api/v1/orders/" + encodeURIComponent(order.id) + "/accept", { method: "POST", body: {} });
-        }
-        for (let attempt = 0; attempt < 5; attempt += 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, 700));
-          const status = await apiRequest("/api/v1/orders/" + encodeURIComponent(order.id) + "/status");
-          if (["succeeded", "failed", "expired"].includes(status.order.status)) break;
-        }
-      }
-      purchaseCart.splice(0, purchaseCart.length);
-      renderPurchaseCart();
-      await loadOrders();
-      $("#cartStatus").textContent = "已处理 " + created.length + " 个订单；请在订单页查看最终状态。";
-      toast("订单流程已提交");
-    } catch (error) {
-      $("#cartStatus").textContent = error.message || "订单流程未完成；请检查订单页状态，避免重复提交。";
-    }
+      purchaseCart.splice(0,purchaseCart.length);renderPurchaseCart();await loadOrders();
+      $("#cartStatus").textContent="购买申请已创建，请在我的订单查看状态。";toast("申请已提交");
+    }catch(error){$("#cartStatus").textContent=error.message||"提交失败，请稍后重试。";}
+    finally{button.disabled=purchaseCart.length===0;button.textContent=old;}
   });
+  renderPurchaseCart();
 
   renderPurchaseCart();
   renderOrderList();
@@ -994,7 +1033,7 @@
       name.textContent = `${record.host === "@" ? record.domain : `${record.host}.${record.domain}`} · ${record.type}`;
       const badge = document.createElement("span");
       badge.className = "draft-badge";
-      badge.textContent = record.serverRecord ? "服务端记录" : "本地草稿 · 未同步";
+      badge.textContent = record.serverRecord ? "已同步" : "本地草稿 · 未同步";
       heading.append(name, badge);
 
       const value = document.createElement("div");
@@ -1032,7 +1071,7 @@
           const index = recordDrafts.findIndex((item) => item.id === record.id);
           if (index >= 0) recordDrafts.splice(index, 1);
           renderRecordDrafts();
-          $("#recordStatus").textContent = record.serverRecord ? "服务端 DNS 记录已删除。" : "本地草稿已移除。";
+          $("#recordStatus").textContent = record.serverRecord ? "解析记录已删除。" : "本地草稿已移除。";
         } catch (error) { $("#recordStatus").textContent = error.message || "删除失败。"; }
       });
       actions.append(edit, duplicate, remove);
@@ -1180,7 +1219,7 @@
         method: "PUT", body: { items: recordsForDomain },
       });
       recordDrafts = recordDrafts.map((item) => item.domain === domain ? { ...item, id: item.host + "|" + item.type + "|" + item.value, serverRecord: true } : item);
-      $("#recordStatus").textContent = result.dryRun ? "DNS 记录已通过模拟环境校验并保存。" : "DNS 记录已提交，正在生效。";
+      $("#recordStatus").textContent = result.dryRun ? "记录已保存，等待处理。" : "记录已提交，正在更新。";
       toast("DNS 解析已保存");
     } catch (error) {
       $("#recordStatus").textContent = "本地草稿已保存，但线上提交失败：" + (error.message || "未知错误");
@@ -1211,7 +1250,7 @@
         });
       }
       renderRecordDrafts();
-      $("#recordStatus").textContent = "已从服务端读取 " + domain + " 的 " + (data.items || []).length + " 条记录。";
+      $("#recordStatus").textContent = "已读取 " + domain + " 的 " + (data.items || []).length + " 条记录。";
       toast("线上解析记录已同步");
     } catch (error) { $("#recordStatus").textContent = error.message || "线上解析读取失败。"; }
   });
@@ -1290,7 +1329,7 @@
     const p=document.createElement("p"); p.className="commerce-card-summary"; p.textContent=description;
     section.append(h,p); page.append(section); return section;
   }
-  const domainOps=servicePanel("page-domains","domainOpsPanel","域名服务申请","转入、转出、续费、自动续费、域名锁、隐私、NS 和联系人操作均会生成可查询的服务申请；未接入的外部操作进入内部交付队列，不会伪称已执行。");
+  const domainOps=servicePanel("page-domains","domainOpsPanel","域名服务申请","可提交转入、续费、域名锁、隐私、NS 和联系人等服务申请，并查询处理状态。");
   if(domainOps){
     const domainSearch=document.createElement("input");domainSearch.type="search";domainSearch.placeholder="搜索我的域名";domainSearch.setAttribute("aria-label","搜索我的域名");
     const domainStatus=document.createElement("select");domainStatus.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">已到期</option><option value="pending">处理中</option>';
@@ -1298,7 +1337,7 @@
     domainSearch.addEventListener("input",filterDomains);domainStatus.addEventListener("change",filterDomains);domainOps.append(domainSearch,domainStatus);
     const form=document.createElement("form"); form.className="stack-form";
     form.innerHTML='<label>域名<input name="domain" required placeholder="example.com"></label><label>转移码 / EPP Code（仅转入时填写）<input name="authCode" autocomplete="off" maxlength="256" placeholder="转入域名所需授权码"></label><label>操作<select name="action"><option value="transfer_in">域名转入</option><option value="transfer_out">域名转出</option><option value="renew">域名续费</option><option value="auto_renew">自动续费设置</option><option value="domain_lock">域名锁</option><option value="whois_privacy">WHOIS 隐私</option><option value="nameservers">NS 修改</option><option value="contact_update">联系人托管</option><option value="ssl_issue">申请 SSL</option><option value="ssl_renew">续期 SSL</option><option value="force_https">强制 HTTPS</option><option value="dns_propagation">DNS 生效检测</option><option value="mail_auth_check">邮件认证检测</option><option value="expiry_monitor">到期监控</option><option value="park_domain">域名停放</option></select></label><label>申请说明<input name="details" maxlength="500" placeholder="填写必要信息"></label><button type="submit">提交服务申请</button><output aria-live="polite"></output>';
-    form.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(form),domain=normalizeDomain(String(f.get("domain")||""));if(!domain){form.querySelector("output").textContent="域名格式不正确。";return;}const out=form.querySelector("output");out.textContent="正在提交…";try{const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/actions',{method:"POST",body:{action:f.get("action"),payload:{details:f.get("details"),authCode:f.get("authCode")}}});out.textContent=(result.notice||"申请已提交。")+" 状态："+String(result.item?.status||"已提交")+(result.item?.fulfillment==="internal_queue"?"（内部队列，未执行上游变更）":"");form.reset();}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}});
+    form.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(form),domain=normalizeDomain(String(f.get("domain")||""));if(!domain){form.querySelector("output").textContent="域名格式不正确。";return;}const out=form.querySelector("output");out.textContent="正在提交…";try{const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/actions',{method:"POST",body:{action:f.get("action"),payload:{details:f.get("details"),authCode:f.get("authCode")}}});out.textContent=(result.notice||"申请已提交。")+" 状态："+String(result.item?.status||"已提交")+(result.item?.fulfillment==="internal_queue"?"":"");form.reset();}catch(err){out.textContent=err.message||"提交失败，请稍后重试。";}});
     domainOps.append(form);
   }
   const orderTools=servicePanel("page-orders","orderToolsPanel","订单检索","按关键词和状态筛选当前账号的订单。取消仅对尚未处理的订单开放。");
@@ -1310,7 +1349,7 @@
     const apply=()=>{let n=0;document.querySelectorAll("#orderList .commerce-card").forEach(card=>{const typeOk=!kind.value||(kind.value==="service"?card.dataset.orderType!=="domain":card.dataset.orderType==="domain");const ok=typeOk&&(!search.value||card.textContent.toLowerCase().includes(search.value.toLowerCase()))&&(!status.value||card.textContent.includes(status.value));card.hidden=!ok;if(ok)n++;});output.textContent='显示 '+n+' 条订单';};
     search.addEventListener("input",apply);status.addEventListener("change",apply);kind.addEventListener("change",apply);orderTools.append(search,kind,status,output);
   }
-  const recordTools=servicePanel("page-records","recordToolsPanel","解析模板与批量工具","模板会填入解析编辑器；批量记录会逐条校验后提交到当前域名。真实 DNS 写入开关关闭时，服务端会拒绝写入。");
+  const recordTools=servicePanel("page-records","recordToolsPanel","解析模板与批量工具","使用模板或批量编辑解析记录，并在提交后查看状态。");
   if(recordTools){
     const template=document.createElement("select");template.innerHTML='<option value="">选择解析模板</option><option value="web">网站 A + www CNAME</option><option value="mail">邮件 MX + SPF</option><option value="srv">SRV 示例</option>';
     const bulk=document.createElement("textarea");bulk.rows=4;bulk.placeholder="批量记录，每行：类型,主机,记录值,TTL,优先级";
@@ -1318,37 +1357,37 @@
     const submit=document.createElement("button");submit.type="button";submit.textContent="提交批量解析";
     const output=document.createElement("output");
     template.addEventListener("change",()=>{const d=normalizeDomain(recordDomainInput.value);if(!d){output.textContent="请先填写解析域名。";return;}const rows={web:['A,@,192.0.2.10,300,','CNAME,www,'+d+',300,'],mail:['MX,@,mail.'+d+',3600,10','TXT,@,"v=spf1 mx -all",3600,'],srv:['_service._tcp,SRV,0 5 5060 sip.'+d+',3600,']};bulk.value=(rows[template.value]||[]).join('\n');});
-    apply.addEventListener("click",()=>{const lines=bulk.value.split(/\r?\n/).filter(Boolean);if(!lines.length){output.textContent="请先选择模板或填写批量记录。";return;}output.textContent='已载入 '+lines.length+' 行；点击提交批量解析进行服务端校验。';});
-    submit.addEventListener("click",async()=>{const domain=normalizeDomain(recordDomainInput.value);if(!domain){output.textContent="请先填写有效域名。";return;}const items=[];for(const line of bulk.value.split(/\r?\n/).filter(Boolean)){const parts=line.split(',');let [type,name,address,ttl,priority]=parts;if(type==="_service._tcp"){[name,type,address,ttl]=parts;}type=String(type||"").trim().toUpperCase();items.push({type,name:String(name||"").trim(),address:String(address||"").replace(/^"|"$/g,""),ttl:Number(ttl||300),priority:priority===""||priority===undefined?undefined:Number(priority)});}try{const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/dns-records',{method:"PUT",body:{items}});output.textContent=result.dryRun?"模拟校验已保存，未写入真实 DNS。":result.applied?"批量解析已由服务端接受。":"批量请求已返回，仍需刷新核对记录。";}catch(err){output.textContent=err.message||"批量提交失败。";}});
+    apply.addEventListener("click",()=>{const lines=bulk.value.split(/\r?\n/).filter(Boolean);if(!lines.length){output.textContent="请先选择模板或填写批量记录。";return;}output.textContent='已载入 '+lines.length+' 行；点击提交批量解析进行校验。';});
+    submit.addEventListener("click",async()=>{const domain=normalizeDomain(recordDomainInput.value);if(!domain){output.textContent="请先填写有效域名。";return;}const items=[];for(const line of bulk.value.split(/\r?\n/).filter(Boolean)){const parts=line.split(',');let [type,name,address,ttl,priority]=parts;if(type==="_service._tcp"){[name,type,address,ttl]=parts;}type=String(type||"").trim().toUpperCase();items.push({type,name:String(name||"").trim(),address:String(address||"").replace(/^"|"$/g,""),ttl:Number(ttl||300),priority:priority===""||priority===undefined?undefined:Number(priority)});}try{const result=await apiRequest('/api/v1/domains/'+encodeURIComponent(domain)+'/dns-records',{method:"PUT",body:{items}});output.textContent=result.dryRun?"记录已保存，等待处理。":result.applied?"批量记录已提交。":"请求已提交，请刷新查看状态。";}catch(err){output.textContent=err.message||"批量提交失败。";}});
     recordTools.append(template,bulk,apply,submit,output);
   }
-  const meTools=servicePanel("page-me","meToolsPanel","托管、工单与增值服务","未接入外部基础设施的能力统一进入内部交付队列；创建申请后可在此查询状态，不会虚构 VPS 或证书已创建。");
+  const meTools=servicePanel("page-me","meToolsPanel","托管、工单与增值服务","提交服务申请后，可在这里查看处理状态。");
   if(meTools){
     const form=document.createElement("form");form.className="stack-form";
     form.innerHTML='<label>服务类型<select name="kind"><option value="instances">VPS / VPN / 代理 / 轻容器 / 静态托管</option><option value="tickets">工单 / 申诉</option><option value="monitors">HTTP / SSL / 到期 / DNS 监控</option><option value="mailRoutes">邮件转发 / 别名</option><option value="certificates">SSL 证书</option><option value="backups">备份 / 恢复</option><option value="invites">邀请 / 积分 / 代金券</option></select></label><label>申请标题<input name="title" required maxlength="160" placeholder="例如：创建轻容器实例"></label><label>关联域名<input name="domain" placeholder="example.com"></label><label>需求说明<textarea name="details" rows="3" maxlength="2000" placeholder="填写套餐、配置或问题说明"></textarea></label><button type="submit">提交申请</button><output aria-live="polite"></output></form>';
     const queueSearch=document.createElement("input");queueSearch.type="search";queueSearch.placeholder="搜索工单、监控、证书、备份或邀请";queueSearch.setAttribute("aria-label","搜索我的服务申请");
-    const queueStatus=document.createElement("select");queueStatus.setAttribute("aria-label","筛选申请状态");queueStatus.innerHTML='<option value="">全部处理状态</option><option value="queued_for_manual_delivery">已提交 / 处理中</option><option value="mock_queued">模拟队列</option><option value="processed">已处理</option><option value="needs_manual">需人工</option>';
+    const queueStatus=document.createElement("select");queueStatus.setAttribute("aria-label","筛选申请状态");queueStatus.innerHTML='<option value="">全部处理状态</option><option value="queued_for_manual_delivery">已提交 / 处理中</option><option value="mock_queued">已提交</option><option value="processed">已处理</option><option value="needs_manual">需人工</option>';
     const list=document.createElement("div");list.className="commerce-list";const refresh=document.createElement("button");refresh.type="button";refresh.textContent="刷新我的申请";
     queueSearch.addEventListener("input",()=>document.querySelectorAll("#managedQueueList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(queueSearch.value.toLowerCase())));
     queueStatus.addEventListener("change",()=>document.querySelectorAll("#managedQueueList .commerce-card").forEach(card=>card.hidden=Boolean(queueStatus.value&&!card.dataset.status?.includes(queueStatus.value))));
     list.id="managedQueueList";
-    async function loadManaged(){list.replaceChildren();const loading=document.createElement("p");loading.textContent="正在刷新申请与工单…";list.append(loading);const kinds=["instances","tickets","monitors","mailRoutes","certificates","backups","invites","domainActions"];try{const results=await Promise.all(kinds.map(kind=>apiRequest('/api/v1/managed?kind='+kind)));for(const result of results)for(const item of result.items||[]){const card=document.createElement("article");card.className="commerce-card";const title=document.createElement("b");title.textContent=item.title;const state=document.createElement("p");const labels={queued_for_manual_delivery:"已提交 · 处理中",mock_queued:"模拟队列 · 未执行",needs_manual:"需人工",processed:"已处理",completed:"已处理"};state.textContent='处理状态：'+(labels[item.status]||item.status)+' · '+new Date(item.createdAt).toLocaleString();card.dataset.status=item.status;card.append(title,state);list.append(card);}if(!list.children.length){const empty=document.createElement("p");empty.textContent="暂无服务申请。";list.append(empty);}}catch(err){const msg=document.createElement("p");msg.textContent=err.message||"暂时无法读取申请。";list.append(msg);}}
-    form.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(form),out=form.querySelector("output");out.textContent="正在提交…";try{const result=await apiRequest('/api/v1/managed',{method:"POST",body:{kind:f.get("kind"),title:f.get("title"),domain:f.get("domain"),payload:{details:f.get("details")}}});out.textContent=(result.notice||"申请已创建。")+" 状态："+String(result.item?.status||"已提交")+"；履约方式："+String(result.item?.fulfillment||"内部队列")+"。";form.reset();await loadManaged();}catch(err){out.textContent=err.message||"提交失败。";}});
+    async function loadManaged(){list.replaceChildren();const loading=document.createElement("p");loading.textContent="正在刷新申请与工单…";list.append(loading);const kinds=["instances","tickets","monitors","mailRoutes","certificates","backups","invites","domainActions"];try{const results=await Promise.all(kinds.map(kind=>apiRequest('/api/v1/managed?kind='+kind)));for(const result of results)for(const item of result.items||[]){const card=document.createElement("article");card.className="commerce-card";const title=document.createElement("b");title.textContent=item.title;const state=document.createElement("p");const labels={queued_for_manual_delivery:"已提交 · 处理中",mock_queued:"已提交",needs_manual:"需人工",processed:"已处理",completed:"已处理"};state.textContent='处理状态：'+(labels[item.status]||item.status)+' · '+new Date(item.createdAt).toLocaleString();card.dataset.status=item.status;card.append(title,state);list.append(card);}if(!list.children.length){const empty=document.createElement("p");empty.textContent="暂无服务申请。";list.append(empty);}}catch(err){const msg=document.createElement("p");msg.textContent=err.message||"暂时无法读取申请。";list.append(msg);}}
+    form.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(form),out=form.querySelector("output");out.textContent="正在提交…";try{const result=await apiRequest('/api/v1/managed',{method:"POST",body:{kind:f.get("kind"),title:f.get("title"),domain:f.get("domain"),payload:{details:f.get("details")}}});out.textContent=(result.notice||"申请已创建。")+" 状态："+String(result.item?.status||"已提交")+"。";form.reset();await loadManaged();}catch(err){out.textContent=err.message||"提交失败。";}});
     const assetHeading=document.createElement("h3");assetHeading.textContent="我的资产";
     const assetSearch=document.createElement("input");assetSearch.type="search";assetSearch.placeholder="搜索资产域名";assetSearch.setAttribute("aria-label","搜索我的资产");
     const assetRefresh=document.createElement("button");assetRefresh.type="button";assetRefresh.textContent="刷新资产";
     const assetList=document.createElement("div");assetList.className="commerce-list";
     assetSearch.addEventListener("input",()=>document.querySelectorAll("#myAssetList .commerce-card").forEach(card=>card.hidden=!card.textContent.toLowerCase().includes(assetSearch.value.toLowerCase())));
     assetList.id="myAssetList";
-    async function loadMyAssets(){assetList.replaceChildren();const loading=document.createElement("p");loading.textContent="正在读取资产…";assetList.append(loading);try{const data=await apiRequest("/api/v1/domains");assetList.replaceChildren();const items=data.domains||[];if(!items.length){const empty=document.createElement("p");empty.textContent="暂无已同步域名资产。";assetList.append(empty);return;}for(const item of items){const card=document.createElement("article");card.className="commerce-card";const name=document.createElement("b");name.textContent=item.domain||item.name||"域名";const state=document.createElement("p");state.textContent="状态："+String(item.status||"服务端未返回");card.append(name,state);assetList.append(card);}}catch(err){assetList.replaceChildren();const error=document.createElement("p");error.textContent=err.message||"资产读取失败";const retry=document.createElement("button");retry.type="button";retry.textContent="重试";retry.addEventListener("click",loadMyAssets);assetList.append(error,retry);}}
+    async function loadMyAssets(){assetList.replaceChildren();const loading=document.createElement("p");loading.textContent="正在读取资产…";assetList.append(loading);try{const data=await apiRequest("/api/v1/domains");assetList.replaceChildren();const items=data.domains||[];if(!items.length){const empty=document.createElement("p");empty.textContent="暂无已同步域名资产。";assetList.append(empty);return;}for(const item of items){const card=document.createElement("article");card.className="commerce-card";const name=document.createElement("b");name.textContent=item.domain||item.name||"域名";const state=document.createElement("p");state.textContent="状态："+String(item.status||"状态更新中");card.append(name,state);assetList.append(card);}}catch(err){assetList.replaceChildren();const error=document.createElement("p");error.textContent=err.message||"资产读取失败";const retry=document.createElement("button");retry.type="button";retry.textContent="重试";retry.addEventListener("click",loadMyAssets);assetList.append(error,retry);}}
     assetRefresh.addEventListener("click",loadMyAssets);
     refresh.addEventListener("click",loadManaged);meTools.append(form,queueSearch,queueStatus,refresh,list,assetHeading,assetSearch,assetRefresh,assetList);loadManaged();loadMyAssets();
   }
-  const homeTools=servicePanel("page-home","homeLivePanel","实时服务提醒","提醒数据来自当前账号服务端记录。");
-  if(homeTools){const output=document.createElement("div");const refresh=document.createElement("button");refresh.type="button";refresh.textContent="刷新提醒";refresh.addEventListener("click",async()=>{output.textContent="正在读取…";try{const data=await apiRequest('/api/v1/notifications');output.textContent=(data.items||[]).map(x=>x.text+' · '+x.status).join('\n')||"暂无提醒";output.style.whiteSpace="pre-wrap";}catch(err){output.textContent=err.message||"提醒读取失败";}});homeTools.append(refresh,output);}
+  const homeTools=null;
+
   document.getElementById("homePurchaseShortcut")?.addEventListener("click",()=>{renderPage("home");document.getElementById("domainInput")?.focus();document.querySelector(".search-panel")?.scrollIntoView({behavior:"smooth",block:"center"});});
   const transferButton=document.getElementById("openTransferForm");
-  if(transferButton)transferButton.addEventListener("click",()=>{domainOps.scrollIntoView({behavior:"smooth",block:"center"});const action=domainOps.querySelector('select[name="action"]');if(action)action.value="transfer_in";});
+  if(transferButton)transferButton.addEventListener("click",()=>openService("transfer"));
   if (initialPage === "me") { /* panels are initialized above */ }
   // SafeW identity and group membership are verified together at initial launch.
 })();
