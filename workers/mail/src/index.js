@@ -197,7 +197,7 @@ export default {
    if(url.pathname==='/health'||url.pathname==='/sso/nonce'||url.pathname.startsWith('/mailboxes')||url.pathname==='/quota'||url.pathname==='/send'||url.pathname==='/health/delivery-test'||url.pathname.startsWith('/health/delivery-test/'))return await handleApi(req,env,url);
    if(url.pathname==='/'||url.pathname==='/sso'||url.pathname==='/login'||url.pathname.startsWith('/webmail/'))return await handleWebmail(req,env,url);
    return json({message:'请求路径不存在'},404);
-  }catch{return json({message:'服务暂时不可用'},500);}
+  }catch(error){console.error('mail_worker_request_failed',JSON.stringify({name:String(error?.name||'Error'),code:String(error?.code||'UNKNOWN')}));return json({message:'服务暂时不可用'},500);}
  },
  async email(message,env){
   const to=String(message.to||'').toLowerCase(),domain=to.split('@')[1]||'',receiving=String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase());if(env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true'||!receiving.includes(domain)){message.setReject('Mailbox unavailable');return;}const box=await env.MAIL_DB.prepare("SELECT id,status,capacity_bytes FROM mailboxes WHERE address=? AND status='active'").bind(to).first();
@@ -217,3 +217,5 @@ export default {
   const probe=String(parsed.subject||'').match(/QT DNS delivery verification ([A-Za-z0-9-]+)/);if(probe)await env.MAIL_DB.prepare('UPDATE delivery_probes SET received_at=? WHERE id=? AND recipient=?').bind(now(),probe[1],to).run();
  }
 };
+
+[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
