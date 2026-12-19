@@ -63,6 +63,15 @@ test("static site API deploys user-isolated HTML sites with real 20MB quota and 
  const paused=await request(`/api/v1/sites/${data.site.id}/pause`,json("PATCH",{paused:true}));assert.equal((await paused.json()).site.status,"paused");const resumed=await request(`/api/v1/sites/${data.site.id}/pause`,json("PATCH",{paused:false}));assert.equal((await resumed.json()).site.status,"deployed");
  const deleted=await request(`/api/v1/sites/${data.site.id}`,{method:"DELETE"});assert.equal(deleted.status,200);assert.equal((await (await request("/api/v1/sites")).json()).items.length,0);
 });
+test("site domain verification stays pending until owned-domain DNS and HTTPS content both match",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-site-domain-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const {request,server}=await setup(t,{env:{ENABLE_REAL_DNS_WRITE:"false",QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
+ const created=await request("/api/v1/sites",json("POST",{name:"domain-check",html:"<h1>domain check</h1>",config:{domain:"site-test.invalid"}}));assert.equal(created.status,201);const site=(await created.json()).site;
+ await server.locals.mutate(st=>{st.managedDomains["site-test.invalid"]={domain:"site-test.invalid",userId:"user-1",status:"active"};});
+ const checked=await request(`/api/v1/sites/${site.id}/domain/verify`,json("POST",{}));assert.equal(checked.status,200);const result=(await checked.json()).result;assert.equal(result.status,"pending");assert.equal(result.dnsVerified,false);assert.equal(result.httpVerified,false);assert.deepEqual(result.records,[{type:"A",name:"site-test.invalid",value:"209.33.161.100",ttl:300}]);assert.equal(result.writeEnabled,false);
+ const latest=await request(`/api/v1/sites/${site.id}`);assert.equal((await latest.json()).site.domainBinding.status,"pending");
+});
+
 test("static site API rejects over-quota content without creating a deployment",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-static-quota-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const {request}=await setup(t,{env:{QTDNS_SITE_ROOT:path.join(dir,"public"),QTDNS_SITES_STATE_FILE:path.join(dir,"state.json")}});
