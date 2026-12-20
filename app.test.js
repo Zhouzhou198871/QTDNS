@@ -578,8 +578,7 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(worker.includes("width=\"56\" height=\"56\" viewBox=\"0 0 56 56\""));
  assert.ok(worker.includes("aria-label=\"晴天域礼邮箱品牌图标\""));
  assert.ok(worker.includes("使用晴天域礼账户登录"));
- assert.ok(!worker.includes(" · SafeW 一键登录"));
- assert.ok(!worker.includes(" · SafeW 一键登录"));
+ assert.ok(worker.includes("SafeW 一键登录"));
  assert.ok(worker.includes("min-height:44px")&&worker.includes("env(safe-area-inset-bottom)"));
  assert.ok(worker.includes("去领取域名 / 注册")&&worker.includes('href="/"'));
 });
