@@ -20,6 +20,8 @@ const { createStorageService } = require("./storage-service");
 const { createServerService } = require("./server-service");
 const { createMailService } = require("./mail-service");
 const { createBrowserAuth } = require("./browser-auth");
+const { createTransactionalMailService } = require("./transactional-mail");
+const { BRAND } = require("./mail-templates");
 
 const GROUPS = [
   { id: 10000964761, key:"loveso", name: "爱搜万能搜索神器", url: "https://sfw.bar/loveso" },
@@ -103,7 +105,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailboxes: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, mailQuotaReservations: {}, managedKeys: {} };
+  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailboxes: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, mailQuotaReservations: {}, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [] };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -126,7 +128,8 @@ function createApiServer(options = {}) {
   const storageCatalogProvider=options.storageCatalogProvider||{id:"internal-storage-catalog",getPlans:async()=>{let plans=[];try{const parsed=JSON.parse(String(env.QTDNS_STORAGE_CATALOG_JSON||"[]"));if(Array.isArray(parsed))plans=parsed;}catch{}return {provider:"internal",plans};}};
   const storageService = options.storageService || createStorageService({env,stateFile:env.QTDNS_STORAGE_STATE_FILE||"/var/lib/qtdns/qtdns-storage-state.json",provider:objectStorageProvider,catalogProvider:storageCatalogProvider,billingProvider:options.storageBillingProvider||null,domainProvider:storageDomainProvider,notify:async(userId,alert)=>queueNotice(userId,alert.metric==="expiry"?"存储空间已到期并冻结写入，请完成续费后恢复。":"存储"+(alert.metric==="capacity"?"容量":"流量")+"使用已达 "+alert.threshold+"%，请查看存储控制台。")});
   const serverService = options.serverService || createServerService({env,stateFile:env.QTDNS_SERVERS_STATE_FILE||"/var/lib/qtdns/qtdns-servers-state.json",provider:options.serverProvider||null,billingProvider:options.serverBillingProvider||null});
-  const monitorManager = options.monitorManager || createMonitorManager({stateFile:env.QTDNS_MONITOR_STATE_FILE||"/var/lib/qtdns/qtdns-monitor-state.json",fetchImpl:options.fetchImpl||fetch,notify:async(userId,notice)=>{if(!botToken)return {sent:false,reason:"NOT_CONFIGURED"};try{const r=await (options.fetchImpl||fetch)(apiBase+"/bot"+botToken+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:userId,text:notice.text}),signal:AbortSignal.timeout(10000)});const d=await r.json();return d.ok===true?{sent:true}:{sent:false,reason:"DELIVERY_REJECTED"};}catch{return {sent:false,reason:"DELIVERY_FAILED"};}}});
+  let transactionalMail=null;
+  const monitorManager = options.monitorManager || createMonitorManager({stateFile:env.QTDNS_MONITOR_STATE_FILE||"/var/lib/qtdns/qtdns-monitor-state.json",fetchImpl:options.fetchImpl||fetch,notify:async(userId,notice)=>{let result={sent:false,reason:"NOT_CONFIGURED"};if(botToken){try{const r=await (options.fetchImpl||fetch)(apiBase+"/bot"+botToken+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:userId,text:notice.text}),signal:AbortSignal.timeout(10000)});const d=await r.json();result=d.ok===true?{sent:true}:{sent:false,reason:"DELIVERY_REJECTED"};}catch{result={sent:false,reason:"DELIVERY_FAILED"};}}if(transactionalMail){const recovery=/recover|resolved/i.test(String(notice.eventType||""));const key="monitor:"+String(notice.alertId||notice.id||notice.monitorId+":"+notice.eventType);await transactionalMail.sendTemplate(userId,{variant:"system",title:recovery?"监控恢复通知":"监控异常提醒",subtitle:"晴天域礼监控消息",subject:recovery?"晴天域礼监控恢复通知":"晴天域礼监控异常提醒",intro:[String(notice.text||"监控状态发生变化。")]},{idempotencyKey:key});}return result;}});
   const aiService = options.aiService || createAiService({env,stateFile:env.QTDNS_AI_USAGE_STATE_FILE||"/var/lib/qtdns/qtdns-ai-usage.json",fetchImpl:options.fetchImpl||fetch});
   const siteAiService = options.siteAiService || createSiteAiService({aiService,siteManager,stateFile:env.QTDNS_SITE_AI_STATE_FILE||"/var/lib/qtdns/qtdns-site-ai-state.json"});
   const sslProvider = options.sslProvider || createAcmeProvider({env,baseDir:env.QTDNS_ACME_ROOT||"/var/lib/qtdns/acme"});
@@ -197,6 +200,7 @@ function createApiServer(options = {}) {
     await writeChain; await load(); return fn(state);
   }
   const browserAuth = createBrowserAuth({env,fetchImpl:options.fetchImpl||fetch,emailProvider,read,mutate});
+  transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:hostedMailTransport,from:BRAND.from});
   async function membership(userId) {
     if (options.membershipCheck) {
       const result = await options.membershipCheck(userId);
@@ -220,6 +224,7 @@ function createApiServer(options = {}) {
     const user = typeof options.authUser === "function" ? await options.authUser(req, body) : options.authUser || (initData ? verifyInitData(initData, botToken) : await browserAuth.getUser(req));
     if (!user) throw Object.assign(new Error("SAFEW_INIT_DATA_INVALID"), { status:401 });
     if (user.browserAuth) {
+      if(user.authProvider==="email"&&user.email&&transactionalMail){const binding=await transactionalMail.getBinding(user.id);if(!binding.verified)await transactionalMail.setVerifiedEmail(user.id,user.email,"verified_email_login");}
       user.membership = await read(st=>st.users[user.id]&&st.users[user.id].membership||{verified:false,status:"not_checked",message:"群成员权益需通过机器人入口核验",groups:[]});
       return user;
     }
