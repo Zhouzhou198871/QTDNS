@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=82">
-<link rel="stylesheet" href="./assets/auth-ui-tweaks.css?v=1">
+<link rel="stylesheet" href="./styles.css?v=83">
+<link rel="stylesheet" href="./assets/auth-ui-tweaks.css?v=2">
 <link rel="stylesheet" href="./cloud-console.css?v=12"><link rel="stylesheet" href="./storage-console.css?v=2"><link rel="stylesheet" href="./ssl-console.css?v=1">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
@@ -64,10 +64,28 @@
 <footer class="browser-auth-footer"><small>© 2026 晴天域礼 版权所有</small></footer>
 </div>
 </section>
-<header class="app-head" hidden><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
+<header class="app-head" hidden><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名与云端服务平台</small></div></div></header>
 <main hidden>
 <section class="page active" id="page-home" aria-hidden="false">
-<section class="welcome-panel" aria-label="用户主菜单"><div class="welcome-copy"><h1><span id="welcomeName">朋友</span></h1></div><div class="welcome-user"><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div class="welcome-user-details"><div class="user-line"><span class="user-label">昵称</span><b id="homeUserNickname">等待识别</b></div><div class="user-line"><span class="user-label">用户名</span><b id="homeUserUsername">未获取</b></div><div class="user-line"><span class="user-label">数字 ID</span><b id="homeUserId">未获取</b></div></div><span class="miniapp-state" id="homeMiniappState">未绑定</span></div></section>
+<section class="home-hero" aria-label="晴天域礼域名服务">
+  <div class="home-hero-copy">
+    <span class="home-hero-kicker"><i></i> 域名与云端服务平台</span>
+    <h1>让每一个好域名<br><em>都触手可及</em></h1>
+    <p>从域名查询、免费二级域名，到 DNS 解析与云端管理，一站式轻松完成。</p>
+    <div class="home-hero-actions">
+      <button type="button" class="home-hero-primary" data-service="purchase">查询并购买域名 <span>↗</span></button>
+      <button type="button" class="home-hero-secondary" data-service="subdomains">免费领取域名</button>
+    </div>
+    <div class="home-hero-points"><span>智能域名查询</span><span>在线 DNS 管理</span><span>多服务统一入口</span></div>
+  </div>
+  <div class="home-hero-visual" aria-hidden="true">
+    <div class="hero-orbit hero-orbit-one"></div><div class="hero-orbit hero-orbit-two"></div>
+    <div class="hero-core"><span>QT</span><small>DNS</small></div>
+    <i class="hero-node hero-node-a"></i><i class="hero-node hero-node-b"></i><i class="hero-node hero-node-c"></i>
+    <span class="hero-float hero-float-a">DNS</span><span class="hero-float hero-float-b">SSL</span><span class="hero-float hero-float-c">DOMAIN</span>
+  </div>
+</section>
+<div class="legacy-home-profile" hidden aria-hidden="true"><span id="welcomeName">朋友</span><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt=""><b id="homeUserNickname"></b><b id="homeUserUsername"></b><b id="homeUserId"></b><span id="homeMiniappState"></span></div>
 <div class="balance-card"><div><small>账户余额</small><strong id="balance">0.00</strong><span id="accountState">账户状态正常</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div><div class="asset-strip"><div><small>积分</small><b id="homePoints">0</b></div><div><small>可领取资格</small><b id="homeCredits">0</b></div><div><small>我的域名</small><b id="homeDomainCount">0</b></div></div>
 <div class="search-panel">
 <label for="domainInput">查询并准备购买域名</label>
