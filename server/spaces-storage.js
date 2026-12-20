@@ -27,10 +27,16 @@ function createSpacesStorageProvider({env=process.env,fetchImpl=fetch,clock=()=>
  async function presignUrl(method,key,{expiresIn=300,contentType:requestedType=""}={}){
   method=String(method||"GET").toUpperCase();if(!["GET","PUT"].includes(method))throw Error("SPACES_SIGNED_METHOD_NOT_ALLOWED");
   const expires=Math.max(60,Math.min(600,Math.floor(Number(expiresIn)||300))),now=clock(),amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,""),date=amzDate.slice(0,8),scope=date+"/"+region+"/s3/aws4_request",url=makeUrl(key,[]);
+  // Prerequisite: bind assets.lynli.me to bucket qt123 in the DigitalOcean Spaces
+  // control panel and point its DNS record through Cloudflare's proxied (orange-cloud)
+  // DNS. Only presigned URL signing uses this custom Host; API upload requests keep
+  // using the configured Spaces endpoint. No server-side secret or env change is needed.
+  const signingHost="assets.lynli.me";
+  url.host=signingHost;
   const type=method==="PUT"?String(requestedType||"").trim():"",signedHeaders=type?"content-type;host":"host";
   const params=[["X-Amz-Algorithm","AWS4-HMAC-SHA256"],["X-Amz-Credential",accessKey+"/"+scope],["X-Amz-Date",amzDate],["X-Amz-Expires",String(expires)],["X-Amz-SignedHeaders",signedHeaders]];
   const canonicalQuery=params.slice().sort((a,b)=>awsEncode(a[0]).localeCompare(awsEncode(b[0]))||awsEncode(a[1]).localeCompare(awsEncode(b[1]))).map(([k,v])=>awsEncode(k)+"="+awsEncode(v)).join("&");
-  const canonicalHeaders=(type?"content-type:"+type.replace(/\s+/g," ")+"\n":"")+"host:"+host+"\n";
+  const canonicalHeaders=(type?"content-type:"+type.replace(/\s+/g," ")+"\n":"")+"host:"+signingHost+"\n";
   const canonicalRequest=[method,url.pathname,canonicalQuery,canonicalHeaders,signedHeaders,"UNSIGNED-PAYLOAD"].join("\n");
   const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
   const kDate=hmac("AWS4"+secret,date),kRegion=hmac(kDate,region),kService=hmac(kRegion,"s3"),kSigning=hmac(kService,"aws4_request"),signature=hmac(kSigning,stringToSign,"hex");
