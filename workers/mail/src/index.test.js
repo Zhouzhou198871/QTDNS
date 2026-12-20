@@ -174,7 +174,7 @@ test('mail API authentication accepts the dedicated white-label proxy header',as
 test('authenticated mailbox dashboard shows inbox, sending, mailbox capacity and account-center alias management',async()=>{
  const {createHash}=await import('node:crypto');const raw='dashboard-session',hash=createHash('sha256').update(raw).digest('hex');
  const env={MAIL_DB:{prepare(sql){return {bind(){return {first:async()=>sql.includes('JOIN mailboxes')?{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-1'}:null};}}}}};
- const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();assert.match(html,/收件箱/);assert.match(html,/写邮件/);assert.match(html,/我的邮箱/);assert.match(html,/别名与转发/);assert.match(html,/每个邮箱默认 1GB/);assert.match(html,/href="\/"/);assert.match(html,/停用/);assert.match(html,/删除/);
+ const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();assert.match(html,/收件箱/);assert.match(html,/写邮件/);assert.match(html,/我的邮箱/);assert.match(html,/别名与转发/);assert.match(html,/每个邮箱默认 20MB/);assert.match(html,/href="\/"/);assert.match(html,/停用/);assert.match(html,/删除/);
 });
 
 test('webmail mailbox lifecycle actions are tenant-scoped and delete associated data',async()=>{

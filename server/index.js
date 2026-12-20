@@ -258,7 +258,7 @@ function createApiServer(options = {}) {
   }
   const mailQuotaConfig={
     slotLimit:Math.max(1,Number(env.MAIL_DEFAULT_SLOT_LIMIT||5)),
-    capacityBytes:Math.max(1048576,Number(env.MAIL_DEFAULT_CAPACITY_BYTES||1073741824)),
+    capacityBytes:Math.max(1048576,Number(env.MAIL_DEFAULT_CAPACITY_BYTES||20971520)),
     extraSlotPoints:Math.max(0,Number(env.MAIL_EXTRA_SLOT_POINTS||500)),
     extraCapacityPointsPerGb:Math.max(0,Number(env.MAIL_EXTRA_CAPACITY_POINTS_PER_GB||500))
   };
