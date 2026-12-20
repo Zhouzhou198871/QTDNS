@@ -29,8 +29,7 @@ function createSpacesStorageProvider({env=process.env,fetchImpl=fetch,clock=()=>
   const expires=Math.max(60,Math.min(600,Math.floor(Number(expiresIn)||300))),now=clock(),amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,""),date=amzDate.slice(0,8),scope=date+"/"+region+"/s3/aws4_request",url=makeUrl(key,[]);
   // Presigned URLs use assets.lynli.me as the signing Host; object API requests
   // and uploads continue to use the configured native DigitalOcean Spaces endpoint.
-  const signingHost="assets.lynli.me";
-  url.host=signingHost;
+  const signingHost=host;
   const type=method==="PUT"?String(requestedType||"").trim():"",signedHeaders=type?"content-type;host":"host";
   const params=[["X-Amz-Algorithm","AWS4-HMAC-SHA256"],["X-Amz-Credential",accessKey+"/"+scope],["X-Amz-Date",amzDate],["X-Amz-Expires",String(expires)],["X-Amz-SignedHeaders",signedHeaders]];
   const canonicalQuery=params.slice().sort((a,b)=>awsEncode(a[0]).localeCompare(awsEncode(b[0]))||awsEncode(a[1]).localeCompare(awsEncode(b[1]))).map(([k,v])=>awsEncode(k)+"="+awsEncode(v)).join("&");
@@ -39,6 +38,7 @@ function createSpacesStorageProvider({env=process.env,fetchImpl=fetch,clock=()=>
   const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
   const kDate=hmac("AWS4"+secret,date),kRegion=hmac(kDate,region),kService=hmac(kRegion,"s3"),kSigning=hmac(kService,"aws4_request"),signature=hmac(kSigning,stringToSign,"hex");
   url.search=canonicalQuery+"&X-Amz-Signature="+signature;
+  if(cdnEndpoint)url.host="assets.lynli.me";
   return {url:url.toString(),expiresAt:new Date(now.getTime()+expires*1000).toISOString()};
  }
  async function putObject(key,body,{type="application/octet-stream",publicRead=false,cacheControl=""}={}){const data=Buffer.isBuffer(body)?body:Buffer.from(body);if(data.length>maxUploadBytes)throw Object.assign(Error("STORAGE_UPLOAD_TOO_LARGE"),{status:413,maxBytes:maxUploadBytes});const cache=cacheControl||(publicRead?"public, max-age=60":"private, no-store");await request("PUT",key,{body:data,type,acl:false,cacheControl:"private, no-store"});return {key,bytes:data.length,contentType:type,etag:sha256(data),url:publicRead?publicUrl(key):""};}
