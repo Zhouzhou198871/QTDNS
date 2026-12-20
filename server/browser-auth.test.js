@@ -26,10 +26,13 @@ function fixture() {
       NODE_ENV: "test"
     },
     fetchImpl: async () => { throw new Error("not used"); },
-    emailProvider: {
-      ready: true,
-      mock: false,
-      request: async (_path, _method, payload) => { delivered = payload; return { success: true }; }
+    mailService: {
+      status: async () => ({ ready: true }),
+      send: async (_userId, payload, options) => {
+        delivered = payload;
+        assert.match(options.idempotencyKey, /^[a-f0-9]{64}$/);
+        return { record: { accepted: true, queueId: "QAUTH-TEST-1" } };
+      }
     },
     read: fn => fn(state),
     mutate: fn => fn(state)
@@ -92,7 +95,14 @@ test("branded mail template is used and falls back to Boss@lynli.me sender", asy
   const auth = createBrowserAuth({
     env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    emailProvider: { ready: true, mock: false, request: async (_path, _method, payload) => { delivered = payload; return { success: true }; } },
+    mailService: {
+      status: async () => ({ ready: true }),
+      send: async (_userId, payload, options) => {
+        delivered = payload;
+        assert.match(options.idempotencyKey, /^[a-f0-9]{64}$/);
+        return { record: { accepted: true, queueId: "QAUTH-TEST-2" } };
+      }
+    },
     read: fn => fn(state),
     mutate: fn => fn(state)
   });
@@ -110,4 +120,41 @@ test("branded mail template is used and falls back to Boss@lynli.me sender", asy
   assert.match(delivered.html, /官网直达：https:\/\/dns\.lynli\.me/);
   assert.match(delivered.html, /客服：qingtian_boss/);
   assert.match(delivered.text, /\d{6}/);
+});
+
+
+test("auth OTP fails closed and clears the challenge when mailService does not accept it", async () => {
+  const state = {};
+  let attempts = 0;
+  const auth = createBrowserAuth({
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    fetchImpl: async () => { throw new Error("not used"); },
+    mailService: {
+      status: async () => ({ ready: false }),
+      send: async () => { attempts += 1; return { error: true, record: { accepted: false, status: "failed", errorCode: "SMTP_451" } }; }
+    },
+    read: fn => fn(state),
+    mutate: fn => fn(state)
+  });
+  const res = response();
+  const req = { method: "POST", headers: {}, socket: { remoteAddress: "127.0.0.1" } };
+  await auth.handle(req, res, new URL("https://example.test/api/v1/auth/email/code"), async () => ({ email: "person@gmail.com" }));
+  assert.equal(res.status, 503);
+  assert.equal(attempts, 1);
+  assert.equal(Object.keys(state.authOtpCodes || {}).length, 0);
+});
+
+test("auth session reports email unavailable when mailService has no verified sending channel", async () => {
+  const state = {};
+  const auth = createBrowserAuth({
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    fetchImpl: async () => { throw new Error("not used"); },
+    mailService: { status: async () => ({ ready: false, channels: { self_host_smtp: { diagnostics: { networkReady: false } } }, hostedTransport: { domainVerified: false } }), send: async () => ({ record: { accepted: false } }) },
+    read: fn => fn(state),
+    mutate: fn => fn(state)
+  });
+  const res = response();
+  await auth.handle({ method: "GET", headers: {}, socket: { remoteAddress: "127.0.0.1" } }, res, new URL("https://example.test/api/v1/auth/session"), async () => ({}));
+  assert.equal(JSON.parse(res.body).providers.email, false);
+  assert.equal(JSON.parse(res.body).providers.passwordReset, false);
 });
