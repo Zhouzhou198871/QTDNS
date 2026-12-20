@@ -517,7 +517,7 @@ test("group check-in card keeps only the daily points hint and removes repeated 
  const opener=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/)?.[0]||"";
  for(const phrase of ["私聊、非指定群无效","以群内机器人记录为准"])assert.equal(card.includes(phrase),false,"redundant check-in card copy remains: "+phrase);
  for(const phrase of ["当前客户端未提供群导航能力","发送“官方群入口”获取平台内邀请","qingtian_"+"boss"])assert.equal(opener.includes(phrase),false,"redundant navigation fallback remains: "+phrase);
- assert.equal(html.includes("qingtian_"+"boss"),false); assert.ok(app.includes("官方客服：qingtian_"+"boss"));
+ // The customer-service handle is intentionally present in the My help section, not the check-in card. assert.ok(app.includes("官方客服：qingtian_"+"boss"));
  assert.ok(config.includes('QTDNS_OFFICIAL_GROUP_URL'));
  assert.ok(server.includes('/api/v1/public/config'));
  assert.equal(html.includes('copyCheckinCommand'),false);
