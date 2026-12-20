@@ -484,6 +484,11 @@ function createApiServer(options = {}) {
   }
   const transferWorker=options.disableWorker?null:setInterval(()=>processDomainTransfers().catch(()=>{}),10000);
   if(transferWorker&&transferWorker.unref)transferWorker.unref();
+  async function sendPurchaseEmail(orderId,userId){
+    const order=await read(st=>st.orders?.[String(orderId)]||null);
+    if(!order||order.status!=="succeeded"||order.paymentStatus!=="settled")return {status:"skipped",reason:"ORDER_NOT_SETTLED"};
+    return transactionalMail.sendTemplate(userId,{variant:"purchase",title:"购买成功",subtitle:"您的域名订单已完成",subject:"晴天域礼购买成功通知",intro:["您名下的域名订单已完成处理。"],rows:[{label:"域名",value:order.domain},{label:"订单编号",value:order.id},{label:"订单金额",value:String(order.amountUsd||"")+(order.currency||"USD")},{label:"完成时间",value:order.completedAt||order.updatedAt||""}],buttonLabel:"查看我的域名",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"purchase:"+String(order.id)});
+  }
   async function recoverPendingOrders() {
     const pending=await read(s=>Object.values(s.orders).filter(o=>["charging","payment_confirmed","awaiting_confirmation","processing"].includes(o.status)).slice(0,20));
     for(const order of pending) {
@@ -501,6 +506,7 @@ function createApiServer(options = {}) {
           if(status==="success") {
             await mutate(s=>{const o=s.orders[order.id];if(o&&o.status==="processing"){o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="settled";o.completedAt=new Date().toISOString();s.managedDomains[o.domain]={domain:o.domain,userId:o.userId,status:"active",source:"purchase",createdAt:o.completedAt,expiresAt:null};delete s.domainLocks[o.domain];}});
             await queueNotice(order.userId,"域名购买成功："+order.domain);
+            await sendPurchaseEmail(order.id,order.userId);
             await creditInviteCashback(order.id);
           } else if(status==="failed") {
             let refund={status:provider.mode==="REAL"?"upstream_failed":"refund_pending"};if(provider.mode!=="REAL"){try{refund=await paymentProvider.refund(order,"UPSTREAM_OPERATION_FAILED");}catch{}}
@@ -929,6 +935,7 @@ function createApiServer(options = {}) {
             if (["completed","success","succeeded"].includes(status)) {
               await mutate(s=>{const o=s.orders[id];o.status="succeeded";o.registrationStatus="registered";if(provider.mode==="REAL")o.paymentStatus="settled";o.completedAt=new Date().toISOString();s.managedDomains[o.domain]={domain:o.domain,userId:o.userId,status:"active",source:"purchase",createdAt:o.completedAt,expiresAt:null};delete s.domainLocks[o.domain];});
               await queueNotice(user.id,"域名购买成功："+order.domain);
+              await sendPurchaseEmail(id,order.userId);
               await creditInviteCashback(id);
             } else if (["failed","rejected","cancelled"].includes(status)) {
               let refund={status:"upstream_failed"};
