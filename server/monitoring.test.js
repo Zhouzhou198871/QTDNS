@@ -107,7 +107,7 @@ test("paused monitors do not run and changing target resets the next-check state
 
 test("default alert threshold waits for consecutive failures and clears on a successful probe", async t => {
   let probe = 0;
-  const manager = await managerFor(t, { httpProbe: async () => ({ status: ++probe <= 2 ? 503 : 200 }) });
+  const manager = await managerFor(t, { httpProbe: async () => ({ status: ++probe <= 3 ? 503 : 200 }) });
   const item = await manager.create("u1", { url: "https://example.com/health" });
   assert.equal(item.failureThreshold, 2);
   const first = await manager.check("u1", item.id);
@@ -120,7 +120,11 @@ test("default alert threshold waits for consecutive failures and clears on a suc
   assert.deepEqual(second.alertReasons, ["HTTP_STATUS"]);
   assert.equal((await manager.list("u1")).alerts.filter(x => x.eventType !== "resolved").length, 1);
   const third = await manager.check("u1", item.id);
-  assert.equal(third.ok, true);
-  assert.equal(third.consecutiveFailures, 0);
+  assert.equal(third.ok, false);
+  assert.deepEqual(third.alertReasons, ["HTTP_STATUS"]);
+  assert.equal((await manager.list("u1")).alerts.filter(x => x.eventType === "resolved").length, 0);
+  const fourth = await manager.check("u1", item.id);
+  assert.equal(fourth.ok, true);
+  assert.equal(fourth.consecutiveFailures, 0);
   assert.ok((await manager.list("u1")).alerts.some(x => x.eventType === "resolved"));
 });
