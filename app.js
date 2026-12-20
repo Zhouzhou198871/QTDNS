@@ -162,6 +162,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
   const browserEmailSubmit = $("#browserEmailSubmit");
   const browserEmailForm = $("#browserEmailForm");
   const browserRegisterAgreement = $("#browserRegisterAgreement");
+  const browserMailSubscription = $("#browserMailSubscription");
   let browserEmailProviderReady = false;
   function updateBrowserRegisterSubmit() {
     if (browserEmailSubmit) browserEmailSubmit.disabled = !browserEmailProviderReady || !browserRegisterAgreement?.checked;
@@ -363,7 +364,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
           email: browserEmailInput.value.trim(),
           code,
           password,
-          inviteCode: String(browserInviteCode?.value || "").trim()
+          inviteCode: String(browserInviteCode?.value || "").trim(),
+          mailSubscription: Boolean(browserMailSubscription?.checked)
         }
       });
       setBrowserAuthStatus("注册成功，正在打开账户…", "success");
