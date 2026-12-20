@@ -416,6 +416,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
         name: existing?.name || email.split("@")[0],
         username: email,
         email,
+        mailSubscription: body.mailSubscription,
         authProvider: "email",
         passwordSalt: salt,
         passwordHash: digest,
