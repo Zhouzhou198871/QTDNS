@@ -155,31 +155,44 @@
 </form>
 </dialog>
 </section>
-<section class="page" id="page-me" aria-hidden="true">
-<div class="page-title"><span>个人中心</span><h1>我的账户</h1><p>查看身份状态与账户服务入口</p></div>
-<div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="晴天域礼头像"><div><small class="profile-kicker">安全账号</small><b id="profileName">正在识别 聊天账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
-<section class="home-status" id="benefitsPanel" aria-label="积分与邀请权益"><div class="home-status-heading"><h2>积分与邀请权益</h2><button class="text-button" type="button" id="refreshBenefits">刷新</button></div><div class="home-status-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div><p id="myInviteProgress" role="status">邀请与奖励信息</p><div class="record-actions"><button type="button" id="redeem90">300 积分兑换 90 天</button><button type="button" id="redeem180">500 积分兑换 180 天</button><button type="button" id="copyInviteCode">复制邀请编号</button></div><div class="record-toolbar"><input id="inviteBindCode" type="text" inputmode="numeric" maxlength="20" placeholder="填写邀请人的数字编号"><button type="button" id="bindInvite">绑定邀请关系</button></div><div class="record-actions"><button class="points-primary points-group-link" type="button" id="officialCheckinLink">进入官方交流群签到</button></div><p class="points-checkin-note">每日限一次 · +10 积分</p><p id="benefitsStatus" role="status" aria-live="polite">权益信息状态</p><p class="scene-note">请通过真实用户参与，异常账号与刷量行为将取消奖励。</p></section>
-<div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">账户信息仅用于安全登录与服务管理。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button><button type="button" id="logoutBrowserAccount" hidden>退出网页登录</button></div>
-
-<div class="section-title"><h2>账户服务</h2><span>订单与权益</span></div>
-<div class="menu-list">
-<button class="menu-item" type="button" data-service="ai"><i>AI</i><span><b>QT AI</b><small>晴天智能与算力用量</small></span><em>›</em></button><button class="menu-item" type="button" data-service="orders"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v5h4M9 12h7M9 16h7"/></svg></i><span><b>我的订单</b><small>域名购买与领取记录</small></span><em>›</em></button><button class="menu-item" type="button" data-service="purchase"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h2l2 12h12l2-8H6M9 20h.1M17 20h.1"/></svg></i><span><b>待购清单</b><small>查看已选域名和报价</small></span><em>›</em></button>
-<button class="menu-item" type="button" data-service="points"><i>积</i><span><b>积分商城</b><small>签到、兑换与权益记录</small></span><em>›</em></button><button class="menu-item" type="button" data-service="mail"><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></i><span><b>域名邮箱</b><small>登录邮箱、管理多邮箱与发信认证</small></span><em>›</em></button>
-
+<section class="page me-page" id="page-me" aria-hidden="true">
+<div class="me-hero">
+  <div class="me-hero-top"><span>晴天域礼 · 个人中心</span><span class="me-secure-mark">安全账户</span></div>
+  <div class="profile-card me-profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="晴天域礼头像"><div class="me-profile-copy"><small class="profile-kicker">欢迎使用晴天域礼</small><b id="profileName">正在识别聊天账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
+  <div class="me-hero-foot"><span><i></i> 身份信息受保护</span><span>QTDNS 服务账户</span></div>
 </div>
-<div class="section-title"><h2>帮助与支持</h2><span>QT DNS 机器人</span></div>
-<div class="menu-list"><button class="menu-item" type="button" id="openSupportTicket"><i>问</i><span><b>官方客服</b><small>复制客服账号 平台客服入口</small></span><em>›</em></button></div>
-<div class="section-title"><h2>帮助与协议</h2><span>服务说明与权益规则</span></div>
-<div class="menu-list legal-menu">
+<section class="home-status me-benefits" id="benefitsPanel" aria-label="积分与邀请权益">
+  <div class="home-status-heading"><div><span class="me-section-eyebrow">我的权益</span><h2>积分与邀请</h2></div><button class="text-button" type="button" id="refreshBenefits">刷新</button></div>
+  <div class="home-status-grid me-stats-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div>
+  <p id="myInviteProgress" role="status">邀请与奖励信息</p>
+  <div class="me-redeem-actions"><button type="button" id="redeem90">300 积分兑换 90 天</button><button type="button" id="redeem180">500 积分兑换 180 天</button></div>
+  <div class="me-invite-row"><input id="inviteBindCode" type="text" inputmode="numeric" maxlength="20" placeholder="填写邀请人的数字编号"><button type="button" id="bindInvite">绑定邀请</button></div>
+  <div class="me-inline-actions"><button type="button" id="copyInviteCode">复制我的邀请编号</button><button class="points-primary points-group-link" type="button" id="officialCheckinLink">进入交流群签到</button></div>
+  <p class="points-checkin-note">每日限一次 · +10 积分</p><p id="benefitsStatus" role="status" aria-live="polite">权益信息状态</p><p class="scene-note">请通过真实用户参与，异常账号与刷量行为将取消奖励。</p>
+</section>
+<div class="me-section-heading"><div><span class="me-section-eyebrow">常用功能</span><h2>我的服务</h2></div><small>快速进入账户业务</small></div>
+<div class="me-service-grid">
+  <button type="button" data-service="subdomains"><span class="me-service-icon">域</span><b>我的域名</b><small>领取记录与域名管理</small><em>›</em></button>
+  <button type="button" data-service="dns"><span class="me-service-icon">DNS</span><b>DNS 解析</b><small>查看与管理解析记录</small><em>›</em></button>
+  <button type="button" data-service="orders"><span class="me-service-icon">单</span><b>我的订单</b><small>购买记录与办理进度</small><em>›</em></button>
+  <button type="button" data-service="purchase"><span class="me-service-icon">购</span><b>待购清单</b><small>已选域名与订单报价</small><em>›</em></button>
+  <button type="button" data-service="points"><span class="me-service-icon">积</span><b>积分商城</b><small>签到奖励与权益兑换</small><em>›</em></button>
+  <button type="button" data-service="mail"><span class="me-service-icon">邮</span><b>域名邮箱</b><small>邮箱账户与发信服务</small><em>›</em></button>
+  <button type="button" data-service="sites"><span class="me-service-icon">站</span><b>静态站点</b><small>站点部署与域名绑定</small><em>›</em></button>
+  <button type="button" data-service="ssl"><span class="me-service-icon">盾</span><b>SSL 证书</b><small>证书状态与续期管理</small><em>›</em></button>
+</div>
+<div class="me-section-heading"><div><span class="me-section-eyebrow">账户设置</span><h2>账号与安全</h2></div></div>
+<div class="account-tools me-account-tools"><div><b>账号安全</b><p id="accountSecurityText">账户信息仅用于安全登录与服务管理。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button><button type="button" id="logoutBrowserAccount" hidden>退出网页登录</button></div>
+<div class="me-section-heading"><div><span class="me-section-eyebrow">需要帮助</span><h2>帮助与支持</h2></div></div>
+<div class="menu-list me-menu-list">
+<button class="menu-item" type="button" id="openSupportTicket"><i>问</i><span><b>官方客服</b><small>联系晴天域礼客服 qingtian_boss</small></span><em>›</em></button>
 <button class="menu-item" type="button" data-legal="terms"><i>约</i><span><b>用户服务协议</b><small>服务范围、账号与使用约定</small></span><em>›</em></button>
 <button class="menu-item" type="button" data-legal="privacy"><i>隐</i><span><b>隐私政策</b><small>信息收集、使用与保护</small></span><em>›</em></button>
 <button class="menu-item" type="button" data-legal="safety"><i>安</i><span><b>使用与安全规范</b><small>合规使用与账号安全</small></span><em>›</em></button>
 <button class="menu-item" type="button" data-legal="points"><i>积</i><span><b>积分与邀请规则</b><small>签到、兑换与邀请权益</small></span><em>›</em></button>
-<button class="menu-item" type="button" data-legal="transactions"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM15 3v5h4M9 12h7M9 16h7"/></svg></i><span><b>交易说明</b><small>域名查询、订单与申请状态</small></span><em>›</em></button>
-<button class="menu-item" type="button" data-legal="contact"><i>客</i><span><b>联系客服</b><small>官方客服 平台客服入口</small></span><em>›</em></button>
+<button class="menu-item" type="button" data-legal="transactions"><i>单</i><span><b>交易说明</b><small>域名查询、订单与申请状态</small></span><em>›</em></button>
 </div>
-<section class="legal-footer legal-footer-me" aria-label="服务安全与协议"><p class="legal-safety">本服务提供域名查询、二级域名领取、解析管理与邮件转发配置，请勿用于违法违规用途。</p><div class="legal-links" aria-label="协议与服务入口"><button type="button" data-legal="terms">用户服务协议</button><span>·</span><button type="button" data-legal="privacy">隐私政策</button><span>·</span><button type="button" data-legal="safety">使用与安全规范</button><span>·</span><button type="button" data-legal="points">积分与邀请规则</button><span>·</span><button type="button" data-legal="transactions">交易说明</button><span>·</span><button type="button" data-legal="contact">联系客服</button></div></section>
-
+<section class="legal-footer legal-footer-me"><p class="legal-safety">晴天域礼为你提供域名、DNS 与相关数字服务。请遵守适用法律法规及平台服务规则。</p><div class="legal-links"><button type="button" data-legal="terms">服务协议</button><span>·</span><button type="button" data-legal="privacy">隐私政策</button><span>·</span><button type="button" data-legal="contact">联系客服</button></div><p class="me-site-link"><a href="https://dns.lynli.me" target="_blank" rel="noopener">dns.lynli.me</a><span>客服 qingtian_boss</span></p></section>
 </section>
 <section class="page" id="page-ai" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" id="aiBackButton" data-back="true">‹ 返回首页</button></div><div class="page-title"><span>晴天智能</span><h1>QT AI</h1><p>智能问答、算力用量与调用记录。</p></div><div id="aiContent" class="service-page-content"></div></section></main>
 <nav class="tabbar" hidden aria-label="底部导航">
