@@ -712,6 +712,10 @@ test("login portal provides a dedicated password recovery page and one-click acc
   assert.ok(app.includes("showPasswordLoginPage"));
  assert.ok(app.includes("密码长度（8–128 位）"));
  assert.ok(html.includes('id="browserCodeHostLogin"'));
+ assert.ok(html.indexOf('id="browserCodeHostLogin"')>html.indexOf('id="browserPasswordSubmit"'));
+ assert.ok(html.includes('aria-label="使用 GitHub 授权登录"'));
+ assert.ok(html.includes('<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'));
+ assert.ok(app.includes('event.stopPropagation();showPasswordRecoveryPage();'));
  assert.equal(html.includes("服务端防刷待接入"),false);
  assert.equal(html.includes("请计算 2 + 3"),false);
  assert.ok(html.includes('data-auth-tab="register">还没有账号？立即注册</button>'));

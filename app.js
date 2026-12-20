@@ -111,7 +111,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     if(message)setBrowserAuthStatus(message,"success");
     window.scrollTo({top:0,behavior:"smooth"});
   }
-  $("#openPasswordRecovery")?.addEventListener("click",showPasswordRecoveryPage);
+  $("#openPasswordRecovery")?.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();showPasswordRecoveryPage();},{capture:true});
   $("#backToBrowserLogin")?.addEventListener("click",()=>showPasswordLoginPage());
   function closeLegal(){if(legalDialog&&legalDialog.open)legalDialog.close();}
   $("#closeLegalDialog")?.addEventListener("click",closeLegal);
