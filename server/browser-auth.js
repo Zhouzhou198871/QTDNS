@@ -441,7 +441,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const code = String(body.code || "").trim();
     const password = String(body.password || "");
     const confirmation = String(body.confirmPassword || "");
-    if (!email || !/^\d{6}$/.test(code) || !validPassword(password) || password !== confirmation) return json(res, 400, {code:"PASSWORD_RESET_INPUT_INVALID",message:"请检查邮箱、验证码及两次输入的新密码。"});
+    if (!email || !/^\d{6}$/.test(code) || password.length < 8 || password.length > 128 || password !== confirmation) return json(res, 400, {code:"PASSWORD_RESET_INPUT_INVALID",message:"请检查邮箱、验证码及两次输入的新密码（8–128 位）。"});
     const challengeKey = otpKey("reset", email);
     const salt = crypto.randomBytes(16).toString("hex");
     const digest = await passwordHash(password, salt);
