@@ -1,0 +1,28 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs/promises");
+const os=require("node:os");
+const path=require("node:path");
+const {createStorageService}=require("./storage-service");
+test("object storage reservations enforce quota concurrently and uploads are private",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-")),stateFile=path.join(dir,"state.json");
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ await fs.writeFile(stateFile,JSON.stringify({version:1,spaces:{s1:{id:"s1",userId:"u1",name:"test",prefix:"users/u1/s/s1/",quotaBytes:20*1024*1024,trafficQuotaBytes:0,usedBytes:0,trafficUsedBytes:0,status:"active",writeDisabled:false}}}));
+ const objects=new Map(),provider={enabled:true,bucket:"private",supportsUploadSizeLimit:true,putObject:async(k,b)=>{objects.set(k,Buffer.from(b));return {bytes:b.length};},getObjectWithMetadata:async k=>({body:objects.get(k),contentLength:objects.get(k).length,contentType:"application/octet-stream"}),headObject:async k=>({contentLength:objects.get(k)?.length||0}),deleteObject:async k=>objects.delete(k),listObjects:async p=>[...objects.keys()].filter(k=>k.startsWith(p)),listObjectsPage:async(p,{search=""}={})=>({objects:[...objects.entries()].filter(([k])=>k.startsWith(p)&&k.toLowerCase().includes(search.toLowerCase())).map(([key,b])=>({key,size:b.length})),nextCursor:null,hasMore:false})};
+ const env={ENABLE_OBJECT_STORAGE:"true",ENABLE_STORAGE_UPLOADS:"true",QTDNS_STORAGE_MAX_UPLOAD_BYTES:"20971520"};
+ const service=createStorageService({env,stateFile,provider});
+ const results=await Promise.allSettled([service.reserveUpload("u1","s1",{bytes:15*1024*1024,idempotencyKey:"reserve-key-00000001"}),service.reserveUpload("u1","s1",{bytes:10*1024*1024,idempotencyKey:"reserve-key-00000002"})]);
+ assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
+ assert.equal(results.filter(x=>x.status==="rejected"&&x.reason.status===423).length,1);
+ await assert.rejects(()=>service.reserveUpload("u1","s1",{bytes:20*1024*1024+1,idempotencyKey:"reserve-key-00000003"}),e=>e.status===413);
+ const uploaded=await service.uploadObject("u1","s1",{name:"hello.txt",body:Buffer.from("hello"),contentType:"text/plain",idempotencyKey:"upload-key-0000000001"});
+ assert.ok(uploaded.key.startsWith("objects/"));
+ const listed=await service.listObjects("u1","s1",{limit:20});
+ assert.ok(listed.objects.some(x=>x.key===uploaded.key));
+ const read=await service.readObject("u1","s1",uploaded.key);
+ assert.equal(read.body.toString(),"hello");
+ await service.deleteObjects("u1","s1",[uploaded.key]);
+ assert.equal((await service.listObjects("u1","s1")).objects.some(x=>x.key===uploaded.key),false);
+ assert.equal(await service.listObjects("other-user","s1").then(()=>false,e=>e.status===404),true);
+});
