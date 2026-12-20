@@ -354,7 +354,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
 
   function validPassword(value) {
     const password = String(value || "");
-    return password.length >= 10 && password.length <= 128;
+    return password.length >= 8 && password.length <= 128;
   }
 
   async function registerEmail(res, body) {
@@ -364,7 +364,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const password = String(body.password || "");
     const inviteCode = String(body.inviteCode || "").trim();
     if (!email || !/^\d{6}$/.test(code) || !validPassword(password)) {
-      return json(res, 400, { code: "REGISTRATION_INPUT_INVALID", message: "请检查邮箱、6 位验证码及密码长度（10–128 位）。" });
+      return json(res, 400, { code: "REGISTRATION_INPUT_INVALID", message: "请检查邮箱、6 位验证码及密码长度（8–128 位）。" });
     }
     if (inviteCode && !/^\d{4,20}$/.test(inviteCode)) return json(res, 400, { code: "INVITE_CODE_INVALID", message: "邀请码格式不正确，请检查后重试。" });
     const emailKey = hash(email);
