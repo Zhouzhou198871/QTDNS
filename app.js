@@ -317,7 +317,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
     event.preventDefault();
     const password = String(browserRegisterPassword?.value || "");
     const code = String(browserEmailCode?.value || "").trim();
-    if (!emailLooksValid(browserEmailInput?.value) || !/^\d{6}$/.test(code) || password.length < 10 || password.length > 128) {
+    if (!emailLooksValid(browserEmailInput?.value) || !/^\d{6}$/.test(code) || password.length < 8 || password.length > 128) {
       setBrowserAuthStatus("请检查邮箱、6 位验证码及密码长度（10–128 位）。", "error");
       return;
     }
