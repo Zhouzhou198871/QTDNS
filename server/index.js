@@ -214,7 +214,7 @@ function createApiServer(options = {}) {
     return { verified: result.every(x => x.joined), groups: result };
   }
   async function auth(req, body) {
-    const initData = req.headers["x-qt-init-data"] || req.headers["x-safew-init-data"] || (body && body.initData) || "";
+    const initData = req.headers["x-safew-init-data"] || (body && body.initData) || "";
     const user = typeof options.authUser === "function" ? await options.authUser(req, body) : (options.authUser || verifyInitData(initData, botToken));
     if (!user) throw Object.assign(new Error("SAFEW_INIT_DATA_INVALID"), { status:401 });
     if (configuredAdminIds.has(String(user.id))) { user.isAdmin=true; user.membership={verified:true,adminWhitelist:true,groups:[]}; return user; }
@@ -553,7 +553,7 @@ function createApiServer(options = {}) {
       if (!origins.has(origin)) { req.resume(); return send(res,403,{code:"ORIGIN_NOT_ALLOWED"}); }
       res.setHeader("access-control-allow-origin",origin);
       res.setHeader("access-control-allow-methods","GET,POST,PUT,DELETE,OPTIONS");
-      res.setHeader("access-control-allow-headers","Content-Type,X-QT-Init-Data,X-SafeW-Init-Data,Idempotency-Key");
+      res.setHeader("access-control-allow-headers","Content-Type,X-SafeW-Init-Data,Idempotency-Key");
       res.setHeader("vary","Origin");
     }
     if (req.method==="OPTIONS") { req.resume(); res.writeHead(204); return res.end(); }
