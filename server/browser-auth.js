@@ -267,6 +267,88 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     }
   }
 
+  function passwordHash(password, salt) {
+    return new Promise((resolve, reject) => crypto.scrypt(String(password), salt, 64, (error, derived) => error ? reject(error) : resolve(derived.toString("hex"))));
+  }
+
+  function validPassword(value) {
+    const password = String(value || "");
+    return password.length >= 10 && password.length <= 128;
+  }
+
+  async function registerEmail(res, body) {
+    if (!emailReady) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱注册暂未开放，请稍后重试。" });
+    const email = normalizedEmail(body.email);
+    const code = String(body.code || "").trim();
+    const password = String(body.password || "");
+    const inviteCode = String(body.inviteCode || "").trim();
+    if (!email || !/^\\d{6}$/.test(code) || !validPassword(password)) {
+      return json(res, 400, { code: "REGISTRATION_INPUT_INVALID", message: "请检查邮箱、6 位验证码及密码长度（10–128 位）。" });
+    }
+    if (inviteCode && !/^\\d{4,20}$/.test(inviteCode)) return json(res, 400, { code: "INVITE_CODE_INVALID", message: "邀请码格式不正确，请检查后重试。" });
+    const emailKey = hash(email);
+    const salt = crypto.randomBytes(16).toString("hex");
+    const digest = await passwordHash(password, salt);
+    const result = await mutate(state => {
+      state.authOtpCodes ||= {};
+      const challenge = state.authOtpCodes[emailKey];
+      if (!challenge) return { error: "OTP_NOT_FOUND" };
+      if (Date.now() - challenge.createdAt > OTP_TTL_MS) {
+        delete state.authOtpCodes[emailKey];
+        return { error: "OTP_EXPIRED" };
+      }
+      if (challenge.attempts >= 5) {
+        delete state.authOtpCodes[emailKey];
+        return { error: "OTP_ATTEMPTS_EXCEEDED" };
+      }
+      challenge.attempts += 1;
+      if (!secureEqual(challenge.digest, codeDigest(email, code))) return { error: "OTP_INVALID" };
+      const userId = "email:" + email;
+      state.users ||= {};
+      const existing = state.users[userId];
+      if (existing && existing.passwordHash) return { error: "EMAIL_ALREADY_REGISTERED" };
+      delete state.authOtpCodes[emailKey];
+      state.users[userId] = {
+        ...(existing || {}),
+        userId,
+        accountStatus: "active",
+        name: existing?.name || email.split("@")[0],
+        username: email,
+        email,
+        authProvider: "email",
+        passwordSalt: salt,
+        passwordHash: digest,
+        ...(inviteCode ? { pendingInviteCode: inviteCode } : {})
+      };
+      return { user: { id: userId, name: state.users[userId].name, username: email, email, authProvider: "email", browserAuth: true } };
+    });
+    if (result.error) {
+      const expired = result.error === "OTP_EXPIRED" || result.error === "OTP_NOT_FOUND";
+      const duplicate = result.error === "EMAIL_ALREADY_REGISTERED";
+      return json(res, expired || duplicate ? 409 : result.error === "OTP_ATTEMPTS_EXCEEDED" ? 429 : 400, {
+        code: result.error,
+        message: expired ? "验证码已失效，请重新获取。" : duplicate ? "该邮箱已注册，请使用密码登录。" : result.error === "OTP_ATTEMPTS_EXCEEDED" ? "尝试次数过多，请重新获取验证码。" : "验证码不正确，请检查后重试。"
+      });
+    }
+    await startSession(res, result.user);
+    return json(res, 201, { authenticated: true, user: publicUser(result.user) });
+  }
+
+  async function loginWithPassword(res, body) {
+    const email = normalizedEmail(body.email);
+    const password = String(body.password || "");
+    if (!email || !password || password.length > 128) return json(res, 400, { code: "LOGIN_INPUT_INVALID", message: "请输入有效邮箱和密码。" });
+    const userId = "email:" + email;
+    const account = await read(state => state.users && state.users[userId] || null);
+    if (!account?.passwordSalt || !account?.passwordHash) return json(res, 401, { code: "LOGIN_FAILED", message: "邮箱或密码不正确。" });
+    const digest = await passwordHash(password, account.passwordSalt);
+    if (!secureEqual(digest, account.passwordHash)) return json(res, 401, { code: "LOGIN_FAILED", message: "邮箱或密码不正确。" });
+    if (account.accountStatus && account.accountStatus !== "active") return json(res, 403, { code: "ACCOUNT_UNAVAILABLE", message: "当前账户暂不可登录，请联系平台客服。" });
+    const user = { id: userId, name: account.name || email.split("@")[0], username: email, email, authProvider: "email", browserAuth: true };
+    await startSession(res, user);
+    return json(res, 200, { authenticated: true, user: publicUser(user) });
+  }
+
   async function handle(req, res, url, bodyJson) {
     const path = url.pathname;
     if (req.method === "GET" && path === "/api/v1/auth/session") {
@@ -282,7 +364,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       await issueEmailCode(req, res, await bodyJson(req));
       return true;
     }
-    if (req.method === "POST" && path === "/api/v1/auth/email/verify") {
+    if (req.method === "POST" && path === "/api/v1/auth/email/register") {\n      await registerEmail(res, await bodyJson(req));\n      return true;\n    }\n    if (req.method === "POST" && path === "/api/v1/auth/password/login") {\n      await loginWithPassword(res, await bodyJson(req));\n      return true;\n    }\n    if (req.method === "POST" && path === "/api/v1/auth/email/verify") {
       await verifyEmailCode(res, await bodyJson(req));
       return true;
     }
