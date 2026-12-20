@@ -62,3 +62,14 @@ test("selected DNS monitor performs DNS checks without issuing HTTP requests",as
  const sample=await manager.check("u1",item.id);
  assert.equal(httpCalls,0);assert.equal(sample.ok,true);assert.ok(Array.isArray(sample.dns.NS));
 });
+
+
+test("disabled channels are not shown as failed delivery and resolved alerts cannot be retried",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-disabled-channel-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));let status=503;
+ const manager=createMonitorManager({stateFile:path.join(dir,"state.json"),fetchImpl:async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("status",{status})});
+ const item=await manager.create("u1",{url:"https://dns.lynli.me/health",alertChannel:"none",failureThreshold:1});
+ await manager.check("u1",item.id);let alert=(await manager.list("u1")).alerts[0];
+ assert.equal(alert.deliveryStatus,"disabled");await assert.rejects(()=>manager.retryAlert("u1",item.id,alert.id),/MONITOR_CHANNEL_DISABLED/);
+ status=200;await manager.check("u1",item.id);alert=(await manager.list("u1")).alerts[0];
+ assert.equal(alert.status,"resolved");await assert.rejects(()=>manager.retryAlert("u1",item.id,alert.id),/MONITOR_ALERT_ALREADY_RESOLVED/);
+});
