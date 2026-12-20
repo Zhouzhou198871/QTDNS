@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.21-site-experience-release5 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release5";
+/* QT DNS asset build: 2026.12.21-site-experience-release6 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release6";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -511,13 +511,14 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release5";
       if(!records.length){const empty=document.createElement("p");empty.textContent="暂无通知投递记录。";list.append(empty);return;}
       const labels={email_binding:"邮箱验证",purchase:"购买成功",expiry:"域名到期提醒",domainUpdate:"DNS 更新",system:"监控/系统通知"};
       const statuses={accepted:"已提交发送队列（未确认最终送达）",pending:"发送处理中",failed:"发送失败",skipped:"未发送：尚未绑定验证邮箱"};
+      const reasons={EMAIL_TRANSPORT_UNAVAILABLE:"发送服务暂不可用",EMAIL_PROVIDER_REQUEST_FAILED:"发送服务暂未接受请求",MAIL_SEND_NOT_CONFIRMED:"发送服务未确认接收",VERIFIED_EMAIL_NOT_BOUND:"尚未绑定验证邮箱",EMAIL_DELIVERY_FAILED:"发送暂未成功"};
       for(const record of records){
         const row=document.createElement("div");row.className="email-delivery-row";
         const main=document.createElement("div");main.className="email-delivery-row-main";
         const title=document.createElement("strong");title.textContent=labels[record.variant]||"服务通知";
         const meta=document.createElement("small");meta.textContent=[record.subject||"",record.recipient||"",record.createdAt?new Date(record.createdAt).toLocaleString():""].filter(Boolean).join(" · ");
         const state=document.createElement("small");state.className="email-delivery-row-status";state.textContent=statuses[record.status]||"状态待确认";
-        if(record.reason){const reason=document.createElement("small");reason.textContent="原因："+String(record.reason);main.append(reason);}
+        if(record.reason){const reason=document.createElement("small");reason.textContent="原因："+(reasons[record.reason]||"暂未成功提交");main.append(reason);}
         main.append(title,meta,state);row.append(main);
         if(["failed","skipped"].includes(record.status)&&data.verified){
           const retry=document.createElement("button");retry.type="button";retry.textContent="重试";retry.dataset.retryDelivery=String(record.id);row.append(retry);
