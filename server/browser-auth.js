@@ -282,10 +282,10 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const code = String(body.code || "").trim();
     const password = String(body.password || "");
     const inviteCode = String(body.inviteCode || "").trim();
-    if (!email || !/^\\d{6}$/.test(code) || !validPassword(password)) {
+    if (!email || !/^\d{6}$/.test(code) || !validPassword(password)) {
       return json(res, 400, { code: "REGISTRATION_INPUT_INVALID", message: "请检查邮箱、6 位验证码及密码长度（10–128 位）。" });
     }
-    if (inviteCode && !/^\\d{4,20}$/.test(inviteCode)) return json(res, 400, { code: "INVITE_CODE_INVALID", message: "邀请码格式不正确，请检查后重试。" });
+    if (inviteCode && !/^\d{4,20}$/.test(inviteCode)) return json(res, 400, { code: "INVITE_CODE_INVALID", message: "邀请码格式不正确，请检查后重试。" });
     const emailKey = hash(email);
     const salt = crypto.randomBytes(16).toString("hex");
     const digest = await passwordHash(password, salt);
