@@ -29,7 +29,8 @@ function privateIp(ip) {
   }
   if (net.isIP(ip) === 6) {
     const v = ip.toLowerCase();
-    return v === "::1" || v === "::" || /^f[cd]/i.test(v) || /^fe[89ab]/i.test(v) || v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168.");
+    if (v.startsWith("::ffff:")) { const mapped = v.slice(7); if (net.isIP(mapped) === 4) return privateIp(mapped); }
+    return v === "::1" || v === "::" || /^f[cd]/i.test(v) || /^fe[89ab]/i.test(v) || /^ff/i.test(v) || v.startsWith("2001:db8:");
   }
   return true;
 }
@@ -292,7 +293,7 @@ function createMonitorManager({
       s.samples.push(sample); s.samples = s.samples.slice(-MAX_SAMPLES);
       const x = s.monitors[id];
       if (x) {
-        x.status = result.ok ? "active" : "failed";
+        x.status = result.ok ? (reasons.length ? "warning" : "active") : "failed";
         x.lastCheckedAt = stamp;
         x.lastResult = { monitorType: item.monitorType, httpStatus: result.httpStatus, responseMs: result.responseMs, ok: result.ok, error: result.error, tls: result.tls, domainExpiresAt: result.domainExpiresAt, dnsChangedTypes: result.dnsChangedTypes, alertReasons: sample.alertReasons };
         x.updatedAt = stamp;
@@ -350,6 +351,7 @@ function createMonitorManager({
     await load();
     const a = state.alerts.find(x => x.id === alertId && x.userId === String(userId));
     if (!a) return null;
+    if (a.status === "resolved" && a.eventType !== "resolved") return a;
     if (a.deliveryStatus === "sent") return a;
     await mutate(s => { const x = s.alerts.find(v => v.id === alertId && v.userId === String(userId)); if (x) { x.deliveryStatus = "pending"; x.deliveryReason = null; x.nextAttemptAt = null; x.deliveryAttempts = 0; } });
     await deliverAlert(alertId, true);
