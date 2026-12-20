@@ -169,13 +169,13 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
   }
   const browserEmailSubmit = $("#browserEmailSubmit");
   const browserEmailForm = $("#browserEmailForm");
-  const browserRegisterAgreement = $("#browserRegisterAgreement");
-  const browserMailSubscription = $("#browserMailSubscription");
+  const agreeTerms = $("#browserRegisterAgreement");
+  const mailSubscription = $("#browserMailSubscription");
   let browserEmailProviderReady = false;
   function updateBrowserRegisterSubmit() {
-    if (browserEmailSubmit) browserEmailSubmit.disabled = !browserEmailProviderReady || !browserRegisterAgreement?.checked;
+    if (browserEmailSubmit) browserEmailSubmit.disabled = !browserEmailProviderReady || !agreeTerms?.checked;
   }
-  browserRegisterAgreement?.addEventListener("change", updateBrowserRegisterSubmit);
+  agreeTerms?.addEventListener("change", updateBrowserRegisterSubmit);
   const browserPasswordForm = $("#browserPasswordForm");
   const browserLoginEmail = $("#browserLoginEmail");
   const browserLoginPassword = $("#browserLoginPassword");
@@ -352,7 +352,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
 
   browserEmailForm?.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!browserRegisterAgreement?.checked) {
+    if (!agreeTerms?.checked) {
       setBrowserAuthStatus("请先阅读并同意服务条款及域名使用服务条款。", "error");
       updateBrowserRegisterSubmit();
       return;
@@ -373,7 +373,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
           code,
           password,
           inviteCode: String(browserInviteCode?.value || "").trim(),
-          mailSubscription: Boolean(browserMailSubscription?.checked)
+          mailSubscription: Boolean(mailSubscription?.checked)
         }
       });
       setBrowserAuthStatus("注册成功，正在打开账户…", "success");
