@@ -634,7 +634,7 @@ function createApiServer(options = {}) {
         let officialGroupUrl="";try{const parsed=new URL(String(env.SAFEW_GROUP_URL||env.QTDNS_OFFICIAL_GROUP_URL||""));if(parsed.protocol==="https:"&&parsed.hostname==="sfw.bar"&&/^\/\+[A-Za-z0-9_-]+$/.test(parsed.pathname))officialGroupUrl=parsed.toString();}catch{}
         return send(res,200,{officialGroupUrl});
       }
-      if (req.method==="GET" && p==="/health") {
+      if (req.method==="GET" && p==="/version") {\n        const commitSha = String(process.env.QTDNS_COMMIT_SHA || "").trim();\n        if (!/^[0-9a-f]{40}$/.test(commitSha)) return send(res,503,{code:"VERSION_UNAVAILABLE"});\n        return send(res,200,{commitSha});\n      }\n      if (req.method==="GET" && p==="/health") {
         return send(res,200,{status:"ok"});
       }
       if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/objects$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],result=await storageService.listObjects(user.id,id,{limit:u.searchParams.get("limit")||50,cursor:u.searchParams.get("cursor")||"",search:u.searchParams.get("q")||""});return send(res,200,result);}
