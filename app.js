@@ -128,7 +128,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
         throw new Error("暂时无法识别响应，请稍后重试。");
       }
     }
-    if (!response.ok) { const raw=String(data.message||""); const error=new Error(response.status>=500?"查询服务暂不可用，请稍后重试.":raw||"操作暂时无法完成，请稍后重试。"); error.code=String(data.code||""); throw error; }
+    if (!response.ok) { const raw=String(data.message||""); const error=new Error(response.status>=500?"查询服务暂不可用，请稍后重试。":raw||"操作暂时无法完成，请稍后重试。"); error.code=String(data.code||""); throw error; }
     return data;
   }
 
