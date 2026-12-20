@@ -122,9 +122,14 @@ function backoffMs(attempts) { return Math.min(60 * 60 * 1000, 60 * 1000 * (2 **
 function createMonitorManager({
   stateFile = "/var/lib/qtdns/qtdns-monitor-state.json", fetchImpl = fetch,
   notify = async () => ({ sent: false, reason: "NOT_CONFIGURED" }),
-  lookup = lookupPublic, resolve = resolveOptional, httpProbe = requestPinned,
+  lookup = lookupPublic, resolve = resolveOptional, httpProbe,
   tlsProbe = connectTls, domainLookup = lookupDomainExpiry
 } = {}) {
+  const probeHttp = httpProbe || (fetchImpl === fetch ? requestPinned : async (target, _addresses, timeoutMs) => {
+    const response = await fetchImpl(target.toString(), { method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs), headers: { "user-agent": "QTDNS-Monitor/2.0" } });
+    try { await response.body?.cancel(); } catch {}
+    return { status: response.status };
+  });
   let state = null, chain = Promise.resolve(), running = false;
   async function load() {
     if (state) return;
@@ -241,7 +246,7 @@ function createMonitorManager({
     if (addresses) {
       if (item.monitorType === "http") {
         try {
-          const response = await httpProbe(target, addresses, 12000);
+          const response = await probeHttp(target, addresses, 12000);
           result.httpStatus = response.status;
           result.responseMs = Date.now() - started;
           result.ok = response.status >= 200 && response.status < 400;
