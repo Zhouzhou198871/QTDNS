@@ -135,7 +135,7 @@ test("storage and server consoles hide prices and use dynamic capability flags",
  assert.ok(app.includes('function loadStorageConsole(root)'));
  assert.ok(app.includes('function loadServerConsole(root)'));
  assert.ok(app.includes('f.objectStorage&&f.billing&&f.catalogReady&&f.billingReady'));
- assert.ok(app.includes('f.orders&&f.catalogReady&&f.billingReady'));
+ assert.ok(app.includes('features.orders&&features.catalogReady&&features.billingReady'));
  assert.ok(app.includes('button.disabled=!caps[key]'));
  assert.equal(app.includes('formatUsd(plan.price'),false);
  assert.equal(app.includes('账单：USD'),false);
@@ -809,4 +809,98 @@ test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sess
  assert.equal(miniApp.revealed,3);
  const failed=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"},failDuringInit:true});
  assert.ok(failed.status.some(([message])=>message.includes("登录入口暂时无法初始化")));
+});
+
+test("domain assets expose explicit live type and status filters with real totals",()=>{
+ for(const id of ["domainTotalMetric","domainFormalMetric","domainSecondaryMetric","domainSearchInput","domainTypeFilter","domainStatusFilter"])assert.ok(html.includes('id="'+id+'"'));
+ assert.ok(app.includes("card.dataset.domainType=type"));
+ assert.ok(app.includes("card.dataset.domainStatus=status"));
+ assert.ok(app.includes("applyDomainAssetFilter()"));
+ assert.ok(app.includes("没有匹配的域名"));
+ assert.equal(app.includes("domainOpsPanel"),false);
+});
+test("server console exposes searchable real inventory and state filters without inventing capabilities",()=>{
+ for(const id of ["serverInstanceCount","serverActiveCount","serverExpiringCount","serverOrderReadiness","serverPlanSearch","serverInstanceSearch","serverInstanceStatus"])assert.ok(app.includes('id="'+id+'"'));
+ for(const phrase of ["公网 IP","高危出站端口","规格、价格、库存、实例状态和管理能力均以已接入服务返回为准","该操作尚未由服务端开放"])assert.ok(app.includes(phrase));
+ assert.ok(app.includes("features.catalogReady&&features.billingReady"));
+ assert.ok(app.includes("renderInstances()"));
+ assert.ok(css.includes(".server-metrics"));
+ assert.ok(css.includes(".resource-facts"));
+});
+
+test("domain dashboard filters respond to actual input and select events",()=>{
+ const blockStart=app.indexOf('  const domainAssetSearch=$("#domainSearchInput")');
+ const blockEnd=app.indexOf('  $("#openSubdomainDialog").addEventListener',blockStart);
+ assert.ok(blockStart>=0&&blockEnd>blockStart,"domain filter event handlers must exist");
+ const snippet=app.slice(blockStart,blockEnd);
+ function node(value=""){
+  return {value,textContent:"",hidden:false,dataset:{},listeners:{},children:[],
+   addEventListener(type,fn){this.listeners[type]=fn;},
+   dispatch(type){this.listeners[type]?.();},
+   append(...items){this.children.push(...items);},
+   remove(){this.removed=true;},
+   querySelectorAll(){return this.cards||[];}
+  };
+ }
+ const search=node(),type=node(),status=node(),count=node(),list=node();
+ list.cards=[
+  Object.assign(node(),{textContent:"alpha.com 正常",dataset:{domainType:"formal",domainStatus:"active"}}),
+  Object.assign(node(),{textContent:"demo.de5.net 处理中",dataset:{domainType:"secondary",domainStatus:"pending_dns"}}),
+  Object.assign(node(),{textContent:"beta.com 已到期",dataset:{domainType:"formal",domainStatus:"expired"}})
+ ];
+ const elements={"#domainSearchInput":search,"#domainTypeFilter":type,"#domainStatusFilter":status,"#domainList":list,"#domainCount":count};
+ const context={
+  $:(selector)=>selector==="#domainFilterEmpty"?null:elements[selector],
+  document:{createElement:()=>node()},
+  serviceNode:(tag,attrs,label)=>Object.assign(node(),{tag,textContent:label}),
+  serverDomains:[{},{},{}]
+ };
+ vm.runInNewContext(snippet,context);
+ search.value="demo";search.dispatch("input");
+ assert.equal(list.cards[0].hidden,true);assert.equal(list.cards[1].hidden,false);assert.equal(list.cards[2].hidden,true);
+ assert.equal(count.textContent,"显示 1 / 3 个域名");
+ search.value="";type.value="formal";type.dispatch("change");
+ assert.equal(list.cards[0].hidden,false);assert.equal(list.cards[1].hidden,true);assert.equal(list.cards[2].hidden,false);
+ status.value="expired";status.dispatch("change");
+ assert.equal(list.cards[0].hidden,true);assert.equal(list.cards[2].hidden,false);
+ search.value="missing";search.dispatch("input");
+ assert.equal(list.cards.every(card=>card.hidden),true);
+ assert.equal(list.children.at(-1).children[0].textContent,"没有匹配的域名");
+ assert.equal(count.textContent,"显示 0 / 3 个域名");
+});
+
+test("server dashboard plan and instance filters respond to actual input and select events",()=>{
+ const start=app.indexOf("    const renderPlans=()=>{");
+ const end=app.indexOf("    const load=async()=>{",start);
+ assert.ok(start>=0&&end>start,"server filter renderers must exist");
+ const handlers=app.slice(start,end)+[
+  '    planSearch.addEventListener("input",renderPlans);',
+  '    instanceSearch.addEventListener("input",renderInstances);',
+  '    instanceStatus.addEventListener("change",renderInstances);',
+ ].join("\n");
+ function node(){return {value:"",textContent:"",title:"",disabled:false,children:[],listeners:{},
+  addEventListener(type,fn){this.listeners[type]=fn;},dispatch(type){this.listeners[type]?.();},
+  append(...items){this.children.push(...items);},replaceChildren(...items){this.children=[...items];},classList:{toggle(){},add(){},remove(){}}};}
+ const planSearch=node(),instanceSearch=node(),instanceStatus=node(),plansRoot=node(),instancesRoot=node();
+ const context={
+  planSearch,instanceSearch,instanceStatus,plansRoot,instancesRoot,
+  plans:[{id:"p1",name:"Tokyo Small",region:"Tokyo",capacity:"1C/2G"},{id:"p2",name:"Singapore Large",region:"Singapore",capacity:"4C/8G"}],
+  items:[{id:"i1",name:"Tokyo active",region:"Tokyo",status:"active"},{id:"i2",name:"Singapore frozen",region:"Singapore",status:"expired_frozen"}],
+  features:{catalogReady:true},stateLabels:{active:"运行中",expired_frozen:"已冻结"},
+  resourceCard:(title,description,meta)=>Object.assign(node(),{title,textContent:[title,description,meta].filter(Boolean).join(" ")}),
+  serviceNode:(tag,attrs,label)=>Object.assign(node(),{textContent:label}),
+  appendFacts(){},formatValue:value=>typeof value==="object"?JSON.stringify(value):String(value),
+  apiRequest:async()=>({}),toast(){},load(){},
+ };
+ vm.runInNewContext(handlers,context);
+ planSearch.value="tokyo";planSearch.dispatch("input");
+ assert.deepEqual(plansRoot.children.map(card=>card.title),["Tokyo Small"]);
+ planSearch.value="missing";planSearch.dispatch("input");
+ assert.equal(plansRoot.children[0].title,"没有匹配的规格");
+ instanceSearch.value="singapore";instanceSearch.dispatch("input");
+ assert.deepEqual(instancesRoot.children.map(card=>card.title),["Singapore frozen"]);
+ instanceSearch.value="";instanceStatus.value="active";instanceStatus.dispatch("change");
+ assert.deepEqual(instancesRoot.children.map(card=>card.title),["Tokyo active"]);
+ instanceSearch.value="missing";instanceSearch.dispatch("input");
+ assert.equal(instancesRoot.children[0].title,"没有匹配的实例");
 });
