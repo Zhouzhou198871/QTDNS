@@ -46,9 +46,22 @@ MOCK 覆盖报价、模拟支付、注册确认、异步轮询、失败回滚、
 
 监控 API：`GET/POST /api/v1/monitoring`、`PATCH/DELETE /api/v1/monitoring/{id}`、`POST /api/v1/monitoring/{id}/check`、`GET /api/v1/monitoring/{id}/report`、`POST /api/v1/monitoring/alerts/{alertId}/ack`、`POST /api/v1/monitoring/alerts/{alertId}/retry`。
 
-## CI 构建与部署状态
+## CI 构建与部署
 
-由于目前无法登录生产服务器终端，仓库当前 **仅由 GitHub Actions 执行 Build + Package，不配置自动部署，也不会向服务器发送 Webhook 请求**。main 分支构建成功后，压缩包与 manifest 会保存在对应 GitHub Actions 运行的 Artifact（保留期由 workflow 配置）；新版代码不会自动落到 209 服务器。后续服务器更新只能等待具备终端访问条件后，再人工部署。生产服务器现有程序和 `/opt/qtdns/.env` 不在本次变更范围内。此前遗留的服务器部署类 workflow 均已改为手动触发的 no-op 退役占位，不再包含 SSH、Runner、systemctl 或生产部署步骤。
+GitHub Actions 在 `main` push 或手动 `workflow_dispatch` 时，使用 Node.js 22.19.0 执行 `npm run check`、`npm test`、`npm run build`，随后生成源码归档、SHA256 摘要、commit SHA 和 manifest，并上传不可变 Artifact。只有 Build 与 Package 两个 job 均成功，后续部署 API 模板步骤才会执行。
+
+### 209 内部部署 API
+
+Workflow 通过以下 GitHub Actions Secrets 读取 209 内部部署 API 的地址与鉴权密钥：
+
+- `QTDNS_UPDATE_API_URL`：209 内部部署 HTTP API 完整地址。
+- `QTDNS_UPDATE_API_KEY`：该 API 的调用鉴权密钥。
+
+Workflow 当前的 HTTP 请求是**接口模板，不代表已经匹配服务器真实 API 契约**。模板暂用 `Authorization: Bearer` Header，以及 `commitSha`、`artifactUrl`、`artifactSha256` JSON 字段。正式启用前，必须对照 209 已有 API 的真实要求，补齐/替换鉴权 Header、请求方法和 Body 字段；未确认前不得将模板视为生产可用部署链路。Artifact 下载地址还必须确保服务器端现有 API 具备访问权限，特别是私有仓库的 Artifact 需要相应授权。
+
+GitHub 侧**不得配置** DigitalOcean 或 Cloudflare Token。DO/CF 凭据只保留在 209 服务器现有环境配置中，由 209 已有内部服务调用 DigitalOcean API 和 Cloudflare API，自动完成 Spaces 自定义域名 `assets.lynli.me` 及 Cloudflare DNS CNAME 配置；按当前部署架构，无需人工登录 DO/Cloudflare 网页后台，也无需 SSH 终端。本仓库不新增服务器接收器、Runner、部署脚本、systemd 单元或 sudoers 配置。
+
+生产服务器程序与 `/opt/qtdns/.env` 不属于本次仓库变更范围。旧部署 workflow 已退役为 no-op，Runner 文档已标记废弃，旧 Webhook 部署文档保持删除。
 
 ## 测试与部署
 
