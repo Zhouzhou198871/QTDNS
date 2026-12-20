@@ -1,5 +1,7 @@
 name: QTDNS Main Build and Webhook Deploy
 
+# Deployment is initiated by a signed webhook; the server performs all deployment work locally.
+
 on:
   push:
     branches: [main]
