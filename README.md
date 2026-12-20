@@ -33,6 +33,19 @@ SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个�
 
 MOCK 覆盖报价、模拟支付、注册确认、异步轮询、失败回滚、DNS 和机器人通知。真实域名注册需要 domains:billing；域名读取需要 domains:read；DNS 读写需要 dnsrecords:read / dnsrecords:write。
 
+## 主站监控告警
+
+监控告警是主站内部功能，复用现有网页账户与统一导航，不单独创建站点或登录入口。
+
+- 监控类型按规则分别执行：HTTP(S) 状态、SSL 证书、DNS 记录变化、域名到期查询；SSL 类型只接受 HTTPS。
+- 仅允许用户本人名下域名和主站健康地址；目标解析结果必须为公网地址。HTTP 与 TLS 探测使用已校验的解析地址连接，拒绝跳转，避免探测请求被重定向到其他目标。
+- 巡检频率支持 5 / 10 / 30 / 60 分钟；暂停后停止自动巡检，重新启用或修改目标后进入待检测状态。
+- 异常事件保留触发、确认、恢复和通知投递状态；通知失败按退避策略自动重试，最多 5 次，也可由用户在主站告警记录中手动重试。
+- 告警确认不等于故障恢复；只有后续真实检测恢复正常才会关闭异常事件并产生恢复通知。
+- 用户只能读取、确认和重试自己的告警。检测样本与事件历史均有保留上限，状态以服务端实际探测结果为准。
+
+监控 API：`GET/POST /api/v1/monitoring`、`PATCH/DELETE /api/v1/monitoring/{id}`、`POST /api/v1/monitoring/{id}/check`、`GET /api/v1/monitoring/{id}/report`、`POST /api/v1/monitoring/alerts/{alertId}/ack`、`POST /api/v1/monitoring/alerts/{alertId}/retry`。
+
 ## 测试与部署
 
 node --check app.js
