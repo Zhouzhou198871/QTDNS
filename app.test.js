@@ -81,13 +81,13 @@ test("DNS records are embedded in Domains while the legacy records route redirec
  assert.ok(app.includes('if(legacyDns)requestAnimationFrame(()=>document.getElementById("domainDnsRecordsPanel")?.scrollIntoView'));
  assert.ok(html.includes('id="page-records"'));
 });
-test("storage and server consoles hide prices and use dynamic capability flags",()=>{
+test("storage and server consoles show verified price data and dynamically gate capabilities",()=>{
  assert.ok(app.includes('function loadStorageConsole(root)'));
  assert.ok(app.includes('function loadServerConsole(root)'));
  assert.ok(app.includes('f.objectStorage&&f.billing&&f.catalogReady&&f.billingReady'));
- assert.ok(app.includes('f.orders&&f.catalogReady&&f.billingReady'));
+ assert.ok(app.includes('features.orders&&features.catalogReady&&features.billingReady'));
+ assert.ok(app.includes('plan.price.amount'));
  assert.ok(app.includes('button.disabled=!caps[key]'));
- assert.equal(app.includes('formatUsd(plan.price'),false);
  assert.equal(app.includes('账单：USD'),false);
 });
 test("service views connect to their corresponding account APIs",()=>{
@@ -129,6 +129,30 @@ test("home and My show the legal safety footer without changing the four-tab nav
  assert.ok(css.includes(".legal-footer"));
  assert.ok(css.includes("env(safe-area-inset-bottom)"));
  assert.deepEqual([...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]),["home","domains","servers","me"]);
+});
+test("domain assets expose live type and status filters with clear asset totals",()=>{
+ for(const id of ["domainTotalMetric","domainFormalMetric","domainSecondaryMetric","domainSearchInput","domainTypeFilter","domainStatusFilter"])assert.ok(html.includes('id="'+id+'"'));
+ assert.ok(app.includes('card.dataset.domainType=type'));
+ assert.ok(app.includes('card.dataset.domainStatus=status'));
+ assert.ok(app.includes('applyDomainAssetFilter()'));
+ assert.ok(app.includes("没有匹配的域名"));
+ assert.equal(app.includes("domainOpsPanel"),false);
+});
+test("My dashboard links to domain, server, and order assets and loads account totals",()=>{
+ for(const id of ["myDomainsSummary","myServersSummary","myOrdersSummary"])assert.ok(html.includes('id="'+id+'"'));
+ for(const target of ["domains","servers"])assert.ok(html.includes('data-go="'+target+'"'));
+ assert.ok(html.includes('data-service="orders"'));
+ assert.ok(app.includes('apiRequest("/api/v1/domains"),apiRequest("/api/v1/servers"),apiRequest("/api/v1/orders")'));
+ assert.ok(app.includes('$("#myServersSummary").textContent'));
+ assert.ok(app.includes('$("#myPoints").textContent'));
+});
+test("server console shows real inventory details, filtering, and capability-gated actions",()=>{
+ for(const id of ["serverInstanceCount","serverActiveCount","serverExpiringCount","serverOrderReadiness","serverPlanSearch","serverInstanceSearch","serverInstanceStatus"])assert.ok(app.includes('id="'+id+'"'));
+ for(const phrase of ["公网 IP","高危出站端口","规格、价格、库存、实例状态和管理能力均以已接入服务返回为准","该操作尚未由服务端开放"])assert.ok(app.includes(phrase));
+ assert.ok(app.includes("features.catalogReady&&features.billingReady"));
+ assert.ok(app.includes("renderInstances()"));
+ assert.ok(css.includes(".server-metrics"));
+ assert.ok(css.includes(".resource-facts"));
 });
 test("all six legal entries are clickable from footer and My help section",()=>{
  const keys=["terms","privacy","safety","points","transactions","contact"];
