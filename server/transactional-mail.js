@@ -188,7 +188,10 @@ function createTransactionalMailService({ read, mutate, transport = null, from =
       const actual = Buffer.from(hashCode(challenge.salt, user, normalized, supplied), 'hex');
       if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
         challenge.attempts += 1;
-        if (challenge.attempts >= 5) delete state.emailBindingChallenges[user];
+        if (challenge.attempts >= 5) {
+          delete state.emailBindingChallenges[user];
+          return { error: 'EMAIL_CODE_ATTEMPTS_EXCEEDED', status: 429 };
+        }
         return { error: 'EMAIL_CODE_INVALID', status: 400 };
       }
       const otherBound = Object.entries(state.userEmails).find(([id, item]) => id !== user && item?.verifiedAt && item.email === normalized);
