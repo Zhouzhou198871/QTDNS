@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: qtdns-monitoring-production
+  group: qtdns-production-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
