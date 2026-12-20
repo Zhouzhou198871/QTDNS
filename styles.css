@@ -1572,3 +1572,48 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 @media(prefers-reduced-motion:reduce){
   .browser-auth-submit,.browser-auth-panel input,#browserEmailForm input,#sendBrowserEmailCode{transition:none}
 }
+
+
+/* 注册与找回密码：减少冗余文案，保持适中尺寸 */
+#browserRegisterPanel #browserEmailForm{gap:10px}
+#browserRegisterPanel .browser-register-consents{gap:8px;margin:8px 0 2px}
+#browserRegisterPanel .browser-register-consent{font-size:13px;line-height:1.55;padding:10px 12px}
+#browserRegisterPanel .browser-register-legal-link{font-size:13px}
+.recovery-dialog{
+  box-sizing:border-box;
+  width:min(400px,calc(100vw - 32px));
+  max-width:400px;
+  max-height: min(84dvh, 680px);
+  margin:auto;
+  padding:0;
+  overflow:hidden;
+}
+.recovery-dialog .legal-dialog-panel{
+  box-sizing:border-box;
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  max-height:min(84dvh,680px);
+  padding:22px;
+  overflow:hidden;
+}
+.recovery-dialog .legal-dialog-heading{flex:0 0 auto;padding:0 0 14px}
+.recovery-dialog .legal-dialog-heading h2{font-size:19px;line-height:1.35}
+.recovery-dialog .recovery-dialog-body{
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:0 2px 2px 0;
+}
+.recovery-dialog #passwordRecoveryForm{gap:8px}
+.recovery-dialog #passwordRecoveryForm>label,
+.recovery-dialog .recovery-code-row label{margin:5px 0 0;font-size:13px}
+.recovery-dialog #passwordRecoveryForm input{min-height:46px;font-size:14px}
+.recovery-dialog .recovery-code-row{gap:10px;margin-top:2px}
+.recovery-dialog #sendRecoveryCode{min-height:40px;font-size:13px}
+.recovery-dialog .recovery-status{min-height:18px;margin:3px 0;font-size:12px}
+.recovery-dialog #submitPasswordRecovery{min-height:46px;margin-top:2px}
+@media(max-width:380px){
+  .recovery-dialog{width:calc(100vw - 28px);max-height:84dvh}
+  .recovery-dialog .legal-dialog-panel{max-height:84dvh;padding:18px}
+}
