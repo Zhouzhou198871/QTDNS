@@ -386,6 +386,9 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     if (!email || !/^\d{6}$/.test(code) || !validPassword(password)) {
       return json(res, 400, { code: "REGISTRATION_INPUT_INVALID", message: "请检查邮箱、6 位验证码及密码长度（8–128 位）。" });
     }
+    if (!isSupportedRegistrationEmail(email)) {
+      return json(res, 400, { code: "EMAIL_DOMAIN_NOT_SUPPORTED", message: "当前邮箱域名暂不支持注册，请更换邮箱地址。" });
+    }
     if (inviteCode && !/^\d{4,20}$/.test(inviteCode)) return json(res, 400, { code: "INVITE_CODE_INVALID", message: "邀请码格式不正确，请检查后重试。" });
     const emailKey = hash(email);
     const salt = crypto.randomBytes(16).toString("hex");
@@ -416,7 +419,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
         name: existing?.name || email.split("@")[0],
         username: email,
         email,
-        mailSubscription: body.mailSubscription,
+        mailSubscription: body.mailSubscription === true,
         authProvider: "email",
         passwordSalt: salt,
         passwordHash: digest,
