@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.21-site-experience-release4 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release4";
+/* QT DNS asset build: 2026.12.21-site-experience-release5 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release5";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -498,7 +498,9 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release4";
   async function loadEmailBinding(){
     const status=$("#emailBindingStatus"),hint=$("#emailBindingHint"),list=$("#emailDeliveryList");
     if(!status||!list)return;
-    if(!hasAccountSession()){status.textContent="未登录";hint.textContent="通过 SafeW 身份进入后，可绑定接收服务提醒的邮箱。";list.replaceChildren();list.append(document.createTextNode("登录后读取通知投递记录。"));return;}
+    const openButton=$("#openEmailBindingDialog");
+    if(!hasAccountSession()){if(openButton)openButton.disabled=true;status.textContent="未登录";hint.textContent="通过 SafeW 身份进入后，可绑定接收服务提醒的邮箱。";list.replaceChildren();list.append(document.createTextNode("登录后读取通知投递记录。"));return;}
+    if(openButton)openButton.disabled=false;
     status.textContent="正在读取";hint.textContent="正在核对当前账户的邮箱验证状态。";
     try{
       const data=await apiRequest("/api/v1/account/email");
