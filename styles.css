@@ -1140,3 +1140,6 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .mail-home-account small{width:100%;color:#8792a6;font-size:11px}
 .mail-empty .mail-primary{min-height:44px;margin-top:14px;border:0;border-radius:12px;background:#2864e8;color:#fff;padding:0 18px}
 @media(max-width:640px){.mail-home-card{padding:15px;border-radius:15px}.mail-home-tools{grid-template-columns:1fr 1fr}.mail-home-tools label{grid-column:1/-1}.mail-home-tools button{width:100%;padding:0 8px}.mail-home-heading button{width:100%}.mail-home-account b{width:100%;margin:0}.mail-home-account button{flex:1;padding:0 8px}}
+
+.mail-empty-icon{display:grid;place-items:center;margin:0 auto 12px;width:72px;height:72px;border-radius:22px;background:linear-gradient(145deg,#edf4ff,#f3f1ff)}
+.mail-empty-icon svg{display:block;max-width:100%;height:auto}
