@@ -35,7 +35,7 @@ test('unknown inbound mailbox is rejected rather than silently dropped',async()=
 
 test('login page and password login endpoint are served on the same-origin mailbox path',async()=>{
  const page=await worker.fetch(new Request('https://mail.example.test/'),{});
- assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="heroLineDark">一个账户，/);assert.match(html,/id="heroLineBlue">管理多个邮箱。/);assert.match(html,/邮件有序/);assert.match(html,/查找更方便/);assert.match(html,/一个账户/);assert.match(html,/管理多个邮箱/);assert.match(html,/使用晴天域礼账户登录 · SafeW 一键登录/);
+ assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="heroLineDark">让沟通<\/span>/);assert.match(html,/id="heroLineBlue">简单一点<\/span>/);assert.match(html,/邮件有序/);assert.match(html,/查找更方便/);assert.match(html,/一个账户/);assert.match(html,/管理多个邮箱/);assert.match(html,/使用晴天域礼账户登录/);assert.doesNotMatch(html,/SafeW 一键登录|DNSHE|V\.CD|mail\.v\.cd|上游/);
  const denied=await worker.fetch(new Request('https://mail.example.test/login',{method:'POST',body:new URLSearchParams({email:'a@example.com',password:'wrong'})}),{MAIL_DB:{prepare(){return {bind(){return {first:async()=>null};}}}}});
  assert.equal(denied.status,401);
 });
@@ -178,10 +178,14 @@ test('mail API authentication accepts the dedicated white-label proxy header',as
 });
 
 
-test('authenticated mailbox dashboard shows inbox, sending, mailbox capacity and account-center alias management',async()=>{
- const {createHash}=await import('node:crypto');const raw='dashboard-session',hash=createHash('sha256').update(raw).digest('hex');
- const env={MAIL_DB:{prepare(sql){return {bind(){return {first:async()=>sql.includes('JOIN mailboxes')?{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:20971520,user_ref:'account-1'}:null};}}}}};
- const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();assert.match(html,/收件箱/);assert.match(html,/写邮件/);assert.match(html,/我的邮箱/);assert.match(html,/别名与转发/);assert.match(html,/每个邮箱默认 20MB/);assert.ok(html.includes("Number(box.capacity_bytes||20971520)")&&html.includes("+' MB'"));assert.match(html,/href="\/"/);assert.match(html,/停用/);assert.match(html,/删除/);
+test('authenticated mailbox client renders mobile Gmail-style controls and truthful capability boundaries',async()=>{
+ const raw='dashboard-session';
+ const env={MAIL_DB:{prepare(sql){return {bind(){return {first:async()=>sql.includes('JOIN mailboxes')?{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-1'}:null};}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();
+ for(const label of ['收件箱','星标邮件','已发送','草稿','已删除','所有邮件','高级搜索','发件人','收件人','附件名称','起始日期（UTC，含当天）','结束日期（UTC，不含当天）','全部回复','转发','表情','预览','定时发送','日程','未绑定 / 暂不可用','草稿自动保存在本设备'])assert.ok(html.includes(label),'missing '+label);
+ for(const id of ['searchInput','advancedDialog','composeDialog','emojiDialog','previewDialog','scheduleDialog','calendarDialog','batchBar','selectAll','detailBody','fromBox','sendSeparately'])assert.ok(html.includes('id="'+id+'"'),'missing control '+id);
+ assert.match(html,/viewBox="0 0 56 56"/);assert.match(html,/width="56" height="56"/);assert.match(html,/safeHtml/);
+ assert.match(html,/定时任务尚未接入持久化发送队列/);assert.match(html,/删除操作暂未开放/);assert.match(html,/当前发送通道按纯文本发送/);
 });
 
 test('webmail mailbox lifecycle actions are tenant-scoped and delete associated data',async()=>{
@@ -192,4 +196,19 @@ test('webmail mailbox lifecycle actions are tenant-scoped and delete associated 
  const enabled=await req('/webmail/api/mailboxes/box-own/resume');assert.equal(enabled.status,200);assert.equal((await enabled.json()).status,'active');
  const denied=await req('/webmail/api/mailboxes/box-other/delete');assert.equal(denied.status,404);
  const removed=await req('/webmail/api/mailboxes/box-own/delete');assert.equal(removed.status,200);assert.equal((await removed.json()).deleted,true);assert.deepEqual(deletedFiles,['users/test/mail/file.bin']);assert.ok(actions.includes('web_sessions')&&actions.includes('messages')&&actions.includes('mailboxes'));
+});
+
+
+test('mailbox message search is tenant-scoped and applies UTC-exclusive date and attachment filters',async()=>{
+ const raw='query-session',queries=[];
+ const env={MAIL_DB:{prepare(sql){queries.push(sql);return {bind(...args){if(sql.includes('JOIN mailboxes'))return {first:async()=>({id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'tenant-1'})};if(sql.includes('SELECT id,sender,recipients,subject,text_body'))return {all:async()=>({results:[{id:'m1',sender:'sender@example.net',recipients:'["one@example.com"]',subject:'hello',text_body:'preview',received_at:'2026-12-20T00:00:00.000Z',read_at:null,direction:'inbound',attachment_count:1}]})};throw new Error('unexpected query '+sql);}}}}};
+ const url='https://mail.example.test/webmail/api/messages?from=sender&to=one%40example.com&subject=hello&attachment=report.pdf&start=2026-12-20T00%3A00%3A00.000Z&end=2026-12-21T00%3A00%3A00.000Z';
+ const r=await worker.fetch(new Request(url,{headers:{cookie:'qtdns_mail_session='+raw}}),env);const d=await r.json();assert.equal(r.status,200);assert.equal(d.items[0].snippet,'preview');assert.equal(d.items[0].attachmentCount,1);assert.equal(d.items[0].readAt,null);
+ const sql=queries.find(x=>x.includes('LOWER(sender) LIKE'));assert.ok(sql.includes('LOWER(recipients) LIKE'));assert.ok(sql.includes('received_at >= ?'));assert.ok(sql.includes('received_at < ?'));assert.ok(sql.includes('EXISTS (SELECT 1 FROM attachments'));assert.ok(sql.includes('mailbox_id=?'));
+});
+
+test('mailbox message read state can be updated only inside the current mailbox',async()=>{
+ const raw='read-session',updates=[];
+ const env={MAIL_DB:{prepare(sql){return {bind(...args){if(sql.includes('JOIN mailboxes'))return {first:async()=>({id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'tenant-1'})};if(sql.startsWith('UPDATE messages SET read_at'))return {run:async()=>{updates.push(args);return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/webmail/api/messages/m1',{method:'PATCH',headers:{cookie:'qtdns_mail_session='+raw,'content-type':'application/json'},body:JSON.stringify({read:false})}),env);assert.equal(r.status,200);assert.equal((await r.json()).read,false);assert.equal(updates[0][1],'m1');assert.equal(updates[0][2],'box-1');assert.equal(updates[0][0],null);
 });

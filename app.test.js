@@ -514,7 +514,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=84'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=85'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -565,10 +565,10 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(html.includes('data-service="mail"')&&html.includes('data-service="sending"'));
  assert.ok(html.includes("登录邮箱、管理多邮箱、别名转发与发信认证"));
  assert.ok(worker.includes("晴天域礼邮箱"));
- assert.ok(worker.includes('id="heroLineDark">一个账户，'));
- assert.ok(worker.includes('id="heroLineBlue">管理多个邮箱。'));
+ assert.ok(worker.includes('id="heroLineDark">让沟通'));
+ assert.ok(worker.includes('id="heroLineBlue">简单一点'));
  for(const phrase of ["一个账户","管理多个邮箱。","让沟通","简单一点","邮件有序","查找更方便"])assert.ok(worker.includes(phrase),phrase);
- assert.ok(worker.includes("const slides=[['一个账户，','管理多个邮箱。'],['让沟通','简单一点'],['邮件有序','查找更方便']]"));
+ assert.ok(worker.includes("const slides=[['让沟通','简单一点'],['邮件有序','查找更方便'],['一个账户','管理多个邮箱。']]"));
  assert.ok(worker.includes("hero-line-dark")&&worker.includes("hero-line-blue"));
  assert.ok(worker.includes(".hero-line-dark{color:#17243b}")&&worker.includes(".hero-line-blue{color:#2864e8}"));
  assert.ok(worker.includes("setInterval(()=>showSlide(activeSlide+1),3800)"));
@@ -578,7 +578,7 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(worker.includes("width=\"56\" height=\"56\" viewBox=\"0 0 56 56\""));
  assert.ok(worker.includes("aria-label=\"晴天域礼邮箱品牌图标\""));
  assert.ok(worker.includes("使用晴天域礼账户登录"));
- const loginButton=worker.match(/<button class="primary" id="sso"[^>]*>(.*?)<\/button>/)?.[1]||"";assert.equal(loginButton,"使用晴天域礼账户登录 · SafeW 一键登录");
+ const loginButton=worker.match(/<button class="primary" id="sso"[^>]*>(.*?)<\/button>/)?.[1]||"";assert.equal(loginButton,"使用晴天域礼账户登录");assert.doesNotMatch(loginButton,/SafeW|DNSHE|V\.CD|mail\.v\.cd|上游/);
  assert.ok(worker.includes("min-height:44px")&&worker.includes("env(safe-area-inset-bottom)"));
  assert.ok(worker.includes("去领取域名 / 注册")&&worker.includes('href="/"'));
 });
@@ -587,5 +587,14 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=67"));assert.ok(html.includes("app.js?v=84"));assert.ok(app.includes("2026.12.20-mail-r9"));
+ assert.ok(html.includes("styles.css?v=68"));assert.ok(html.includes("app.js?v=84"));assert.ok(app.includes("2026.12.20-mail-r10"));
+});
+
+
+test("mailbox zero-state dashboard shows real quota, invite, code claim and first-mailbox registration",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
+ for(const token of ["我的邮箱","data-mail-home-count","邀请好友兑好礼","data-mail-transfer-code","输入转移 / 兑换码","/api/v1/domain-gifts/claim","+ 注册新邮箱","创建你的第一个邮箱","data-mail-account-settings","data-mail-client-settings","data-mail-quota-count","data-mail-quota-capacity","openService(\"points\")"])assert.ok(branch.includes(token),"missing "+token);
+ assert.ok(branch.includes('items.filter(x=>x.kind==="mailbox"&&x.status!=="deleted").length'));
+ assert.ok(branch.includes('location.href=r.url'));
+ assert.ok(css.includes(".mail-home-card")&&css.includes(".mail-home-tools")&&css.includes("min-height:44px"));
 });
