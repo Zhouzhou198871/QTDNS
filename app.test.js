@@ -545,7 +545,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=89'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=90'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -619,7 +619,20 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=72"));assert.ok(html.includes("app.js?v=89"));assert.ok(app.includes("2026.12.20-login-gate-r2"));
+ assert.ok(html.includes("styles.css?v=73"));assert.ok(html.includes("app.js?v=90"));assert.ok(app.includes("2026.12.20-login-gate-r3"));
+});
+
+test("external browser login portal omits the manual authorization card and divider",()=>{
+ assert.equal(html.includes('id="browserAuthProvider"'),false);
+ assert.equal(html.includes('id="browserAuthProviderHint"'),false);
+ assert.equal(html.includes("使用晴天域礼账户授权登录"),false);
+ assert.equal(html.includes("当前未检测到可用授权入口，请使用邮箱和密码登录。"),false);
+ assert.equal(html.includes("或使用邮箱账号"),false);
+ assert.ok(html.indexOf('class="browser-auth-tabs"')>html.indexOf('id="browserAuthTitle"'));
+ assert.ok(html.indexOf('id="browserPasswordForm"')>html.indexOf('class="browser-auth-tabs"'));
+ assert.equal(app.includes("browserAuthProvider"),false);
+ assert.ok(app.includes("safeW?.initData && session.miniApp"));
+ assert.ok(app.includes("server-verified"));
 });
 
 test("unauthenticated first paint keeps the login portal visible and hides dashboard navigation",()=>{
