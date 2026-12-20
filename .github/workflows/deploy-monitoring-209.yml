@@ -1,11 +1,9 @@
-name: Deploy monitoring to 209
+name: Deploy monitoring backend to 209
 
 on:
   push:
     branches: [main]
     paths:
-      - "index.html"
-      - "cloud-console.js"
       - "server/index.js"
       - "server/monitoring.js"
       - ".github/workflows/deploy-monitoring-209.yml"
@@ -25,81 +23,34 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Validate monitoring implementation
+      - name: Validate monitoring backend
         shell: bash
         run: |
           set -euo pipefail
           node --check server/index.js
           node --check server/monitoring.js
-          node --check cloud-console.js
           node --test server/monitoring.test.js server/index.test.js
-          if grep -Ein '官方接口|官方转入请求|注册商|注册局|上游|Spaceship|Namecheap|模拟环境|内部账本|白名单豁免|https?://t\\.me|\\b401\\b|\\bVercel\\b|\\bGitHub\\b|智谱|\\bZhipu\\b|\\bGLM\\b|\\bCloudflare\\b|\\bDNSHE\\b|\\bWorker\\b|\\bD1\\b|\\bR2\\b' index.html app.js config.js styles.css cloud-console.js cloud-console.css; then
-            echo "::error::Customer-facing copy scan failed."
-            exit 1
-          fi
-          echo "Monitoring validation passed."
+          echo "Monitoring backend validation passed."
 
-      - name: Deploy monitoring backend and main-site UI
+      - name: Deploy monitoring backend with backup and rollback
         shell: bash
         run: |
           set -euo pipefail
           APP_ROOT="/opt/qtdns"
           SERVICE="qtdns-api.service"
           SHA="$GITHUB_SHA"
-          BACKUP="/var/backups/qtdns-monitoring/$SHA"
+          BACKUP="/var/backups/qtdns-monitoring/$SHA-$GITHUB_RUN_ID"
           test -s "$APP_ROOT/server/index.js"
           test -s "$APP_ROOT/server/monitoring.js"
           sudo systemctl is-active --quiet "$SERVICE"
-          CADDYFILE=""
-          for candidate in /etc/caddy/Caddyfile /usr/local/etc/caddy/Caddyfile "$GITHUB_WORKSPACE/Caddyfile"; do
-            if sudo test -f "$candidate"; then CADDYFILE="$candidate"; break; fi
-          done
-          if [ -z "$CADDYFILE" ]; then
-            echo "::error::Caddy configuration not found; no production files changed."
-            exit 1
-          fi
-          sudo caddy adapt --config "$CADDYFILE" --adapter caddyfile --pretty > "$RUNNER_TEMP/qtdns-caddy.json"
-          STATIC_ROOT="$(sudo python3 - "$RUNNER_TEMP/qtdns-caddy.json" <<'PY'
-          import json, os, pathlib, sys
-          data=json.load(open(sys.argv[1], encoding="utf-8"))
-          roots=set()
-          def walk(value):
-              if isinstance(value, dict):
-                  if value.get("handler") == "vars" and isinstance(value.get("root"), str):
-                      roots.add(os.path.realpath(value["root"]))
-                  for child in value.values(): walk(child)
-              elif isinstance(value, list):
-                  for child in value: walk(child)
-          walk(data.get("apps", {}).get("http", {}).get("servers", {}))
-          candidates=[]
-          for root in sorted(roots):
-              folder=pathlib.Path(root)
-              if not all((folder/name).is_file() for name in ("index.html","app.js","styles.css","cloud-console.js")):
-                  continue
-              page=(folder/"index.html").read_text(encoding="utf-8",errors="ignore")[:4096]
-              if "晴天域礼" in page and "<title>" in page:
-                  candidates.append(root)
-          if len(candidates) != 1:
-              print("Matching production static roots:", candidates)
-              raise SystemExit("Refusing to deploy to an unknown or ambiguous static root.")
-          print(candidates[0])
-          PY
-          )"
-          printf 'Verified production app root: %s\n' "$APP_ROOT"
-          printf 'Verified production static root: %s\n' "$STATIC_ROOT"
-          sudo install -d -m 0750 "$BACKUP/server" "$BACKUP/static"
+          sudo install -d -m 0750 "$BACKUP/server"
           for file in server/index.js server/monitoring.js; do
-            sudo cp -a "$APP_ROOT/$file" "$BACKUP/server/$(basename "$file")"
-          done
-          for file in index.html cloud-console.js; do
-            sudo cp -a "$STATIC_ROOT/$file" "$BACKUP/static/$file"
+            sudo cp -a "$APP_ROOT/$file" "$BACKUP/$file"
           done
           rollback() {
             set +e
             sudo cp -a "$BACKUP/server/index.js" "$APP_ROOT/server/index.js"
             sudo cp -a "$BACKUP/server/monitoring.js" "$APP_ROOT/server/monitoring.js"
-            sudo cp -a "$BACKUP/static/index.html" "$STATIC_ROOT/index.html"
-            sudo cp -a "$BACKUP/static/cloud-console.js" "$STATIC_ROOT/cloud-console.js"
             sudo systemctl restart "$SERVICE"
           }
           trap 'rollback' ERR
@@ -109,25 +60,15 @@ jobs:
             sudo install -m 0644 "$GITHUB_WORKSPACE/$file" "$temp"
             sudo mv "$temp" "$target"
           done
-          for file in index.html cloud-console.js; do
-            target="$STATIC_ROOT/$file"
-            temp="$STATIC_ROOT/.$file.$SHA.tmp"
-            sudo install -m 0644 "$GITHUB_WORKSPACE/$file" "$temp"
-            sudo mv "$temp" "$target"
-          done
           sudo systemctl restart "$SERVICE"
           sudo systemctl is-active --quiet "$SERVICE"
           resolve=(--resolve dns.lynli.me:443:127.0.0.1)
-          for path in / /cloud-console.js?v=14 /health; do
-            code="$(curl -k -sS "${resolve[@]}" -o /dev/null -w '%{http_code}' "https://dns.lynli.me$path")"
-            printf 'HTTP %s %s\n' "$code" "$path"
-            test "$code" = "200"
-          done
+          code="$(curl -k -sS "${resolve[@]}" -o /dev/null -w '%{http_code}' https://dns.lynli.me/health)"
+          printf 'HTTP %s /health\n' "$code"
+          test "$code" = "200"
           api_code="$(curl -k -sS "${resolve[@]}" -o "$RUNNER_TEMP/qtdns-monitor-api.json" -w '%{http_code}' https://dns.lynli.me/api/v1/monitoring)"
           printf 'HTTP %s /api/v1/monitoring (unauthenticated check)\n' "$api_code"
           test "$api_code" = "401"
-          curl -kfsS "${resolve[@]}" 'https://dns.lynli.me/cloud-console.js?v=14' -o "$RUNNER_TEMP/qtdns-live-cloud-console.js"
-          cmp "$GITHUB_WORKSPACE/cloud-console.js" "$RUNNER_TEMP/qtdns-live-cloud-console.js"
           for file in server/index.js server/monitoring.js; do
             source_sha="$(sha256sum "$GITHUB_WORKSPACE/$file" | awk '{print $1}')"
             target_sha="$(sudo sha256sum "$APP_ROOT/$file" | awk '{print $1}')"
@@ -135,4 +76,4 @@ jobs:
             printf 'Verified %s %s\n' "$file" "$target_sha"
           done
           trap - ERR
-          echo "Monitoring backend and main-site assets deployed. No .env, DNS, purchase, or email-sending configuration was read or changed."
+          echo "Monitoring backend deployed. No static assets, .env, DNS, payment, or email-sending configuration was read or changed."
