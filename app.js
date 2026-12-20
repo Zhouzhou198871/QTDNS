@@ -1943,6 +1943,7 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
     if (!session?.authenticated) return;
     if (safeW) document.body.classList.add("browser-authenticated");
     else activateBrowserUser(session.user);
+    document.querySelectorAll(".app-head, main, .tabbar").forEach(element => element.removeAttribute("hidden"));
     loadAccountBalance();
     loadBenefits();
     runMembershipCheck();
