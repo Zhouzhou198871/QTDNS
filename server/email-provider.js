@@ -44,7 +44,7 @@ class EmailProvider {
     if(!this.resendApiKey)throw Object.assign(new Error('RESEND_API_KEY_NOT_CONFIGURED'),{status:503});
     const status=await this.probeResend();
     if(!status.verified)throw Object.assign(new Error('RESEND_SENDING_DOMAIN_NOT_VERIFIED'),{status:503});
-    const from=String(message.from||'').trim(),domain=(from.match(/@([^>\\s]+)>?$/)||[])[1]||'';
+    const from=String(message.from||'').trim(),domain=(from.match(/@([A-Za-z0-9.-]+)>?$/)||[])[1]||'';
     if(!domain||domain.toLowerCase()!==this.resendDomain)throw Object.assign(new Error('MAIL_SENDER_DOMAIN_NOT_ALLOWED'),{status:400});
     const payload={from,to:message.to,subject:message.subject,text:message.text,html:message.html};
     const r=await this.fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+this.resendApiKey,'content-type':'application/json','user-agent':MAIL_CLIENT_UA},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
