@@ -1358,3 +1358,21 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
  .browser-login-challenge-row img{width:104px}
  .recovery-dialog .legal-dialog-panel{padding:20px}
 }
+
+
+/* Registration-only consent and email layout */
+#browserRegisterPanel #browserEmailForm{gap:8px}
+#browserRegisterPanel .browser-register-email-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+#browserRegisterPanel .browser-register-email-row input{min-width:0}
+#browserRegisterPanel #sendBrowserEmailCode{min-width:104px;min-height:48px;padding:0 12px;border:1px solid #dce8fa;border-radius:9px;background:#f0f6ff;color:#2868ce;font-size:12px;font-weight:650;white-space:nowrap}
+#browserRegisterPanel #sendBrowserEmailCode:disabled{border-color:#e7ebf1;background:#f5f6f8;color:#a2adbc;cursor:not-allowed}
+#browserRegisterPanel .browser-register-hint{margin:-3px 0 3px;color:#8a96a8;font-size:11px;line-height:1.55}
+#browserRegisterPanel .browser-register-consents{display:grid;gap:8px;margin:5px 0 2px}
+#browserRegisterPanel .browser-register-consent{display:flex;align-items:flex-start;gap:9px;margin:0;padding:11px 12px;border:1px solid #e7ebf2;border-radius:10px;background:#fbfcfe;color:#526178;font-size:12px;font-weight:500;line-height:1.65;cursor:pointer}
+#browserRegisterPanel .browser-register-consent input{flex:0 0 17px;width:17px;height:17px;min-height:17px;margin:2px 0 0;accent-color:#2463cc;cursor:pointer}
+#browserRegisterPanel .browser-register-consent:has(input:checked){border-color:#cbdcf7;background:#f6f9ff}
+#browserRegisterPanel .browser-register-legal-link{display:inline;min-height:0;padding:0;border:0;background:transparent;color:#2868ce;font:inherit;font-weight:650;text-decoration:none;cursor:pointer}
+#browserRegisterPanel .browser-register-legal-link:hover{text-decoration:underline}
+#browserRegisterPanel .browser-register-legal-link:focus-visible{outline:2px solid #6b8ee4;outline-offset:2px;border-radius:3px}
+#browserRegisterPanel #browserEmailSubmit:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+@media(max-width:360px){#browserRegisterPanel .browser-register-email-row{grid-template-columns:minmax(0,1fr)}#browserRegisterPanel #sendBrowserEmailCode{width:100%}}
