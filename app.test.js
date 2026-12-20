@@ -654,7 +654,7 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
 });
 
 test("server console clearly marks live metrics and online terminal as unavailable until real capability exists",()=>{
- assert.ok(app.includes("CPU、内存、磁盘与网络指标尚无可核实的实例级数据接口"));
+ assert.ok(app.includes("CPU、内存、磁盘与网络指标尚无可核实的实例级数据来源"));
  assert.ok(app.includes("在线终端"));
  assert.ok(app.includes("实例专属安全连接通道"));
  assert.ok(app.includes("短时授权、会话隔离、超时断连与操作审计"));
