@@ -1,0 +1,87 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createBrowserAuth } = require("./browser-auth");
+
+function response() {
+  return {
+    headers: {},
+    status: 0,
+    body: "",
+    writeHead(status, headers = {}) { this.status = status; Object.assign(this.headers, headers); },
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+    getHeader(name) { return this.headers[name.toLowerCase()]; },
+    end(value = "") { this.body = String(value); }
+  };
+}
+
+function fixture() {
+  const state = {};
+  let delivered = null;
+  const auth = createBrowserAuth({
+    env: {
+      QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes",
+      QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com",
+      NODE_ENV: "test"
+    },
+    fetchImpl: async () => { throw new Error("not used"); },
+    emailProvider: {
+      ready: true,
+      mock: false,
+      request: async (_path, _method, payload) => { delivered = payload; return { success: true }; }
+    },
+    read: fn => fn(state),
+    mutate: fn => fn(state)
+  });
+  const call = async (method, path, body, cookie = "") => {
+    const res = response();
+    const req = { method, headers: { cookie }, socket: { remoteAddress: "127.0.0.1" } };
+    await auth.handle(req, res, new URL("https://example.test" + path), async () => body || {});
+    return res;
+  };
+  return { auth, call, getDelivered: () => delivered };
+}
+
+test("email registration consumes a verified code, stores a password hash, and starts a session", async () => {
+  const f = fixture();
+  const sent = await f.call("POST", "/api/v1/auth/email/code", { email: "person@example.com" });
+  assert.equal(sent.status, 202);
+  const code = f.getDelivered().text.match(/是 (\d{6})/)[1];
+  const registered = await f.call("POST", "/api/v1/auth/email/register", {
+    email: "person@example.com", code, password: "correct-horse-battery"
+  });
+  assert.equal(registered.status, 201);
+  assert.equal(JSON.parse(registered.body).authenticated, true);
+  assert.match(String(registered.headers["set-cookie"]), /qtdns_web_session=/);
+});
+
+test("password login verifies credentials and rejects incorrect passwords", async () => {
+  const f = fixture();
+  await f.call("POST", "/api/v1/auth/email/code", { email: "person@example.com" });
+  const code = f.getDelivered().text.match(/是 (\d{6})/)[1];
+  const registered = await f.call("POST", "/api/v1/auth/email/register", {
+    email: "person@example.com", code, password: "correct-horse-battery"
+  });
+  const cookie = String(registered.headers["set-cookie"]).split(";")[0];
+  const login = await f.call("POST", "/api/v1/auth/password/login", {
+    email: "person@example.com", password: "correct-horse-battery"
+  });
+  assert.equal(login.status, 200);
+  assert.equal(JSON.parse(login.body).authenticated, true);
+  const denied = await f.call("POST", "/api/v1/auth/password/login", {
+    email: "person@example.com", password: "incorrect-password"
+  });
+  assert.equal(denied.status, 401);
+  const session = await f.call("GET", "/api/v1/auth/session", {}, cookie);
+  assert.equal(JSON.parse(session.body).authenticated, true);
+});
+
+test("registration requires a valid password and a one-time email code", async () => {
+  const f = fixture();
+  const missingCode = await f.call("POST", "/api/v1/auth/email/register", {
+    email: "person@example.com", code: "000000", password: "short"
+  });
+  assert.equal(missingCode.status, 400);
+  assert.equal(JSON.parse(missingCode.body).code, "REGISTRATION_INPUT_INVALID");
+});

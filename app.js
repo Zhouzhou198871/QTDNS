@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.20-browser-auth-r1 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.20-browser-auth-r1";
+/* QT DNS asset build: 2026.12.20-login-gate-r1 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r1";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -137,42 +137,96 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-browser-auth-r1";
   const browserAuthProvider = $("#browserAuthProvider");
   const browserEmailInput = $("#browserEmail");
   const browserEmailCode = $("#browserEmailCode");
+  const browserRegisterPassword = $("#browserRegisterPassword");
+  const browserInviteCode = $("#browserInviteCode");
   const sendBrowserEmailCode = $("#sendBrowserEmailCode");
   const browserEmailSubmit = $("#browserEmailSubmit");
   const browserEmailForm = $("#browserEmailForm");
-  const emailLooksValid = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(browserEmailInput?.value.trim() || "");
-  const browserSessionPromise = safeW
-    ? Promise.resolve(null)
-    : apiRequest("/api/v1/auth/session").catch(() => null);
+  const browserPasswordForm = $("#browserPasswordForm");
+  const browserLoginEmail = $("#browserLoginEmail");
+  const browserLoginPassword = $("#browserLoginPassword");
+  const browserPasswordSubmit = $("#browserPasswordSubmit");
+  const emailLooksValid = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+  const browserSessionPromise = apiRequest("/api/v1/auth/session").then(async session => {
+    if (safeW && safeW.initData) {
+      const miniApp = await apiRequest("/api/safew/auth", { method: "POST", body: { initData: safeW.initData } });
+      return { ...miniApp, providers: session.providers, miniApp: true };
+    }
+    return session;
+  }).catch(() => null);
 
   function browserAuthPromiseStatus() {
-    if (safeW) return;
     if (new URLSearchParams(location.search).has("auth")) setBrowserAuthStatus("授权未完成，请重新尝试登录。", "error");
     browserSessionPromise.then(session => {
       if (session?.authenticated) return;
       if (!session) {
-        setBrowserAuthStatus("登录服务暂时无法连接，请稍后刷新重试。", "error");
+        setBrowserAuthStatus(safeW ? "身份信息暂不可确认，请从晴天域礼入口重新打开，或使用邮箱注册。" : "登录服务暂时无法连接，请稍后刷新重试。", "error");
         return;
       }
       if (browserAuthProvider) browserAuthProvider.disabled = !session.providers?.codeHost;
+      const providerHint = $("#browserAuthProviderHint");
+      if (providerHint) providerHint.textContent = session.providers?.codeHost ? "授权入口已就绪，完成确认后将返回晴天域礼。" : "当前未检测到可用授权入口，请使用邮箱和密码登录。";
       if (sendBrowserEmailCode) {
         sendBrowserEmailCode.dataset.ready = String(Boolean(session.providers?.email));
         sendBrowserEmailCode.disabled = !session.providers?.email;
       }
       if (browserEmailSubmit) browserEmailSubmit.disabled = !session.providers?.email;
       const providersReady = Boolean(session.providers?.email || session.providers?.codeHost);
-      setBrowserAuthStatus(providersReady ? "选择一种方式继续；邮箱首次验证会自动注册。" : "登录服务暂未配置，请联系平台管理员。", providersReady ? "" : "error");
+      setBrowserAuthStatus(providersReady ? "请选择登录方式；首次注册需验证邮箱并设置密码。" : "登录服务暂未配置，请稍后重试。", providersReady ? "" : "error");
     });
   }
   browserAuthPromiseStatus();
+
+  const authTabs = [...document.querySelectorAll("[data-auth-tab]")];
+  function selectAuthTab(tab) {
+    for (const button of authTabs) {
+      const active = button.dataset.authTab === tab;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    }
+    $("#browserLoginPanel").hidden = tab !== "login";
+    $("#browserRegisterPanel").hidden = tab !== "register";
+    $("#browserLoginPanel").classList.toggle("active", tab === "login");
+    $("#browserRegisterPanel").classList.toggle("active", tab === "register");
+    setBrowserAuthStatus(tab === "login" ? "使用已注册邮箱和密码登录。" : "填写邮箱并验证验证码后，即可设置账户密码。");
+  }
+  authTabs.forEach(button => button.addEventListener("click", () => selectAuthTab(button.dataset.authTab)));
+
   browserAuthProvider?.addEventListener("click", () => {
     if (!browserAuthProvider.disabled) location.assign(`${apiBase}/api/v1/auth/code-host`);
   });
+
+  function updatePasswordLoginButton() {
+    if (browserPasswordSubmit) browserPasswordSubmit.disabled = !emailLooksValid(browserLoginEmail?.value) || !String(browserLoginPassword?.value || "");
+  }
+  browserLoginEmail?.addEventListener("input", updatePasswordLoginButton);
+  browserLoginPassword?.addEventListener("input", updatePasswordLoginButton);
+  browserPasswordForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!emailLooksValid(browserLoginEmail?.value) || !browserLoginPassword?.value) {
+      setBrowserAuthStatus("请输入有效邮箱和账户密码。", "error");
+      return;
+    }
+    browserPasswordSubmit.disabled = true;
+    setBrowserAuthStatus("正在核验账户信息…");
+    try {
+      await apiRequest("/api/v1/auth/password/login", {
+        method: "POST",
+        body: { email: browserLoginEmail.value.trim(), password: browserLoginPassword.value }
+      });
+      setBrowserAuthStatus("登录成功，正在打开账户…", "success");
+      location.reload();
+    } catch (error) {
+      setBrowserAuthStatus(error.message || "邮箱或密码不正确，请重试。", "error");
+      updatePasswordLoginButton();
+    }
+  });
+
   browserEmailInput?.addEventListener("input", () => {
-    if (sendBrowserEmailCode) sendBrowserEmailCode.disabled = !emailLooksValid() || sendBrowserEmailCode.dataset.cooldown === "true" || sendBrowserEmailCode.dataset.ready === "false";
+    if (sendBrowserEmailCode) sendBrowserEmailCode.disabled = !emailLooksValid(browserEmailInput.value) || sendBrowserEmailCode.dataset.cooldown === "true" || sendBrowserEmailCode.dataset.ready === "false";
   });
   sendBrowserEmailCode?.addEventListener("click", async () => {
-    if (!emailLooksValid()) {
+    if (!emailLooksValid(browserEmailInput?.value)) {
       setBrowserAuthStatus("请先输入有效的邮箱地址。", "error");
       browserEmailInput?.focus();
       return;
@@ -191,31 +245,39 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-browser-auth-r1";
           window.clearInterval(timer);
           delete sendBrowserEmailCode.dataset.cooldown;
           sendBrowserEmailCode.textContent = "重新发送";
-          sendBrowserEmailCode.disabled = !emailLooksValid() || sendBrowserEmailCode.dataset.ready === "false";
+          sendBrowserEmailCode.disabled = !emailLooksValid(browserEmailInput?.value) || sendBrowserEmailCode.dataset.ready === "false";
         } else sendBrowserEmailCode.textContent = `重新发送 ${remaining}s`;
       }, 1000);
     } catch (error) {
       setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error");
-      sendBrowserEmailCode.disabled = false;
+      sendBrowserEmailCode.disabled = !emailLooksValid(browserEmailInput?.value) || sendBrowserEmailCode.dataset.ready === "false";
     }
   });
+
   browserEmailForm?.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!emailLooksValid() || !/^\d{6}$/.test(browserEmailCode?.value.trim() || "")) {
-      setBrowserAuthStatus("请检查邮箱地址和 6 位验证码。", "error");
+    const password = String(browserRegisterPassword?.value || "");
+    const code = String(browserEmailCode?.value || "").trim();
+    if (!emailLooksValid(browserEmailInput?.value) || !/^\d{6}$/.test(code) || password.length < 10 || password.length > 128) {
+      setBrowserAuthStatus("请检查邮箱、6 位验证码及密码长度（10–128 位）。", "error");
       return;
     }
     browserEmailSubmit.disabled = true;
-    setBrowserAuthStatus("正在验证并安全登录…");
+    setBrowserAuthStatus("正在验证邮箱并创建账户…");
     try {
-      await apiRequest("/api/v1/auth/email/verify", {
+      await apiRequest("/api/v1/auth/email/register", {
         method: "POST",
-        body: { email: browserEmailInput.value.trim(), code: browserEmailCode.value.trim() }
+        body: {
+          email: browserEmailInput.value.trim(),
+          code,
+          password,
+          inviteCode: String(browserInviteCode?.value || "").trim()
+        }
       });
-      setBrowserAuthStatus("登录成功，正在打开账户…", "success");
+      setBrowserAuthStatus("注册成功，正在打开账户…", "success");
       location.reload();
     } catch (error) {
-      setBrowserAuthStatus(error.message || "验证码验证失败，请重试。", "error");
+      setBrowserAuthStatus(error.message || "注册未完成，请检查信息后重试。", "error");
       browserEmailSubmit.disabled = false;
     }
   });
@@ -1880,8 +1942,10 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
   if(transferButton)transferButton.addEventListener("click",()=>openService("transfer"));
   if (initialPage === "me") { /* panels are initialized above */ }
   browserSessionPromise.then(session => {
-    if (!session?.authenticated || safeW) return;
-    activateBrowserUser(session.user);
+    if (!session?.authenticated) return;
+    if (safeW) document.body.classList.add("browser-authenticated");
+    else activateBrowserUser(session.user);
+    document.querySelectorAll(".app-head, main, .tabbar").forEach(element => element.removeAttribute("hidden"));
     loadAccountBalance();
     loadBenefits();
     runMembershipCheck();

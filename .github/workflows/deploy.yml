@@ -54,7 +54,7 @@ jobs:
           npm ci --prefix workers/mail
           node --check workers/mail/src/index.js
           node --test workers/mail/src/index.test.js
-          node --test app.test.js server/index.test.js server/storage-service.test.js server/email-provider.test.js server/static-sites.test.js server/monitoring.test.js server/ai-service.test.js
+          node --test app.test.js server/browser-auth.test.js server/index.test.js server/storage-service.test.js server/email-provider.test.js server/static-sites.test.js server/monitoring.test.js server/ai-service.test.js
           git diff --check
           if grep -Ein '官方接口|官方转入请求|注册商|注册局|上游|Spaceship|Namecheap|模拟环境|内部账本|白名单豁免|https?://t\.me|\b401\b|\bVercel\b|\bGitHub\b|智谱|\bZhipu\b|\bGLM\b|\bCloudflare\b|\bDNSHE\b|\bWorker\b|\bD1\b|\bR2\b' index.html app.js config.js styles.css cloud-console.js cloud-console.css ssl-console.js ssl-console.css; then exit 1; else echo "Customer copy scan: CLEAN"; fi
   package:

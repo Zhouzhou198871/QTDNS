@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta name="qtdns-build" content="2026.12.20-browser-auth-r1">
+<meta name="qtdns-build" content="2026.12.20-login-gate-r1">
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=70">
+<link rel="stylesheet" href="./styles.css?v=71">
 <link rel="stylesheet" href="./cloud-console.css?v=12"><link rel="stylesheet" href="./ssl-console.css?v=1">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
@@ -15,21 +15,34 @@
 <section class="browser-auth" id="browserAuth" aria-labelledby="browserAuthTitle">
 <div class="browser-auth-card">
 <div class="browser-auth-brand"><img src="./assets/qingtian-user-avatar.webp" alt=""><span>晴天域礼<small>安全登录</small></span></div>
-<div class="browser-auth-heading"><span class="browser-auth-eyebrow">WELCOME BACK</span><h1 id="browserAuthTitle">登录你的账户</h1><p>登录后管理域名、解析与服务订单</p></div>
-<button class="browser-auth-provider" id="browserAuthProvider" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.1c-3.1.67-3.76-1.32-3.76-1.32-.5-1.28-1.23-1.62-1.23-1.62-1.01-.7.08-.69.08-.69 1.12.08 1.71 1.15 1.71 1.15 1 .1.76 2.4 3.08 1.7.1-.73.39-1.23.7-1.52-2.48-.28-5.09-1.24-5.09-5.52 0-1.22.44-2.22 1.15-3-.12-.28-.5-1.42.11-2.96 0 0 .94-.3 3.06 1.15a10.7 10.7 0 0 1 5.57 0c2.12-1.45 3.06-1.15 3.06-1.15.61 1.54.23 2.68.11 2.96.72.78 1.15 1.78 1.15 3 0 4.29-2.61 5.23-5.1 5.5.4.35.75 1.03.75 2.08v3.08c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z"/></svg><span>使用代码托管账户继续</span><span class="browser-auth-arrow" aria-hidden="true">→</span></button>
-<div class="browser-auth-divider"><span>或使用邮箱验证码</span></div>
+<div class="browser-auth-heading"><span class="browser-auth-eyebrow">QINGTIAN ACCOUNT</span><h1 id="browserAuthTitle">欢迎登录晴天域礼</h1><p>登录后管理域名、解析与服务申请</p></div>
+<button class="browser-auth-provider" id="browserAuthProvider" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 5v6c0 5.2-3.4 8.8-8 11-4.6-2.2-8-5.8-8-11V5l8-3Zm0 3.1L7 7v4c0 3.7 2.1 6.3 5 8 2.9-1.7 5-4.3 5-8V7l-5-1.9Zm-1 3.4h2v5h-2v-5Zm0 6.3h2v2h-2v-2Z"/></svg><span>使用晴天域礼账户授权登录</span><span class="browser-auth-arrow" aria-hidden="true">→</span></button>
+<p class="browser-auth-provider-hint" id="browserAuthProviderHint">正在核验授权入口…</p>
+<div class="browser-auth-divider"><span>或使用邮箱账号</span></div>
+<div class="browser-auth-tabs" role="tablist" aria-label="账户入口"><button type="button" class="active" role="tab" aria-selected="true" aria-controls="browserLoginPanel" data-auth-tab="login">登录</button><button type="button" role="tab" aria-selected="false" aria-controls="browserRegisterPanel" data-auth-tab="register">注册</button></div>
+<section class="browser-auth-panel active" id="browserLoginPanel" role="tabpanel">
+<form id="browserPasswordForm" novalidate>
+<label for="browserLoginEmail">邮箱地址</label><input id="browserLoginEmail" name="email" type="email" autocomplete="username" maxlength="254" placeholder="请输入邮箱地址" required>
+<label for="browserLoginPassword">账户密码</label><input id="browserLoginPassword" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="请输入账户密码" required>
+<button class="browser-auth-submit" type="submit" id="browserPasswordSubmit" disabled>登录</button>
+</form>
+</section>
+<section class="browser-auth-panel" id="browserRegisterPanel" role="tabpanel" hidden>
 <form id="browserEmailForm" novalidate>
 <label for="browserEmail">邮箱地址</label><input id="browserEmail" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" required>
-<div class="browser-auth-code-row"><label for="browserEmailCode">验证码</label><button id="sendBrowserEmailCode" type="button" disabled>获取验证码</button></div>
+<div class="browser-auth-code-row"><label for="browserEmailCode">邮箱验证码</label><button id="sendBrowserEmailCode" type="button" disabled>获取验证码</button></div>
 <input id="browserEmailCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="输入 6 位验证码" pattern="[0-9]{6}" required>
-<button class="browser-auth-submit" type="submit" id="browserEmailSubmit" disabled>登录 / 注册</button>
+<label for="browserRegisterPassword">设置账户密码</label><input id="browserRegisterPassword" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" placeholder="至少 10 位，最多 128 位" required>
+<label for="browserInviteCode">邀请码（选填）</label><input id="browserInviteCode" name="inviteCode" type="text" inputmode="numeric" maxlength="20" placeholder="如有邀请码，请填写">
+<button class="browser-auth-submit" type="submit" id="browserEmailSubmit" disabled>验证并创建账户</button>
 </form>
-<p class="browser-auth-status" id="browserAuthStatus" role="status" aria-live="polite">正在检查登录服务…</p>
-<p class="browser-auth-terms">新邮箱首次验证将自动创建账户。继续即表示你同意 <button type="button" data-legal="terms">服务协议</button> 与 <button type="button" data-legal="privacy">隐私政策</button>。</p>
+</section>
+<p class="browser-auth-status" id="browserAuthStatus" role="status" aria-live="polite">正在核验登录状态…</p>
+<p class="browser-auth-terms">授权状态需通过验证后才会进入工作台。继续即表示你同意 <button type="button" data-legal="terms">服务协议</button> 与 <button type="button" data-legal="privacy">隐私政策</button>。</p>
 </div>
 </section>
-<header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
-<main>
+<header class="app-head" hidden><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
+<main hidden>
 <section class="page active" id="page-home" aria-hidden="false">
 <section class="welcome-panel" aria-label="用户主菜单"><div class="welcome-copy"><div class="eyebrow">晴天域礼 · 域名服务</div><h1>欢迎回来，<span id="welcomeName">朋友</span></h1><p>很高兴再次见到你，开启你的域名管理之旅。</p></div><div class="welcome-user"><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div class="welcome-user-details"><div class="user-line"><span class="user-label">昵称</span><b id="homeUserNickname">等待识别</b></div><div class="user-line"><span class="user-label">用户名</span><b id="homeUserUsername">未获取</b></div><div class="user-line"><span class="user-label">数字 ID</span><b id="homeUserId">未获取</b></div></div><span class="miniapp-state" id="homeMiniappState">未绑定</span></div></section>
 <div class="balance-card"><div><small>账户余额</small><strong id="balance">0.00</strong><span id="accountState">账户状态正常</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div><div class="asset-strip"><div><small>积分</small><b id="homePoints">0</b></div><div><small>可领取资格</small><b id="homeCredits">0</b></div><div><small>我的域名</small><b id="homeDomainCount">0</b></div></div>
@@ -158,7 +171,7 @@
 
 </section>
 <section class="page" id="page-ai" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" id="aiBackButton" data-back="true">‹ 返回首页</button></div><div class="page-title"><span>晴天智能</span><h1>QT AI</h1><p>智能问答、算力用量与调用记录。</p></div><div id="aiContent" class="service-page-content"></div></section></main>
-<nav class="tabbar" aria-label="底部导航">
+<nav class="tabbar" hidden aria-label="底部导航">
 <button class="tab active" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>首页</span></button>
 <button class="tab" data-tab="domains"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg><span>域名</span></button>
 
@@ -171,6 +184,6 @@
 <script src="./config.js?v=9"></script>
 <script src="./cloud-console.js?v=12"></script>
 <script src="./static-sites-dashboard.js?v=6"></script>
-<script src="./app.js?v=87"></script>
+<script src="./app.js?v=88"></script>
 <script src="./ssl-console.js?v=4"></script>
 </body></html>
