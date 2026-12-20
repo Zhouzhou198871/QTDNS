@@ -1185,7 +1185,7 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .browser-auth-status{min-height:20px;margin:12px 0 0;color:#67758b;font-size:12px;text-align:center}
 .browser-auth-status[data-state="error"]{color:#b83d4b}
 .browser-auth-status[data-state="success"]{color:#218565}
-.browser-auth-terms{margin:13px 0 0;color:#9099a8;font-size:10px;line-height:1.75;text-align:center}
-.browser-auth-terms button{padding:0;border:0;background:none;color:#506d9f;font:inherit;cursor:pointer}
+
+
 @media(max-width:380px){.browser-auth{padding-right:13px;padding-left:13px}.browser-auth-card{padding:23px 19px;border-radius:20px}}
 @media(prefers-reduced-motion:reduce){.browser-auth-submit,#browserEmailForm input{transition:none}}
