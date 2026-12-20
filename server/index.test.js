@@ -1392,7 +1392,8 @@ test("self-hosted mail API exposes authenticated quota, enforces send idempotenc
 test("SafeW users can bind a verified notification email and receive event-based delivery records",async t=>{
  const sent=[];
  const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");sent.push(payload);return {success:true,messageId:"mail-queue-"+sent.length};}};
- const {request,server}=await setup(t,{emailProvider});
+ const provider={mode:"REAL",getDomainInfo:async()=>({data:{expiresAt:new Date(Date.now()+5*86400000).toISOString()}})};
+ const {request,server}=await setup(t,{emailProvider,provider});
  const sendCode=await request("/api/v1/account/email/bind-code",json("POST",{email:"member@gmail.com"}));
  assert.equal(sendCode.status,200);const sendData=await sendCode.json();assert.equal(sendData.deliveryStatus,"accepted");
  assert.equal(sent[0].from,"Boss@lynli.me");assert.equal(sent[0].to,"member@gmail.com");
