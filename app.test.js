@@ -583,7 +583,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=102'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=103'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -661,6 +661,8 @@ test("personal center supports verified notification email and transparent deliv
  assert.ok(app.includes("已提交发送队列（未确认最终送达）"));
  assert.ok(app.includes('reasons[record.reason]||"暂未成功提交"'));
  assert.ok(app.includes('if(openButton)openButton.disabled=true'));
+ assert.ok(app.includes('button.disabled=true;button.textContent="发送中…"'));
+ assert.ok(app.includes('button.disabled=true;button.textContent="验证中…"'));
  assert.ok(css.includes(".email-binding-dialog"));
 });
 test("server console clearly marks live metrics and online terminal as unavailable until real capability exists",()=>{
@@ -692,7 +694,7 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=81"));assert.ok(html.includes("app.js?v=102"));assert.ok(app.includes("2026.12.21-site-experience-release6"));
+ assert.ok(html.includes("styles.css?v=81"));assert.ok(html.includes("app.js?v=103"));assert.ok(app.includes("2026.12.21-site-experience-release7"));
 });
 
 test("login portal uses a server-issued image challenge, a real recovery dialog and a gated one-click account entry",()=>{
