@@ -164,6 +164,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r1";
         return;
       }
       if (browserAuthProvider) browserAuthProvider.disabled = !session.providers?.codeHost;
+      const providerHint = $("#browserAuthProviderHint");
+      if (providerHint) providerHint.textContent = session.providers?.codeHost ? "授权入口已就绪，完成确认后将返回晴天域礼。" : "当前未检测到可用授权入口，请使用邮箱和密码登录。";
       if (sendBrowserEmailCode) {
         sendBrowserEmailCode.dataset.ready = String(Boolean(session.providers?.email));
         sendBrowserEmailCode.disabled = !session.providers?.email;
