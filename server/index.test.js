@@ -15,7 +15,7 @@ async function setup(t,options={}) {
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
     provider,emailProvider:options.emailProvider,mailService:options.mailService,sslStagingProvider:options.sslStagingProvider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),MAIL_DEFAULT_CAPACITY_BYTES:"20971520",MAIL_EXTRA_CAPACITY_POINTS_PER_GB:"500",MAIL_DEFAULT_SLOT_LIMIT:"5",MAIL_EXTRA_SLOT_POINTS:"500",...options.env},
-    authUser:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
+    authUser:options.authUser===null?undefined:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
   });
@@ -55,6 +55,44 @@ test("official group configuration rejects external and malformed links",async t
   const r=await request("/api/v1/public/config"),d=await r.json();
   assert.equal(r.status,200);assert.equal(d.officialGroupUrl,"");
  }
+});
+
+test("browser authentication stays unavailable when email and OAuth providers lack server configuration",async t=>{
+ const {request}=await setup(t,{authUser:null,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"too-short"}});
+ const status=await request("/api/v1/auth/session"),data=await status.json();assert.equal(data.providers.email,false);assert.equal(data.providers.codeHost,false);
+ const sendCode=await request("/api/v1/auth/email/code",json("POST",{email:"member@example.com"}));assert.equal(sendCode.status,503);assert.equal((await sendCode.json()).code,"EMAIL_LOGIN_NOT_CONFIGURED");
+});
+
+test("browser email verification creates a revocable session without granting group benefits",async t=>{
+ let sentCode="";
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",getStatus:()=>({mailboxEnabled:false}),request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");assert.equal(payload.to,"member@example.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {success:true};}};
+ const {request}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const providers=await request("/api/v1/auth/session"),providerData=await providers.json();assert.equal(providerData.providers.email,true);assert.equal(providerData.authenticated,false);
+ const sent=await request("/api/v1/auth/email/code",json("POST",{email:" Member@Example.com "}));assert.equal(sent.status,202);assert.doesNotMatch(JSON.stringify(await sent.json()),/\b\d{6}\b/);
+ const wrongCode=sentCode==="000000"?"000001":"000000";const invalid=await request("/api/v1/auth/email/verify",json("POST",{email:"member@example.com",code:wrongCode}));assert.equal(invalid.status,400);
+ const verified=await request("/api/v1/auth/email/verify",json("POST",{email:"member@example.com",code:sentCode}));assert.equal(verified.status,200);assert.equal((await verified.json()).user.id,"email:member@example.com");
+ const cookie=(verified.headers.getSetCookie?.()||[verified.headers.get("set-cookie")]).find(value=>value?.startsWith("qtdns_web_session=")).split(";")[0];
+ const session=await request("/api/v1/auth/session",{headers:{cookie}});assert.equal((await session.json()).authenticated,true);
+ const account=await request("/api/v1/account/overview",{headers:{cookie}});assert.equal(account.status,200);assert.equal((await account.json()).user.id,"email:member@example.com");
+ const denied=await request("/api/v1/points/redeem",json("POST",{}, {cookie}));assert.equal(denied.status,403);
+ const logout=await request("/api/v1/auth/logout",{method:"POST",headers:{cookie}});assert.equal(logout.status,200);
+ const afterLogout=await request("/api/v1/auth/session",{headers:{cookie}});assert.equal((await afterLogout.json()).authenticated,false);
+});
+
+test("browser OAuth checks state, exchanges credentials server-side and issues a session",async t=>{
+ const calls=[];
+ const fetchImpl=async(url,options)=>{calls.push({url:String(url),options});if(String(url)==="https://github.com/login/oauth/access_token")return new Response(JSON.stringify({access_token:"controlled-access-token"}),{status:200,headers:{"content-type":"application/json"}});if(String(url)==="https://api.github.com/user")return new Response(JSON.stringify({id:12345,login:"test-user",name:"Test User",avatar_url:"https://avatars.githubusercontent.com/u/12345"}),{status:200,headers:{"content-type":"application/json"}});throw new Error("Unexpected OAuth request");};
+ const {request}=await setup(t,{authUser:null,fetchImpl,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",GITHUB_CLIENT_ID:"controlled-client-id",GITHUB_CLIENT_SECRET:"controlled-client-secret",GITHUB_CALLBACK_URL:"https://dns.lynli.me/api/v1/auth/code-host/callback",QTDNS_WEB_BASE_URL:"https://dns.lynli.me"}});
+ const firstStart=await request("/api/v1/auth/code-host",{redirect:"manual"});assert.equal(firstStart.status,302);const firstCookies=firstStart.headers.getSetCookie?.()||[firstStart.headers.get("set-cookie")],firstStateCookie=firstCookies.find(value=>value?.startsWith("qtdns_oauth_state=")).split(";")[0];
+ const rejected=await request("/api/v1/auth/code-host/callback?code=controlled-code&state=invalid",{redirect:"manual",headers:{cookie:firstStateCookie}});assert.equal(rejected.status,400);
+ const start=await request("/api/v1/auth/code-host",{redirect:"manual"});assert.equal(start.status,302);const authorization=new URL(start.headers.get("location"));assert.equal(authorization.hostname,"github.com");
+ const cookies=start.headers.getSetCookie?.()||[start.headers.get("set-cookie")],stateCookie=cookies.find(value=>value?.startsWith("qtdns_oauth_state=")).split(";")[0],state=authorization.searchParams.get("state");
+ const callback=await request("/api/v1/auth/code-host/callback?code=controlled-code&state="+encodeURIComponent(state),{redirect:"manual",headers:{cookie:stateCookie}});assert.equal(callback.status,302);assert.equal(callback.headers.get("location"),"https://dns.lynli.me/");
+ const callbackCookies=callback.headers.getSetCookie?.()||[callback.headers.get("set-cookie")],sessionCookie=callbackCookies.join(",").match(/(?:^|,\s*)(qtdns_web_session=[^;,]*)/)[1];
+ const session=await request("/api/v1/auth/session",{headers:{cookie:sessionCookie}});assert.equal((await session.json()).user.id,"github:12345");
+ assert.deepEqual(calls.map(call=>call.url),["https://github.com/login/oauth/access_token","https://api.github.com/user"]);
+ assert.equal(calls[0].options.body.includes("controlled-client-secret"),true);
+ assert.equal((await request("/api/v1/points/redeem",json("POST",{}, {cookie:sessionCookie}))).status,403);
 });
 
 test("static site API deploys user-isolated HTML sites with real 20MB quota and version actions",async t=>{
