@@ -7,6 +7,7 @@ class CloudDns {
   constructor(env={},fetchImpl=fetch){
     this.env=env;this.fetch=fetchImpl;this.token=String(env.CLOUDFLARE_API_TOKEN||'');
     this.accountId=String(env.CLOUDFLARE_ACCOUNT_ID||'');this.enabled=String(env.ENABLE_REAL_DNS_WRITE||'false')==='true';
+    this.emailDnsWriteEnabled=String(env.CLOUDFLARE_EMAIL_ROUTING_DNS_WRITE_ENABLED||'false')==='true';
     this.routingEnabled=String(env.CLOUDFLARE_EMAIL_ROUTING_ENABLED||'false')==='true';this.zoneMap={};
     try{this.zoneMap=JSON.parse(env.CLOUDFLARE_ZONE_MAP||'{}');}catch{this.zoneMap={};}
   }
@@ -118,11 +119,14 @@ class CloudDns {
   async ensureRoutingReady(domain){
     const settings=await this.routingSettings(domain);
     if(settings?.enabled===true&&settings?.status==='ready')return settings;
-    if(!this.enabled)throw Object.assign(new Error('EMAIL_ROUTING_DNS_SETUP_REQUIRED'),{status:423});
+    if(!this.emailDnsWriteEnabled)throw Object.assign(new Error('EMAIL_ROUTING_DNS_SETUP_REQUIRED'),{status:423});
     const required=await this.routingDns(domain),plan=await this.plan(domain,required);
     if(plan.conflicts.length)throw Object.assign(new Error('EMAIL_ROUTING_DNS_CONFLICT'),{status:409});
-    if(plan.actions.some(x=>x.action==='create'))await this.apply(domain,required);
-    const enabled=await this.call('/zones/'+plan.zoneId+'/email/routing','POST',{name:domain});
+    if(plan.actions.some(x=>x.action==='create')){
+      if(!this.emailDnsWriteEnabled)throw Object.assign(new Error('EMAIL_ROUTING_DNS_SETUP_REQUIRED'),{status:423});
+      for(const a of plan.actions){if(a.action!=='create')continue;const row={type:a.type,name:a.name,content:a.content,ttl:a.ttl||3600,comment:MANAGED};if(a.type==='MX')row.priority=Number(a.priority)||10;await this.call('/zones/'+plan.zoneId+'/dns_records','POST',row);}
+    }
+    const enabled=await this.call('/zones/'+plan.zoneId+'/email/routing/dns','POST');
     if(enabled?.enabled!==true||enabled?.status!=='ready')throw Object.assign(new Error('EMAIL_ROUTING_SETUP_PENDING'),{status:409});
     return enabled;
   }

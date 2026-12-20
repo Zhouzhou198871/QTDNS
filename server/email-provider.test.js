@@ -150,10 +150,17 @@ test('Worker delivery test waits for both send acceptance and inbound receipt',a
  assert.equal((await p.testDelivery()).success,true);assert.ok(calls.some(x=>x.endsWith('/health/delivery-test/probe-1')));
 });
 
-test('Email Routing setup cannot mutate DNS unless the independent DNS write switch is enabled',async()=>{
- const env={CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',ENABLE_REAL_DNS_WRITE:'false'};
- const dns=new CloudDns(env,async()=>({ok:true,json:async()=>({success:true,result:{enabled:false,status:'unconfigured'}})}));
+test('Email Routing DNS writes require the mail-scoped DNS switch, not the general DNS switch',async()=>{
+ const calls=[];const env={CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',CLOUDFLARE_EMAIL_ROUTING_DNS_WRITE_ENABLED:'false',ENABLE_REAL_DNS_WRITE:'false'};
+ const dns=new CloudDns(env,async(url,opts={})=>{calls.push({url:String(url),method:opts.method||'GET'});return {ok:true,json:async()=>({success:true,result:String(url).endsWith('/email/routing')?{enabled:false,status:'unconfigured'}:String(url).includes('/email/routing/dns')?[{type:'MX',name:'example.com',content:'mx.example.test',priority:10}]:[]})};});
  await assert.rejects(()=>dns.ensureRoutingReady('example.com'),e=>e.status===423);
+ assert.equal(calls.some(x=>x.method==='POST'),false);
+});
+
+test('Email Routing setup writes only missing mail DNS records with its scoped switch and enables apex without a name body',async()=>{
+ const calls=[];const env={CLOUDFLARE_API_TOKEN:'t',CLOUDFLARE_ACCOUNT_ID:'a',CLOUDFLARE_ZONE_MAP:'{"example.com":"z"}',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',CLOUDFLARE_EMAIL_ROUTING_DNS_WRITE_ENABLED:'true',ENABLE_REAL_DNS_WRITE:'false'};
+ const dns=new CloudDns(env,async(url,opts={})=>{const u=String(url),method=opts.method||'GET';calls.push({url:u,method,body:opts.body||null});let result=[];if(u.endsWith('/email/routing')&&method==='GET')result={enabled:false,status:'unconfigured'};else if(u.endsWith('/email/routing/dns')&&method==='GET')result=[{type:'MX',name:'example.com',content:'mx.example.test',priority:10},{type:'TXT',name:'example.com',content:'v=spf1 include:example.test ~all'}];else if(u.includes('/dns_records?'))result=[{id:'mx1',type:'MX',name:'example.com',content:'mx.example.test',priority:10}];else if(u.endsWith('/email/routing/dns')&&method==='POST')result={enabled:true,status:'ready'};else if(u.includes('/dns_records')&&method==='POST')result={id:'new-record'};return {ok:true,json:async()=>({success:true,result})};});
+ const result=await dns.ensureRoutingReady('example.com');assert.equal(result.enabled,true);assert.equal(calls.filter(x=>x.method==='POST'&&x.url.includes('/dns_records')).length,1);const enable=calls.find(x=>x.method==='POST'&&x.url.endsWith('/email/routing/dns'));assert.ok(enable);assert.equal(enable.body,null);
 });
 
 test('DNSHE V2 uses both credential headers and verifies owned domains with read access',async()=>{
