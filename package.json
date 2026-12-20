@@ -2,7 +2,7 @@
   "name": "qtdns",
   "version": "1.0.0",
   "private": true,
-  "description": "晴天域礼 QTDNS application and service test entrypoints",
+  "description": "晴天域礼 QTDNS application and production build entrypoints",
   "engines": {
     "node": ">=20"
   },
@@ -11,6 +11,6 @@
     "test:core": "node --test app.test.js server/*.test.js",
     "test:mail": "npm ci --prefix workers/mail && npm --prefix workers/mail test",
     "test": "npm run test:core && npm run test:mail",
-    "build": "npm run check && npm test"
+    "build": "npm run check"
   }
 }
