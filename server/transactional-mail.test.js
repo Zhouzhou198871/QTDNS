@@ -82,3 +82,14 @@ test('delivery retry is user-scoped and only failed or skipped messages are retr
  await assert.rejects(()=>h.service.retry('user-2',sent.deliveryId),e=>e.code==='EMAIL_DELIVERY_NOT_FOUND');
  await assert.rejects(()=>h.service.retry('user-1',sent.deliveryId),e=>e.code==='EMAIL_DELIVERY_NOT_RETRYABLE');
 });
+
+test('transactional mail idempotency prevents duplicate concurrent sends',async()=>{
+ let sends=0;const h=harness({transport:{send:async()=>{sends++;await Promise.resolve();return {accepted:true,queueId:'single-queue'};}}});
+ await h.service.setVerifiedEmail('user-1','notice@example.com');
+ const results=await Promise.all([
+  h.service.sendTemplate('user-1',{variant:'system',title:'同一事件'},{idempotencyKey:'monitor:alert-1:recovery'}),
+  h.service.sendTemplate('user-1',{variant:'system',title:'同一事件'},{idempotencyKey:'monitor:alert-1:recovery'})
+ ]);
+ assert.equal(sends,1);assert.equal(results.filter(x=>x.status==='accepted').length,1);
+ assert.equal((await h.service.listDeliveries('user-1')).filter(x=>x.variant==='system').length,1);
+});
