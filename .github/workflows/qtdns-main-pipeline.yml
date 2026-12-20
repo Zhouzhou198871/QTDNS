@@ -63,7 +63,7 @@ jobs:
           allowed = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".webmanifest", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".avif"}
           stage = pathlib.Path("release/package")
           selected = []
-          for item in raw.split(b"\\0"):
+          for item in raw.split(b"\0"):
               if not item:
                   continue
               name = os.fsdecode(item)
@@ -119,9 +119,9 @@ jobs:
               "fileCount": count,
               "nodeVersion": "22.19.0"
           }
-          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"archive_sha256={digest}\\n")
+              output.write(f"archive_sha256={digest}\n")
           print(json.dumps(manifest))
           PY
 
