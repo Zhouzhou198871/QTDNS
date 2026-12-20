@@ -293,7 +293,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
 
   const recoveryEmail=$("#recoveryEmail"), recoveryCode=$("#recoveryCode"), recoveryPassword=$("#recoveryPassword"), recoveryPasswordConfirm=$("#recoveryPasswordConfirm"), sendRecoveryCode=$("#sendRecoveryCode"), submitPasswordRecovery=$("#submitPasswordRecovery"), recoveryStatus=$("#passwordRecoveryStatus");
   const setRecoveryStatus=(message,state="")=>{if(!recoveryStatus)return;recoveryStatus.textContent=message;if(state)recoveryStatus.dataset.state=state;else delete recoveryStatus.dataset.state;};
-  const updateRecoveryButton=()=>{if(submitPasswordRecovery)submitPasswordRecovery.disabled=!emailLooksValid(recoveryEmail?.value)||!/^\d{6}$/.test(String(recoveryCode?.value||""))||String(recoveryPassword?.value||"").length<10||String(recoveryPassword?.value||"").length>128||String(recoveryPassword?.value||"")!==String(recoveryPasswordConfirm?.value||"");};
+  const updateRecoveryButton=()=>{if(submitPasswordRecovery)submitPasswordRecovery.disabled=!emailLooksValid(recoveryEmail?.value)||!/^\d{6}$/.test(String(recoveryCode?.value||""))||String(recoveryPassword?.value||"").length<8||String(recoveryPassword?.value||"").length>128||String(recoveryPassword?.value||"")!==String(recoveryPasswordConfirm?.value||"");};
   [recoveryEmail,recoveryCode,recoveryPassword,recoveryPasswordConfirm].forEach(input=>input?.addEventListener("input",updateRecoveryButton));
   sendRecoveryCode?.addEventListener("click",async()=>{
     if(sendRecoveryCode.dataset.ready === "false"){setRecoveryStatus("密码找回服务暂不可用，请稍后重试。","error");return;}
