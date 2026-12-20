@@ -2,7 +2,7 @@
 
 // 晴天域礼统一品牌邮件模板。
 // 所有平台外发邮件（验证码、重置、购买成功、到期提醒、域名更新、系统通知）共用同一套版式，
-// 内联样式以兼容 Gmail / Outlook 等邮件客户端；不依赖外部图片。
+// 内联样式以兼容 Gmail / Outlook 等邮件客户端；邮件版式使用内联样式；品牌图标无法加载时仍保留替代文本和品牌名称。
 
 const BRAND = Object.freeze({
   name: "晴天域礼",
@@ -10,12 +10,12 @@ const BRAND = Object.freeze({
   siteUrl: "https://dns.lynli.me",
   support: "qingtian_boss",
   copyright: "© 2026 晴天域礼 · 专注于更好的域名服务",
-  // 平台通知邮件唯一允许的发件人地址（env 覆盖仅用于本地/测试，兜底强制为该地址）。
+  // 平台通知邮件统一使用此官方发件人地址。
   from: "Boss@lynli.me"
 });
 
 const VARIANTS = Object.freeze({
-  register: { title: "注册验证码", subtitle: "欢迎加入晴天域礼", icon: '<img src="https://dns.lynli.me/public/assets/qtdns-bot-avatar.svg" alt="晴天域礼机器人" width="48" height="48" style="display:block;width:48px;height:48px;border-radius:14px;background:#fff;object-fit:cover;border:1px solid #dce8f7;">', button: "访问官网" },
+  register: { title: "注册验证码", subtitle: "欢迎加入晴天域礼", icon: "🤖", button: "访问官网" },
   reset: { title: "重置密码", subtitle: "保护您的账户安全", icon: "🔒", button: "立即重置密码" },
   purchase: { title: "购买成功", subtitle: "感谢您的支持！", icon: "🛒", button: "前往管理中心" },
   expiry: { title: "到期提醒", subtitle: "请及时续费，避免停用", icon: "⏰", button: "立即续费" },
@@ -84,6 +84,7 @@ function renderMailTemplate(opts) {
   const buttonUrl = esc(options.buttonUrl || BRAND.siteUrl);
   const note = options.note ? `<p style="margin:14px 0 0; font-size:13px; line-height:1.7; color:#5b6b7d;">${esc(options.note)}</p>` : "";
   const bodyHtml = options.bodyHtml || "";
+  const brandIcon = '<img src="https://dns.lynli.me/public/assets/qtdns-bot-avatar.svg" alt="晴天域礼机器人" width="48" height="48" style="display:block;width:48px;height:48px;border-radius:14px;background:#fff;object-fit:cover;border:1px solid #dce8f7;">';
 
   return `<!DOCTYPE html>
 <html lang="zh-CN" xmlns="http://www.w3.org/1999/xhtml">
@@ -100,7 +101,7 @@ function renderMailTemplate(opts) {
               <tbody><tr>
                 <td>
                   <table role="presentation" cellpadding="0" cellspacing="0"><tbody><tr>
-                    <td style="width:38px; height:38px; border-radius:50%; background:#16498f; text-align:center; font-size:20px;">🤖</td>
+                    <td style="width:48px;height:48px;border-radius:14px;background:#fff;text-align:center;">${brandIcon}</td>
                     <td style="padding-left:12px;">
                       <div style="font-size:18px; font-weight:700; color:#16324f; line-height:1.3;">${esc(BRAND.name)}</div>
                       <div style="font-size:12px; color:#5b6b7d;">${esc(BRAND.tagline)}</div>
