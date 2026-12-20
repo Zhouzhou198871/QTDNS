@@ -113,7 +113,7 @@ test("branded mail template is used and falls back to Boss@lynli.me sender", asy
   };
   const sent = await call("POST", "/api/v1/auth/email/code", { email: "person@gmail.com" });
   assert.equal(sent.status, 202);
-  assert.equal(delivered.from, "boss@lynli.me");
+  assert.equal(delivered.from, "Boss@lynli.me");
   assert.match(delivered.html, /晴天域礼/);
   assert.match(delivered.html, /注册验证码/);
   assert.match(delivered.html, /官网直达：https:\/\/dns\.lynli\.me/);
