@@ -11,8 +11,8 @@ test("object storage reservations enforce quota concurrently and uploads are pri
  await fs.writeFile(stateFile,JSON.stringify({version:1,spaces:{s1:{id:"s1",userId:"u1",name:"test",prefix:"users/u1/s/s1/",quotaBytes:20*1024*1024,trafficQuotaBytes:0,usedBytes:0,trafficUsedBytes:0,status:"active",writeDisabled:false}}}));
  const objects=new Map(),provider={enabled:true,bucket:"private",supportsUploadSizeLimit:true,putObject:async(k,b)=>{objects.set(k,Buffer.from(b));return {bytes:b.length};},getObjectWithMetadata:async k=>({body:objects.get(k),contentLength:objects.get(k).length,contentType:"application/octet-stream"}),headObject:async k=>({contentLength:objects.get(k)?.length||0}),deleteObject:async k=>objects.delete(k),listObjects:async p=>[...objects.keys()].filter(k=>k.startsWith(p)),listObjectsPage:async(p,{search=""}={})=>({objects:[...objects.entries()].filter(([k])=>k.startsWith(p)&&k.toLowerCase().includes(search.toLowerCase())).map(([key,b])=>({key,size:b.length})),nextCursor:null,hasMore:false})};
  const env={ENABLE_OBJECT_STORAGE:"true",ENABLE_STORAGE_UPLOADS:"true",QTDNS_STORAGE_MAX_UPLOAD_BYTES:"20971520"};
- const service=createStorageService({env,stateFile,provider});
- const results=await Promise.allSettled([service.reserveUpload("u1","s1",{bytes:15*1024*1024,idempotencyKey:"reserve-key-00000001"}),service.reserveUpload("u1","s1",{bytes:10*1024*1024,idempotencyKey:"reserve-key-00000002"})]);
+ const service=createStorageService({env,stateFile,provider}),service2=createStorageService({env,stateFile,provider});
+ const results=await Promise.allSettled([service.reserveUpload("u1","s1",{bytes:15*1024*1024,idempotencyKey:"reserve-key-00000001"}),service2.reserveUpload("u1","s1",{bytes:10*1024*1024,idempotencyKey:"reserve-key-00000002"})]);
  assert.equal(results.filter(x=>x.status==="fulfilled").length,1);
  assert.equal(results.filter(x=>x.status==="rejected"&&x.reason.status===423).length,1);
  await assert.rejects(()=>service.reserveUpload("u1","s1",{bytes:20*1024*1024+1,idempotencyKey:"reserve-key-00000003"}),e=>e.status===413);
@@ -25,4 +25,5 @@ test("object storage reservations enforce quota concurrently and uploads are pri
  await service.deleteObjects("u1","s1",[uploaded.key]);
  assert.equal((await service.listObjects("u1","s1")).objects.some(x=>x.key===uploaded.key),false);
  assert.equal(await service.listObjects("other-user","s1").then(()=>false,e=>e.status===404),true);
+ const alerts=[];await service.recordUsageEvent({eventId:"alert-80",storageId:"s1",bytes:16*1024*1024,direction:"upload"});await service.recordUsageEvent({eventId:"alert-90",storageId:"s1",bytes:2*1024*1024,direction:"upload"});const at100=await service.recordUsageEvent({eventId:"alert-100",storageId:"s1",bytes:2*1024*1024,direction:"upload"});alerts.push(...at100.alerts);assert.ok(alerts.some(a=>a.threshold===100));
 });
