@@ -146,6 +146,12 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
   const sendBrowserEmailCode = $("#sendBrowserEmailCode");
   const browserEmailSubmit = $("#browserEmailSubmit");
   const browserEmailForm = $("#browserEmailForm");
+  const browserRegisterAgreement = $("#browserRegisterAgreement");
+  let browserEmailProviderReady = false;
+  function updateBrowserRegisterSubmit() {
+    if (browserEmailSubmit) browserEmailSubmit.disabled = !browserEmailProviderReady || !browserRegisterAgreement?.checked;
+  }
+  browserRegisterAgreement?.addEventListener("change", updateBrowserRegisterSubmit);
   const browserPasswordForm = $("#browserPasswordForm");
   const browserLoginEmail = $("#browserLoginEmail");
   const browserLoginPassword = $("#browserLoginPassword");
@@ -203,7 +209,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
         sendBrowserEmailCode.dataset.ready = String(Boolean(session.providers?.email));
         sendBrowserEmailCode.disabled = !session.providers?.email;
       }
-      if (browserEmailSubmit) browserEmailSubmit.disabled = !session.providers?.email;
+      browserEmailProviderReady = Boolean(session.providers?.email);
+      updateBrowserRegisterSubmit();
       if (codeHostLogin) codeHostLogin.hidden = !session.providers?.codeHost;
       if (sendRecoveryCode) { sendRecoveryCode.disabled = !session.providers?.passwordReset; sendRecoveryCode.dataset.ready = String(Boolean(session.providers?.passwordReset)); }
       const providersReady = Boolean(session.providers?.email || session.providers?.codeHost);
@@ -315,6 +322,11 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
 
   browserEmailForm?.addEventListener("submit", async event => {
     event.preventDefault();
+    if (!browserRegisterAgreement?.checked) {
+      setBrowserAuthStatus("请先阅读并同意服务条款及域名使用服务条款。", "error");
+      updateBrowserRegisterSubmit();
+      return;
+    }
     const password = String(browserRegisterPassword?.value || "");
     const code = String(browserEmailCode?.value || "").trim();
     if (!emailLooksValid(browserEmailInput?.value) || !/^\d{6}$/.test(code) || password.length < 8 || password.length > 128) {
@@ -337,7 +349,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
       location.reload();
     } catch (error) {
       setBrowserAuthStatus(error.message || "注册未完成，请检查信息后重试。", "error");
-      browserEmailSubmit.disabled = false;
+      updateBrowserRegisterSubmit();
     }
   });
 
