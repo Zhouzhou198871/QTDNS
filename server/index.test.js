@@ -1395,6 +1395,6 @@ test("monitor alert action routes acknowledge events and retry notification deli
  assert.equal(ack.status,200);assert.equal((await ack.json()).alert.status,"acknowledged");
  const retry=await request(`/api/v1/monitoring/${item.id}/alerts/${alert.id}/retry`,json("POST",{}));
  assert.equal(retry.status,200);assert.equal((await retry.json()).alert.deliveryStatus,"failed");
- const other=await request(`/api/v1/monitoring/${item.id}/alerts/${alert.id}/ack`,json("POST",{note:"不应越权"}),{headers:{"x-test-user":"user-2"}});
+ const other=await request(`/api/v1/monitoring/${item.id}/alerts/${alert.id}/ack`,json("POST",{note:"不应越权"},{"x-test-user":"user-2"}));
  assert.equal(other.status,404);
 });
