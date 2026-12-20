@@ -130,10 +130,8 @@ test("password reset sends a generic response, verifies a purpose-bound code and
  const tooShort=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.net",code:sentCode,password:"1234567",confirmPassword:"1234567"}));assert.equal(tooShort.status,400);
  const mismatch=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.net",code:sentCode,password:"new-password-123",confirmPassword:"different-password"}));assert.equal(mismatch.status,400);
  const reset=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.net",code:sentCode,password:"new-password-123",confirmPassword:"new-password-123"}));assert.equal(reset.status,200);assert.equal((await reset.json()).reset,true);
- const oldChallenge=await (await request("/api/v1/auth/challenge")).json(),oldSvg=Buffer.from(oldChallenge.image.split(",")[1],"base64").toString("utf8"),oldAnswer=oldSvg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");
- const old=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.net",password:"old-password-123",challengeId:oldChallenge.challengeId,challengeAnswer:oldAnswer}));assert.equal(old.status,401);
- const newChallenge=await (await request("/api/v1/auth/challenge")).json(),newSvg=Buffer.from(newChallenge.image.split(",")[1],"base64").toString("utf8"),newAnswer=newSvg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");
- const newLogin=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.net",password:"new-password-123",challengeId:newChallenge.challengeId,challengeAnswer:newAnswer}));assert.equal(newLogin.status,200);
+ const old=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.net",password:"old-password-123"}));assert.equal(old.status,401);
+ const newLogin=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.net",password:"new-password-123"}));assert.equal(newLogin.status,200);
 });
 
 test("browser OAuth checks state, exchanges credentials server-side and issues a session",async t=>{
