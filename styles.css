@@ -1150,8 +1150,8 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 
 .browser-auth{display:none;min-height:100dvh;min-height:100svh;place-items:center;padding:24px 18px calc(24px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 0%,#e8efff 0,transparent 48%),linear-gradient(180deg,#f7f9fd,#f2f5fa)}
 body:not(.browser-authenticated){padding:0}
-body:not(.safew-container):not(.browser-authenticated) .browser-auth{display:grid}
-body:not(.safew-container):not(.browser-authenticated) .app-head,body:not(.safew-container):not(.browser-authenticated) main,body:not(.safew-container):not(.browser-authenticated) .tabbar{display:none!important}
+body:not(.browser-authenticated) .browser-auth{display:grid}
+body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main,body:not(.browser-authenticated) .tabbar{display:none!important}
 .browser-auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0 0 18px;padding:4px;border-radius:12px;background:#f1f4f9}
 .browser-auth-tabs button{min-height:48px;border:0;border-radius:9px;background:transparent;color:#68758a;font-weight:750}
 .browser-auth-tabs button.active{background:#fff;color:#2459bd;box-shadow:0 2px 8px rgb(27 45 78 / 8%)}
