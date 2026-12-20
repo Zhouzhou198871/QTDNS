@@ -1,4 +1,4 @@
-> **已废弃（2026-12-21）：**本文件是旧版自托管 GitHub Actions Runner 方案的历史手册，已不再适用于当前生产部署。不要按本文安装 Runner、注册标签、配置 sudoers 或 visudo。当前方案改为 GitHub Build + Package + HMAC Webhook，由 209 本机拉取制品并部署。请以 [webhook-deploy-setup.md](webhook-deploy-setup.md) 为唯一现行人工安装手册。本文保留仅供历史追溯，不代表当前方案要求。
+> **已废弃（2026-12-21）：**本文件仅保留为历史记录。当前不安装自托管 Runner、不配置 sudoers/visudo，也不使用 Webhook 自动部署。GitHub Actions 仅执行 Build + Package，产物保存在 GitHub Artifact；服务器代码更新暂时搁置，须待具备服务器终端条件后人工处理。请勿按本文执行任何服务器操作。
 
 # QTDNS 209 自托管 Runner 与受控部署人工操作手册
 
