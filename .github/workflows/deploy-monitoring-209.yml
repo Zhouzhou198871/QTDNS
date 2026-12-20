@@ -19,7 +19,7 @@ jobs:
   deploy:
     if: contains(github.event.head_commit.message, '[monitoring-209]')
     concurrency:
-      group: qtdns-production-${{ github.ref }}
+      group: qtdns-backend-production-${{ github.ref }}
       cancel-in-progress: false
     runs-on: [self-hosted, linux, qtdns-server]
     timeout-minutes: 20
