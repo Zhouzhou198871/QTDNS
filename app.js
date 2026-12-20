@@ -68,7 +68,12 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     ]}
   };
   const legalDialog=$("#legalDialog");
-  const passwordRecoveryDialog=$("#passwordRecoveryDialog");
+  const browserAuthTitle=$("#browserAuthTitle");
+  const browserRecoveryPanel=$("#browserRecoveryPanel");
+  const browserAuthTabs=$(".browser-auth-tabs");
+  const browserLoginPanel=$("#browserLoginPanel");
+  const browserRegisterPanel=$("#browserRegisterPanel");
+  const browserAuthStatus=$("#browserAuthStatus");
   const legalDialogTitle=$("#legalDialogTitle");
   const legalDialogBody=$("#legalDialogBody");
   function openLegal(key){
@@ -84,9 +89,30 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     legalDialogBody.scrollTop=0;
   }
   document.querySelectorAll("[data-legal]").forEach(button=>button.addEventListener("click",()=>openLegal(button.dataset.legal)));
-  $("#openPasswordRecovery")?.addEventListener("click",()=>{if(passwordRecoveryDialog?.showModal)passwordRecoveryDialog.showModal();else passwordRecoveryDialog?.setAttribute("open","");$("#recoveryEmail").value=String($("#browserLoginEmail")?.value||"");passwordRecoveryDialog?.querySelector(".recovery-dialog-body")?.scrollTo(0,0);});
-  $("#closePasswordRecovery")?.addEventListener("click",()=>passwordRecoveryDialog?.close());
-  passwordRecoveryDialog?.addEventListener("click",event=>{if(event.target===passwordRecoveryDialog)passwordRecoveryDialog.close();});
+  function showPasswordRecoveryPage(){
+    if(browserAuthTabs)browserAuthTabs.hidden=true;
+    if(browserLoginPanel)browserLoginPanel.hidden=true;
+    if(browserRegisterPanel)browserRegisterPanel.hidden=true;
+    if(browserRecoveryPanel)browserRecoveryPanel.hidden=false;
+    if(browserAuthTitle)browserAuthTitle.textContent="找回密码";
+    if(browserAuthStatus)browserAuthStatus.hidden=true;
+    if(recoveryEmail)recoveryEmail.value=String($("#browserLoginEmail")?.value||"");
+    setRecoveryStatus("请使用注册时的邮箱接收验证码。");
+    updateRecoveryButton();
+    recoveryEmail?.focus({preventScroll:true});
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function showPasswordLoginPage(message=""){
+    if(browserAuthTabs)browserAuthTabs.hidden=false;
+    if(browserRecoveryPanel)browserRecoveryPanel.hidden=true;
+    if(browserAuthTitle)browserAuthTitle.textContent="登录";
+    if(browserAuthStatus)browserAuthStatus.hidden=false;
+    selectAuthTab("login");
+    if(message)setBrowserAuthStatus(message,"success");
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  $("#openPasswordRecovery")?.addEventListener("click",showPasswordRecoveryPage);
+  $("#backToBrowserLogin")?.addEventListener("click",()=>showPasswordLoginPage());
   function closeLegal(){if(legalDialog&&legalDialog.open)legalDialog.close();}
   $("#closeLegalDialog")?.addEventListener("click",closeLegal);
   $("#confirmLegalDialog")?.addEventListener("click",closeLegal);
@@ -226,6 +252,9 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
 
   const authTabs = [...document.querySelectorAll("[data-auth-tab]")];
   function selectAuthTab(tab) {
+    if(browserAuthTabs)browserAuthTabs.hidden=false;
+    if(browserRecoveryPanel)browserRecoveryPanel.hidden=true;
+    if(browserAuthTitle)browserAuthTitle.textContent=tab==="login"?"登录":"注册";
     for (const button of authTabs) {
       const active = button.dataset.authTab === tab;
       button.classList.toggle("active", active);
@@ -315,13 +344,13 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
       const result=await apiRequest("/api/v1/auth/password/reset/code",{method:"POST",body:{email:recoveryEmail.value.trim()}});
       setRecoveryStatus(result.message||"如该邮箱已注册，验证码将发送至邮箱。","success");
       let remaining=60;sendRecoveryCode.dataset.cooldown="true";sendRecoveryCode.textContent=`重新发送 ${remaining}s`;
-      const timer=window.setInterval(()=>{remaining-=1;if(remaining<=0){window.clearInterval(timer);delete sendRecoveryCode.dataset.cooldown;sendRecoveryCode.textContent="重新发送验证码";sendRecoveryCode.disabled=false;}else sendRecoveryCode.textContent=`重新发送 ${remaining}s`;},1000);
+      const timer=window.setInterval(()=>{remaining-=1;if(remaining<=0){window.clearInterval(timer);delete sendRecoveryCode.dataset.cooldown;sendRecoveryCode.textContent="重新发送验证码";sendRecoveryCode.disabled=sendRecoveryCode.dataset.ready === "false";}else sendRecoveryCode.textContent=`重新发送 ${remaining}s`;},1000);
     }catch(error){setRecoveryStatus(error.message||"验证码发送失败，请稍后重试。","error");sendRecoveryCode.disabled=false;}
   });
   $("#passwordRecoveryForm")?.addEventListener("submit",async event=>{
     event.preventDefault();updateRecoveryButton();if(submitPasswordRecovery?.disabled){setRecoveryStatus("请完整填写邮箱、验证码和两次一致的新密码。","error");return;}
     submitPasswordRecovery.disabled=true;setRecoveryStatus("正在核验验证码并更新密码…");
-    try{const result=await apiRequest("/api/v1/auth/password/reset",{method:"POST",body:{email:recoveryEmail.value.trim(),code:recoveryCode.value.trim(),password:recoveryPassword.value,confirmPassword:recoveryPasswordConfirm.value}});setRecoveryStatus(result.message||"密码已更新，请使用新密码登录。","success");$("#browserLoginEmail").value=recoveryEmail.value.trim();passwordRecoveryDialog?.close();setBrowserAuthStatus("密码已更新，请使用新密码登录。","success");}
+    try{const result=await apiRequest("/api/v1/auth/password/reset",{method:"POST",body:{email:recoveryEmail.value.trim(),code:recoveryCode.value.trim(),password:recoveryPassword.value,confirmPassword:recoveryPasswordConfirm.value}});setRecoveryStatus(result.message||"密码已更新，请使用新密码登录。","success");$("#browserLoginEmail").value=recoveryEmail.value.trim();showPasswordLoginPage("密码已更新，请使用新密码登录。");}
     catch(error){setRecoveryStatus(error.message||"密码重置未完成，请检查信息后重试。","error");updateRecoveryButton();}
   });
 

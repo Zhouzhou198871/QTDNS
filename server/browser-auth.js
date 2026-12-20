@@ -19,7 +19,8 @@ const REGISTER_EMAIL_ALLOWED_DOMAINS = new Set([
   "icloud.com",
   "yahoo.com",
   "sina.com.cn",
-  "sohu.com"
+  "sohu.com",
+  "lynli.me"
 ]);
 
 function hash(value) {
