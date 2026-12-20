@@ -484,6 +484,18 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-catalog-release3";
     status.textContent="正在加载权益信息…";
     try {const [account,invites]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/v1/invites")]);$("#myPoints").textContent=String(account.points||0);$("#myClaimCredits").textContent=String(account.claimCredits||0)+" 次";$("#myInviteCount").textContent=String(invites.qualified||0)+" 人";inviteCode=String(invites.code||"");$("#myInviteProgress").textContent="有效邀请 "+Number(invites.qualified||0)+" 人；5 人解锁下线消费 5% 返现，10 / 15 / 20 人分别额外奖励 2 / 4 / 6 次领取资格。";status.textContent=browserUser?"群成员权益需通过机器人入口核验。":"权益信息已更新。";}catch(error){status.textContent=error.message||"权益信息暂不可用，可点击刷新重试。";}
   }
+  async function loadMyAssets(){
+    const status=$("#myAssetsStatus"),targets=[["#myDomainsSummary","登录后读取"],["#myServersSummary","登录后读取"],["#myOrdersSummary","登录后读取"]];
+    if(!status)return;
+    if(!hasAccountSession()){for(const [selector,value] of targets){const el=$(selector);if(el)el.textContent=value;}status.textContent="登录后读取本人名下的域名、服务器和订单。";return;}
+    status.textContent="正在同步当前账户资产…";
+    const results=await Promise.allSettled([apiRequest("/api/v1/domains"),apiRequest("/api/v1/servers"),apiRequest("/api/v1/orders")]);
+    const specs=[["#myDomainsSummary","domains"],["#myServersSummary","items"],["#myOrdersSummary","orders"]];
+    let failed=0;
+    specs.forEach(([selector,key],index)=>{const el=$(selector),result=results[index];if(!el)return;if(result.status==="fulfilled"&&Array.isArray(result.value?.[key]))el.textContent=String(result.value[key].length);else{el.textContent="暂不可用";failed++;}});
+    status.textContent=failed?"部分资产暂不可用；请刷新重试，未读取的数据不会用估算值代替。":"已同步当前账户的真实资产记录。";
+  }
+  $("#refreshMyAssets")?.addEventListener("click",loadMyAssets);
   $("#refreshBenefits")?.addEventListener("click",loadBenefits);
   async function redeemPoints(days,button){button.disabled=true;const old=button.textContent;button.textContent="兑换中…";$("#benefitsStatus").textContent="正在提交积分兑换…";try{const result=await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{days}});$("#benefitsStatus").textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("积分兑换成功");await loadBenefits();await loadAccountBalance();}catch(error){$("#benefitsStatus").textContent=error.message||"兑换未完成";}finally{button.disabled=false;button.textContent=old;}}
   $("#redeem90")?.addEventListener("click",e=>redeemPoints(90,e.currentTarget));
@@ -527,6 +539,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-catalog-release3";
     // Account ledgers load independently; group checks gate only entitlement operations.
     loadAccountBalance();
     loadBenefits();
+    loadMyAssets();
     runMembershipCheck();
     window.setInterval(runMembershipCheck, 60000);
   } else {
@@ -631,7 +644,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-catalog-release3";
     if (page === "servers") loadServerConsole($("#serversContent"));
     if (page === "storage") loadStorageConsole($("#storageContent"));
     if (page === "service") window.scrollTo({top:0,behavior:"instant"});
-    if (page === "me") loadBenefits();
+    if (page === "me") { loadBenefits(); loadMyAssets(); }
     if(legacyDns){requestAnimationFrame(()=>{document.getElementById("domainDnsRecordsPanel")?.scrollIntoView({behavior:"smooth",block:"start"});if(recordDomainInput&&recordDomainInput.value.trim())$("#refreshRecords")?.click();});}
   }
 
@@ -832,6 +845,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-catalog-release3";
   if(initialPage==="servers")loadServerConsole($("#serversContent"));
   async function openService(key){
     if(key==="mail"){window.location.assign("/mail/");return;}if(key==="sending"){window.location.assign("/mail/#sending");return;}
+    if(key==="notifications"){showTab("home");requestAnimationFrame(()=>{$("#homeNoticeList")?.scrollIntoView({behavior:"smooth",block:"start"});$("#refreshHomeNotices")?.click();});return;}
+    if(key==="security"){document.querySelector(".me-account-tools")?.scrollIntoView({behavior:"smooth",block:"center"});return;}
     if(key==="dns"){showTab("records");return;}
     if(key==="orders"){const back=$("#orderBackButton");back.dataset.go="home";back.textContent="‹ 返回首页";showTab("orders");return;}
     const def=serviceDefinitions[key];if(!def)return;const from=navigationStack[navigationStack.length-1]||"home",targetPage=def.page||"service";
@@ -2056,6 +2071,7 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
     document.querySelectorAll(".app-head, main, .tabbar").forEach(element => element.removeAttribute("hidden"));
     loadAccountBalance();
     loadBenefits();
+    loadMyAssets();
     runMembershipCheck();
     if (initialPage === "domains" || initialPage === "home") loadDomains();
     if (initialPage === "orders" || initialPage === "home") loadOrders();
