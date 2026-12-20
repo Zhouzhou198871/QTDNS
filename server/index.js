@@ -200,7 +200,7 @@ function createApiServer(options = {}) {
   async function read(fn) {
     await writeChain; await load(); return fn(state);
   }
-  const browserAuth = createBrowserAuth({env,fetchImpl:options.fetchImpl||fetch,emailProvider,read,mutate});
+  const browserAuth = createBrowserAuth({env,fetchImpl:options.fetchImpl||fetch,mailService,read,mutate});
   transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:hostedMailTransport,from:BRAND.from});
   async function membership(userId) {
     if (options.membershipCheck) {
