@@ -131,7 +131,7 @@ function createTransactionalMailService({ read, mutate, transport = null, from =
     if (!EMAIL_RE.test(normalized) || normalized.length > 254) throw fail('INVALID_EMAIL', 400);
     const timestamp = now();
     const code = String(codeGenerator());
-    if (!/^\\d{6}$/.test(code)) throw fail('EMAIL_CODE_GENERATION_FAILED', 500);
+    if (!/^\d{6}$/.test(code)) throw fail('EMAIL_CODE_GENERATION_FAILED', 500);
     const salt = crypto.randomBytes(16).toString('hex');
     const challenge = { email: normalized, salt, hash: hashCode(salt, user, normalized, code), createdAt: iso(), expiresAt: timestamp + CODE_TTL_MS, attempts: 0 };
     const reservation = await mutate(state => {
