@@ -33,7 +33,7 @@ test("unsupported registration email domains show a modal only after the email-c
 });
 test("registration panel uses the agreed field order and consent defaults without changing registration endpoints",()=>{
  const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
- const positions=["id="browserEmail"","id="sendBrowserEmailCode"","id="browserEmailCode"","id="browserRegisterPassword"","id="browserInviteCode"","id="browserMailSubscription"","id="browserRegisterAgreement"","id="browserEmailSubmit""].map(x=>panel.indexOf(x));
+ const positions=['id="browserEmail"','id="sendBrowserEmailCode"','id="browserEmailCode"','id="browserRegisterPassword"','id="browserInviteCode"','id="browserMailSubscription"','id="browserRegisterAgreement"','id="browserEmailSubmit"'].map(x=>panel.indexOf(x));
  assert.ok(positions.every(x=>x>=0));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
  assert.match(panel,/id="browserMailSubscription"[^>]*checked/);
  assert.match(panel,/id="browserRegisterAgreement"[^>]*required/);
@@ -581,7 +581,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=94'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=98'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -655,7 +655,7 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=77"));assert.ok(html.includes("app.js?v=93"));assert.ok(app.includes("2026.12.20-login-portal-mobile-r7"));
+ assert.ok(html.includes("styles.css?v=79"));assert.ok(html.includes("app.js?v=98"));assert.ok(app.includes("2026.12.20-selfhost-mail-boss-r8"));
 });
 
 test("login portal uses a server-issued image challenge, a real recovery dialog and a gated one-click account entry",()=>{

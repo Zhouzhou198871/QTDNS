@@ -64,13 +64,22 @@ test("password login verifies credentials and rejects incorrect passwords", asyn
     email: "person@gmail.com", code, password: "correct-horse-battery"
   });
   const cookie = String(registered.headers["set-cookie"]).split(";")[0];
+  async function loginChallenge() {
+    const res = await f.call("GET", "/api/v1/auth/challenge");
+    const c = JSON.parse(res.body);
+    const svg = Buffer.from(c.image.split(",")[1], "base64").toString("utf8");
+    const answer = svg.split("</text>").slice(0, 5).map(part => part.slice(-1)).join("");
+    return { challengeId: c.challengeId, challengeAnswer: answer };
+  }
+  const good = await loginChallenge();
   const login = await f.call("POST", "/api/v1/auth/password/login", {
-    email: "person@gmail.com", password: "correct-horse-battery"
+    email: "person@gmail.com", password: "correct-horse-battery", ...good
   });
   assert.equal(login.status, 200);
   assert.equal(JSON.parse(login.body).authenticated, true);
+  const bad = await loginChallenge();
   const denied = await f.call("POST", "/api/v1/auth/password/login", {
-    email: "person@gmail.com", password: "incorrect-password"
+    email: "person@gmail.com", password: "incorrect-password", ...bad
   });
   assert.equal(denied.status, 401);
   const session = await f.call("GET", "/api/v1/auth/session", {}, cookie);

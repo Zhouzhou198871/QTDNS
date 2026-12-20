@@ -99,7 +99,7 @@ test("browser email verification creates a revocable session without granting gr
  const emailProvider={ready:true,mock:false,mode:"http_mail_api",getStatus:()=>({mailboxEnabled:false}),request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");assert.equal(payload.to,"member@gmail.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {success:true};}};
  const {request}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const providers=await request("/api/v1/auth/session"),providerData=await providers.json();assert.equal(providerData.providers.email,true);assert.equal(providerData.authenticated,false);
- const sent=await request("/api/v1/auth/email/code",json("POST",{email:" Member@Example.com "}));assert.equal(sent.status,202);assert.doesNotMatch(JSON.stringify(await sent.json()),/\b\d{6}\b/);
+ const sent=await request("/api/v1/auth/email/code",json("POST",{email:" member@gmail.com "}));assert.equal(sent.status,202);assert.doesNotMatch(JSON.stringify(await sent.json()),/\b\d{6}\b/);
  const wrongCode=sentCode==="000000"?"000001":"000000";const invalid=await request("/api/v1/auth/email/verify",json("POST",{email:"member@gmail.com",code:wrongCode}));assert.equal(invalid.status,400);
  const verified=await request("/api/v1/auth/email/verify",json("POST",{email:"member@gmail.com",code:sentCode}));assert.equal(verified.status,200);assert.equal((await verified.json()).user.id,"email:member@gmail.com");
  const cookie=(verified.headers.getSetCookie?.()||[verified.headers.get("set-cookie")]).find(value=>value?.startsWith("qtdns_web_session=")).split(";")[0];
