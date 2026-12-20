@@ -163,17 +163,18 @@ function createMonitorManager({
     const alerts = state.alerts.filter(x => x.userId === String(userId));
     return { items, alerts: alerts.slice(-100).reverse(), total: items.length };
   }
-  async function create(userId, { url, name, intervalMinutes = 5, monitorType = "http", alertChannel = "safew", enabled = true } = {}) {
+  async function create(userId, { url, name, intervalMinutes = 5, monitorType = "http", alertChannel = "safew", failureThreshold = 2, enabled = true } = {}) {
     const target = normalizeTarget(url), interval = Number(intervalMinutes);
     if (!Number.isInteger(interval) || !INTERVALS.has(interval)) throw Error("MONITOR_INTERVAL_INVALID");
     if (!TYPES.has(monitorType) || !CHANNELS.has(alertChannel)) throw Error("MONITOR_CONFIG_INVALID");
+    if (![1, 2, 3, 5].includes(Number(failureThreshold))) throw Error("MONITOR_FAILURE_THRESHOLD_INVALID");
     if (monitorType === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
     const resolved = await lookup(target.hostname);
     const now = new Date().toISOString();
     const item = {
       id: crypto.randomBytes(9).toString("hex"), userId: String(userId), url: target.toString(), hostname: target.hostname,
       name: String(name || target.hostname).trim().slice(0, 80) || target.hostname, intervalMinutes: interval,
-      monitorType, alertChannel, enabled: enabled !== false, status: enabled === false ? "paused" : "pending",
+      monitorType, alertChannel, failureThreshold: Number(failureThreshold), enabled: enabled !== false, status: enabled === false ? "paused" : "pending",
       createdAt: now, updatedAt: now, lastCheckedAt: null, lastResult: null, previousDns: null,
       consecutiveFailures: 0
     };
@@ -290,21 +291,23 @@ function createMonitorManager({
         } catch { result.responseMs = Date.now() - started; result.error = "DOMAIN_LOOKUP_FAILED"; }
       }
     }
+    const failureThreshold = Number(item.failureThreshold || 2);
+    const consecutiveFailures = result.ok ? 0 : Number(item.consecutiveFailures || 0) + 1;
     const reasons = [];
-    if (!result.ok) reasons.push(result.error || "CHECK_FAILED");
+    if (!result.ok && consecutiveFailures >= failureThreshold) reasons.push(result.error || "CHECK_FAILED");
     if (item.monitorType === "ssl" && result.tls?.daysRemaining <= 7 && result.tls.daysRemaining > 0) reasons.push("TLS_EXPIRING");
     if (item.monitorType === "dns" && result.dnsChangedTypes.length) reasons.push("DNS_CHANGED");
     if (item.monitorType === "domain" && result.domainExpiresAt && Date.parse(result.domainExpiresAt) - Date.now() <= 30 * 86400000) reasons.push("DOMAIN_EXPIRING");
-    const sample = { id: crypto.randomUUID(), monitorId: id, userId: String(userId), checkedAt: stamp, ...result, alertReasons: [...new Set(reasons)] };
+    const sample = { id: crypto.randomUUID(), monitorId: id, userId: String(userId), checkedAt: stamp, ...result, consecutiveFailures, failureThreshold, alertReasons: [...new Set(reasons)] };
     await mutate(s => {
       s.samples.push(sample); s.samples = s.samples.slice(-MAX_SAMPLES);
       const x = s.monitors[id];
       if (x) {
-        x.status = result.ok ? (reasons.length ? "warning" : "active") : "failed";
+        x.status = result.ok ? (reasons.length ? "warning" : "active") : (consecutiveFailures >= failureThreshold ? "failed" : "warning");
         x.lastCheckedAt = stamp;
-        x.lastResult = { monitorType: item.monitorType, httpStatus: result.httpStatus, responseMs: result.responseMs, ok: result.ok, error: result.error, tls: result.tls, domainExpiresAt: result.domainExpiresAt, dnsChangedTypes: result.dnsChangedTypes, alertReasons: sample.alertReasons };
+        x.lastResult = { monitorType: item.monitorType, httpStatus: result.httpStatus, responseMs: result.responseMs, ok: result.ok, error: result.error, tls: result.tls, domainExpiresAt: result.domainExpiresAt, dnsChangedTypes: result.dnsChangedTypes, alertReasons: sample.alertReasons, consecutiveFailures, failureThreshold };
         x.updatedAt = stamp;
-        x.consecutiveFailures = result.ok ? 0 : Number(x.consecutiveFailures || 0) + 1;
+        x.consecutiveFailures = consecutiveFailures;
         if (item.monitorType === "dns" && result.ok) x.previousDns = result.dns;
       }
     });
@@ -322,16 +325,17 @@ function createMonitorManager({
   async function update(userId, id, b = {}) {
     const item = await get(userId, id); if (!item) throw Error("MONITOR_NOT_FOUND");
     const target = normalizeTarget(b.url || item.url), interval = Number(b.intervalMinutes ?? item.intervalMinutes);
-    const type = b.monitorType ?? item.monitorType, channel = b.alertChannel ?? item.alertChannel;
+    const type = b.monitorType ?? item.monitorType, channel = b.alertChannel ?? item.alertChannel, failureThreshold = Number(b.failureThreshold ?? item.failureThreshold ?? 2);
     if (!Number.isInteger(interval) || !INTERVALS.has(interval)) throw Error("MONITOR_INTERVAL_INVALID");
     if (!TYPES.has(type) || !CHANNELS.has(channel)) throw Error("MONITOR_CONFIG_INVALID");
+    if (![1, 2, 3, 5].includes(failureThreshold)) throw Error("MONITOR_FAILURE_THRESHOLD_INVALID");
     if (type === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
     await lookup(target.hostname);
     const changed = target.toString() !== item.url || type !== item.monitorType;
     await mutate(s => {
       const x = s.monitors[id]; x.url = target.toString(); x.hostname = target.hostname;
       x.name = String(b.name || x.name).trim().slice(0, 80) || target.hostname;
-      x.intervalMinutes = interval; x.monitorType = type; x.alertChannel = channel;
+      x.intervalMinutes = interval; x.monitorType = type; x.alertChannel = channel; x.failureThreshold = failureThreshold;
       if (b.enabled !== undefined) x.enabled = b.enabled === true;
       if (changed) { x.lastCheckedAt = null; x.lastResult = null; x.previousDns = null; x.consecutiveFailures = 0; }
       x.status = x.enabled === false ? "paused" : changed || !x.lastCheckedAt ? "pending" : x.status;
