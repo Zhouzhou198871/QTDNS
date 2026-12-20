@@ -48,11 +48,17 @@ MOCK 覆盖报价、模拟支付、注册确认、异步轮询、失败回滚、
 
 ## 测试与部署
 
-node --check app.js
-node --check server/index.js
-node --check server/spaceship.js
-node --check server/payment.js
-node --test server/index.test.js
+统一使用 Node.js 20+ 与仓库根目录的 npm 脚本：
+
+```bash
+npm run check
+npm test
+npm run build
+```
+
+- `npm run check`：递归语法检查仓库内 JavaScript 源码（排除依赖、构建产物和 Git 元数据）。
+- `npm test`：运行根目录与 `server/` 测试，再按 `workers/mail/package-lock.json` 安装锁定依赖并运行邮件 Worker 测试。
+- `npm run build`：执行完整语法检查与全量测试；本项目无前端打包产物，不伪造独立编译步骤。
 
 API systemd：qtdns-api.service；Caddy：qtdns-web.service；站点：https://dns.lynli.me
 SafeW/Telegram 菜单入口 URL：https://dns.lynli.me/
