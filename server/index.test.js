@@ -14,7 +14,7 @@ async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,emailProvider:options.emailProvider,mailService:options.mailService,sslStagingProvider:options.sslStagingProvider,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),MAIL_DEFAULT_CAPACITY_BYTES:"20971520",MAIL_EXTRA_CAPACITY_POINTS_PER_GB:"500",MAIL_DEFAULT_SLOT_LIMIT:"5",MAIL_EXTRA_SLOT_POINTS:"500",...options.env},
+    provider,emailProvider:options.emailProvider,mailService:options.mailService,sslStagingProvider:options.sslStagingProvider,deployRecordPath:options.deployRecordPath,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),MAIL_DEFAULT_CAPACITY_BYTES:"20971520",MAIL_EXTRA_CAPACITY_POINTS_PER_GB:"500",MAIL_DEFAULT_SLOT_LIMIT:"5",MAIL_EXTRA_SLOT_POINTS:"500",...options.env},
     authUser:options.authUser===null?undefined:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
@@ -1422,4 +1422,24 @@ test("notification email transport failures are recorded without claiming delive
  assert.equal(history.status,200);assert.equal(data.items.length,1);
  assert.equal(data.items[0].status,"failed");assert.equal(data.items[0].reason,"EMAIL_TRANSPORT_UNAVAILABLE");
  assert.doesNotMatch(JSON.stringify(data),/Boss@lynli\.me|member@gmail\.com/);
+});
+
+
+test("version API reports the deployed commit from the server deployment record",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-version-test-"));
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const deployRecordPath=path.join(dir,"last-success.json");
+ const commitSha="a".repeat(40);
+ const archiveSha256="b".repeat(64);
+ await fs.writeFile(deployRecordPath,JSON.stringify({commitSha,archiveSha256,deployedAt:"2026-12-20T23:54:29.912Z",deployedFileHashes:{"server/index.js":"c".repeat(64),"index.html":"d".repeat(64)}}));
+ const {request}=await setup(t,{authUser:null,deployRecordPath});
+ const response=await request("/api/v1/version");
+ const data=await response.json();
+ assert.equal(response.status,200);
+ assert.equal(data.status,"ok");
+ assert.equal(data.commitSha,commitSha);
+ assert.equal(data.archiveSha256,archiveSha256);
+ assert.equal(data.deployedAt,"2026-12-20T23:54:29.912Z");
+ assert.equal(data.deployedFileCount,2);
+ assert.match(data.runtimeStartedAt,/^\d{4}-\d{2}-\d{2}T/);
 });

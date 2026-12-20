@@ -115,6 +115,7 @@ function createApiServer(options = {}) {
   const transactionalMailProvider=String(env.TRANSACTIONAL_MAIL_PROVIDER||"").toLowerCase();
    const hostedMailTransport=options.hostedMailTransport||(transactionalMailProvider==="resend"?(emailProvider.resendApiKey?{channel:"resend_api",status:async()=>{const result=await emailProvider.probeResend(true);return {ready:result.verified,receiptConfirmed:false,domainVerified:result.verified,sendReady:result.verified,receiveReady:false,channel:"resend_api",sendingDomain:result.domain};},send:async m=>emailProvider.sendTransactional(m)}:null):(emailProvider.ready&&["http_mail_api","cloudflare_worker_mail"].includes(emailProvider.mode)?{channel:emailProvider.mode==="cloudflare_worker_mail"?"worker_email":"http_mail_api",status:async({domain:mailDomain}={})=>{try{const h=await emailProvider.request("/health"),dnsChecks=await emailProvider.verifySendingDomainDns(mailDomain);return {ready:h.sendReady===true,receiptConfirmed:h.sendReady===true,domainVerified:h.sendConfigured===true&&dnsChecks.verified===true,dnsChecks,sendReady:h.sendReady===true,receiveReady:h.receiveReady===true,channel:emailProvider.mode==="cloudflare_worker_mail"?"worker_email":"http_mail_api"};}catch{return {ready:false,domainVerified:false};}},send:async m=>{const r=await emailProvider.request("/send","POST",{from:m.from,to:m.to,subject:m.subject,text:m.text,html:m.html});if(r.success!==true)throw Error("MAIL_SEND_NOT_CONFIRMED");return {queueId:r.messageId||null,accepted:true,rejected:[]};}}:null));
   const mailService = options.mailService || createMailService({stateFile:env.QTDNS_MAIL_SENDING_STATE_FILE||"/var/lib/qtdns/mail-sending-state.json",domain:env.MAIL_SENDING_DOMAIN||env.EMAIL_FROM_DOMAIN||"lynli.me",selector:env.MAIL_DKIM_SELECTOR||"mail",publicIp:env.MAIL_PUBLIC_IP||"209.33.161.100",smtpHost:"127.0.0.1",smtpPort:25,smtpRelayHost:env.EMAIL_SMTP_HOST||env.SMTP_RELAY_HOST||env.EMAIL_SMTP_RELAY_HOST||"",blacklist:String(env.MAIL_RECIPIENT_BLOCKLIST||"").split(",").map(x=>x.trim()).filter(Boolean),sendingDomains:String(env.MAIL_SENDING_DOMAINS||env.EMAIL_FROM_DOMAIN||"lynli.me").split(",").map(x=>x.trim()).filter(Boolean),smtpSend:options.mailSmtpSend,egressProbe:options.mailEgressProbe,dnsLookup:options.mailDnsLookup,transport:String(env.MAIL_TRANSPORT||"postfix").toLowerCase()==="hosted"?"hosted":"postfix",hostedTransport:hostedMailTransport,publicKeyFile:env.MAIL_DKIM_PUBLIC_KEY_FILE||"/etc/opendkim/keys/lynli.me/mail.txt"});
+  const deployRecordPath = options.deployRecordPath || path.join(process.cwd(), "ops", "github-deploy", "last-success.json");
   const dataFile = options.dataFile || env.QTDNS_STATE_FILE || "/var/lib/qtdns/state.json";
   const siteManager = options.siteManager || createStaticSiteManager({root:env.QTDNS_SITE_ROOT||"/var/lib/qtdns/sites",stateFile:env.QTDNS_SITES_STATE_FILE||"/var/lib/qtdns/qtdns-sites-state.json",baseUrl:(String(env.QTDNS_SITE_BASE_URL||"").replace(/\/+$/,"").endsWith("/api/v1/public/sites")?String(env.QTDNS_SITE_BASE_URL).replace(/\/+$/,""):"https://dns.lynli.me/api/v1/public/sites"),repositoryToken:env.QTDNS_REPOSITORY_TOKEN||""});
   const objectStorageProvider = options.objectStorageProvider || createSpacesStorageProvider({env,fetchImpl:options.fetchImpl||fetch});
@@ -635,10 +636,20 @@ function createApiServer(options = {}) {
         let officialGroupUrl="";try{const parsed=new URL(String(env.SAFEW_GROUP_URL||env.QTDNS_OFFICIAL_GROUP_URL||""));if(parsed.protocol==="https:"&&parsed.hostname==="sfw.bar"&&/^\/\+[A-Za-z0-9_-]+$/.test(parsed.pathname))officialGroupUrl=parsed.toString();}catch{}
         return send(res,200,{officialGroupUrl});
       }
-      if (req.method==="GET" && p==="/version") {
-        const commitSha = String(process.env.QTDNS_COMMIT_SHA || "").trim();
+      if (req.method==="GET" && (p==="/version" || p==="/api/v1/version")) {
+        let deployRecord = null;
+        try { deployRecord = JSON.parse(await fs.readFile(deployRecordPath, "utf8")); } catch {}
+        const commitSha = String(env.QTDNS_COMMIT_SHA || process.env.QTDNS_COMMIT_SHA || deployRecord?.commitSha || "").trim();
         if (!/^[0-9a-f]{40}$/.test(commitSha)) return send(res,503,{code:"VERSION_UNAVAILABLE"});
-        return send(res,200,{commitSha});
+        const deployedFileHashes = deployRecord?.deployedFileHashes && typeof deployRecord.deployedFileHashes === "object" ? deployRecord.deployedFileHashes : {};
+        return send(res,200,{
+          status:"ok",
+          commitSha,
+          deployedAt:typeof deployRecord?.deployedAt === "string" ? deployRecord.deployedAt : null,
+          archiveSha256:typeof deployRecord?.archiveSha256 === "string" ? deployRecord.archiveSha256 : null,
+          deployedFileCount:Object.keys(deployedFileHashes).length,
+          runtimeStartedAt:new Date(Date.now()-process.uptime()*1000).toISOString()
+        });
       }
       if (req.method==="GET" && p==="/health") {
         return send(res,200,{status:"ok"});
