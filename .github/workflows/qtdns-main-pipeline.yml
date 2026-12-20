@@ -3,6 +3,8 @@ name: QTDNS Main Build, Package and Deploy
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -42,6 +44,9 @@ jobs:
 
       - name: Check server source
         run: npm run check
+
+      - name: Run core and mail Worker tests
+        run: npm test
 
       - name: Build and validate server
         run: npm run build
@@ -135,7 +140,7 @@ jobs:
   deploy-209:
     name: Deploy production release to 209 with GitHub OIDC
     needs: backend
-    if: ${{ needs.backend.result == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && needs.backend.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
