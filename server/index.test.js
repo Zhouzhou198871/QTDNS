@@ -201,13 +201,21 @@ test("AI API proxies real provider responses, stores token usage and isolates us
  const usage=await request("/api/v1/ai/usage"),u=await usage.json();assert.equal(u.enabled,true);assert.equal(u.usage.usedTokens,20);assert.equal(u.usage.costUsd,0.00001);
  const other=await request("/api/v1/ai/usage",{headers:{"x-test-user":"user-2"}});assert.equal((await other.json()).usage.usedTokens,0);
 });
-test("monitor API performs a real HTTP/DNS/TLS probe, persists report and deletes test data",async t=>{
+test("monitor API executes real probe modes and user-scoped alert acknowledgement and retry",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const fetchImpl=async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("{\"status\":\"ok\"}",{status:200,headers:{"content-type":"application/json"}});
+ let httpStatus=503;
+ const fetchImpl=async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("{\"status\":\"ok\"}",{status:httpStatus,headers:{"content-type":"application/json"}});
  const {request}=await setup(t,{env:{QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor.json")},fetchImpl});
  const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",name:"平台健康检查",intervalMinutes:5}));assert.equal(created.status,201);const item=(await created.json()).item;
- const checked=await request(`/api/v1/monitoring/${item.id}/check`,json("POST",{}));assert.equal(checked.status,200);const sample=(await checked.json()).sample;assert.equal(sample.httpStatus,200);assert.equal(sample.ok,true);assert.ok(sample.responseMs>=0);assert.ok(Array.isArray(sample.dns.NS));
- const report=await request(`/api/v1/monitoring/${item.id}/report`),rd=await report.json();assert.equal(rd.samples.length,1);
+ const checked=await request(`/api/v1/monitoring/${item.id}/check`,json("POST",{}));assert.equal(checked.status,200);const sample=(await checked.json()).sample;assert.equal(sample.httpStatus,503);assert.equal(sample.ok,false);assert.ok(sample.responseMs>=0);
+ let report=await request(`/api/v1/monitoring/${item.id}/report`),rd=await report.json();assert.equal(rd.samples.length,1);assert.equal(rd.alerts[0].deliveryStatus,"failed");
+ const alertId=rd.alerts[0].id;
+ const forbidden=await request(`/api/v1/monitoring/alerts/${alertId}/ack`,{method:"POST",headers:{"x-test-user":"user-2"}});assert.equal(forbidden.status,404);
+ const acknowledged=await request(`/api/v1/monitoring/alerts/${alertId}/ack`,json("POST",{}));assert.equal(acknowledged.status,200);assert.equal((await acknowledged.json()).alert.status,"acknowledged");
+ const retried=await request(`/api/v1/monitoring/alerts/${alertId}/retry`,json("POST",{}));assert.equal(retried.status,200);assert.equal((await retried.json()).alert.deliveryStatus,"failed");
+ httpStatus=200;
+ const recovered=await request(`/api/v1/monitoring/${item.id}/check`,json("POST",{}));assert.equal((await recovered.json()).sample.ok,true);
+ report=await request(`/api/v1/monitoring/${item.id}/report`);rd=await report.json();assert.equal(rd.samples.length,2);assert.equal(rd.alerts.find(x=>x.id===alertId).status,"resolved");assert.ok(rd.alerts.some(x=>x.eventType==="resolved"));
  const removed=await request(`/api/v1/monitoring/${item.id}`,{method:"DELETE"});assert.equal(removed.status,200);assert.equal((await (await request("/api/v1/monitoring")).json()).items.length,0);
 });
 
