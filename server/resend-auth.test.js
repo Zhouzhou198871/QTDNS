@@ -14,15 +14,19 @@ function response() {
   };
 }
 
-test("Resend transactional mode sends registration and password-reset codes from Boss@lynli.me without requiring the mailbox Worker", async () => {
+test("browser registration and password-reset codes use the QTDNS mail service", async () => {
   const state = { users: {} };
   const delivered = [];
   const auth = createBrowserAuth({
-    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test", TRANSACTIONAL_MAIL_PROVIDER: "resend" },
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    emailProvider: {
-      ready: false, mock: false, resendApiKey: "configured-without-exposing-value",
-      sendTransactional: async message => { delivered.push(message); return { accepted: true, queueId: "resend-test-id" }; }
+    mailService: {
+      status: async () => ({ ready: true }),
+      send: async (_userId, message, options) => {
+        delivered.push(message);
+        assert.match(options.idempotencyKey, /^[a-f0-9]{64}$/);
+        return { record: { accepted: true, queueId: "mail-service-test-id" } };
+      }
     },
     read: fn => fn(state),
     mutate: fn => fn(state)
