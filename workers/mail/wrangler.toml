@@ -6,7 +6,7 @@ workers_dev = true
 [vars]
 MAIL_FROM_DOMAIN = "xiaochu.de5.net"
 MAIL_ALLOWED_DOMAINS = "shuji.cc.cd,xiaochu.de5.net,mtproxy.de5.net"
-MAIL_SENDING_DOMAINS = "xiaochu.de5.net"
+MAIL_SENDING_DOMAINS = "xiaochu.de5.net,lynli.me"
 MAIL_RECEIVING_DOMAINS = "xiaochu.de5.net"
 MAIL_MAX_MESSAGE_BYTES = "20971520"
 MAIL_DEFAULT_CAPACITY_BYTES = "20971520"
