@@ -34,6 +34,12 @@ class EmailProvider {
     }catch{this.resendVerified=false;}
     return {configured:true,verified:this.resendVerified,domain:this.resendDomain};
   }
+  async sendTransactional(message={}){
+    if(String(this.env.TRANSACTIONAL_MAIL_PROVIDER||'').toLowerCase()==='resend')return this.sendResend(message);
+    const result=await this.request('/send','POST',message);
+    if(result.success!==true)throw Object.assign(new Error('MAIL_SEND_NOT_CONFIRMED'),{status:502});
+    return {queueId:result.messageId||null,accepted:true,rejected:[]};
+  }
   async sendResend(message={}){
     if(!this.resendApiKey)throw Object.assign(new Error('RESEND_API_KEY_NOT_CONFIGURED'),{status:503});
     const status=await this.probeResend();
