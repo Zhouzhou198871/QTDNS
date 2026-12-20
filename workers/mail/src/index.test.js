@@ -184,6 +184,7 @@ test('authenticated mailbox client renders mobile Gmail-style controls and truth
  const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();
  for(const label of ['收件箱','星标邮件','已发送','草稿','已删除','所有邮件','高级搜索','发件人','收件人','附件名称','起始日期（UTC，含当天）','结束日期（UTC，不含当天）','全部回复','转发','表情','预览','定时发送','日程','未绑定 / 暂不可用','草稿自动保存在本设备'])assert.ok(html.includes(label),'missing '+label);
  for(const id of ['searchInput','advancedDialog','composeDialog','emojiDialog','previewDialog','scheduleDialog','calendarDialog','batchBar','selectAll','detailBody','fromBox','sendSeparately'])assert.ok(html.includes('id="'+id+'"'),'missing control '+id);
+ assert.ok(html.includes('data-cmd="indent"')&&html.includes('data-cmd="justifyCenter"')&&html.includes('data-cmd="formatBlock"'));assert.ok(html.includes('id="insertImage"')&&html.includes('图片链接')&&html.includes('引用')&&html.includes('代码块'));assert.ok(html.includes('全天')&&html.includes('持续时间')&&html.includes('提醒')&&html.includes('重复')&&html.includes('农历'));assert.ok(html.includes("qtdns-mail-draft-v1")&&html.includes("本设备草稿"));
  assert.match(html,/viewBox="0 0 56 56"/);assert.match(html,/width="56" height="56"/);assert.match(html,/safeHtml/);
  assert.match(html,/定时任务尚未接入持久化发送队列/);assert.match(html,/删除操作暂未开放/);assert.match(html,/当前发送通道按纯文本发送/);
 });

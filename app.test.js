@@ -361,6 +361,7 @@ test("mailbox onboarding gates real creation and reveals only returned one-time 
  assert.ok(branch.includes('confirmAction("确认开通域名邮箱"'));
  assert.ok(branch.includes('r.oneTimePassword'));
  assert.ok(branch.includes('location.href=r.url'));
+ assert.ok(branch.includes('/api/v1/email/webmail/sso?mailbox=')&&branch.includes('location.href=entry.url')&&branch.includes('window.setTimeout'));
  assert.ok(branch.includes('x.status!=="active"'));
 });
 test("mail forwarding supports target validation and rule management",()=>{
