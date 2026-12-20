@@ -3,8 +3,55 @@ on:
   push:
     branches: [main]
 jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[mail-ui-209]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run complete regression and syntax checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s index.html
+          test -s styles.css
+          test -s app.js
+          test -s config.js
+          test -s ssl-console.js
+          test -s ssl-console.css
+          test -s cloud-console.js
+          test -s cloud-console.css
+          test -s server/static-sites.js
+          test -s server/monitoring.js
+          test -s server/ai-service.js
+          test -s server/acme-provider.js
+          test -s server/acme-staging.js
+          test -s public/assets/qtdns-icon.svg
+          test -s public/assets/qtdns-bot-avatar.svg
+          node --check app.js
+          node --check config.js
+          node --check cloud-console.js
+          node --check ssl-console.js
+          node --check server/index.js
+          node --check server/static-sites.js
+          node --check server/monitoring.js
+          node --check server/ai-service.js
+          node --check server/acme-provider.js
+          node --check server/acme-staging.js
+          node --check server/email-provider.js
+          node --check server/email-dns.js
+          node --check scripts/deploy-mail-infra.mjs
+          npm ci --prefix workers/mail
+          node --check workers/mail/src/index.js
+          node --test workers/mail/src/index.test.js
+          node --test app.test.js server/index.test.js server/email-provider.test.js server/static-sites.test.js server/monitoring.test.js server/ai-service.test.js
+          git diff --check HEAD^ HEAD
+          if grep -Ein '官方接口|官方转入请求|注册商|注册局|上游|Spaceship|Namecheap|模拟环境|内部账本|白名单豁免|https?://t\.me|\b401\b|\bVercel\b|\bGitHub\b|智谱|\bZhipu\b|\bGLM\b|\bCloudflare\b|\bDNSHE\b|\bWorker\b|\bD1\b|\bR2\b' index.html app.js config.js styles.css cloud-console.js cloud-console.css ssl-console.js ssl-console.css; then exit 1; else echo "Customer copy scan: CLEAN"; fi
   deploy:
     if: contains(github.event.head_commit.message, '[mail-ui-209]')
+    needs: test
     runs-on: [self-hosted, linux, qtdns-server]
     timeout-minutes: 15
     steps:
