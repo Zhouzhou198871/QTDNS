@@ -364,7 +364,15 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       await issueEmailCode(req, res, await bodyJson(req));
       return true;
     }
-    if (req.method === "POST" && path === "/api/v1/auth/email/register") {\n      await registerEmail(res, await bodyJson(req));\n      return true;\n    }\n    if (req.method === "POST" && path === "/api/v1/auth/password/login") {\n      await loginWithPassword(res, await bodyJson(req));\n      return true;\n    }\n    if (req.method === "POST" && path === "/api/v1/auth/email/verify") {
+    if (req.method === "POST" && path === "/api/v1/auth/email/register") {
+      await registerEmail(res, await bodyJson(req));
+      return true;
+    }
+    if (req.method === "POST" && path === "/api/v1/auth/password/login") {
+      await loginWithPassword(res, await bodyJson(req));
+      return true;
+    }
+    if (req.method === "POST" && path === "/api/v1/auth/email/verify") {
       await verifyEmailCode(res, await bodyJson(req));
       return true;
     }
