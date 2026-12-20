@@ -25,3 +25,20 @@ test("monitor rules persist type and channel and pause scheduled checks until re
  await manager.update("u1",item.id,{enabled:false});await manager.runDue();assert.equal((await manager.report("u1",item.id)).samples.length,0);
  await manager.update("u1",item.id,{enabled:true,monitorType:"dns",alertChannel:"none"});await manager.runDue();assert.equal((await manager.report("u1",item.id)).samples.length,1);assert.equal(notices,0);assert.equal(calls,1);
 });
+
+test("monitor alerts support owner-only acknowledgement and retry failed delivery",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-alert-actions-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ let delivered=false,attempts=0;
+ const manager=createMonitorManager({stateFile:path.join(dir,"state.json"),fetchImpl:async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("down",{status:503}),notify:async()=>{attempts++;return delivered?{sent:true}:{sent:false,reason:"DELIVERY_FAILED"};}});
+ const item=await manager.create("owner",{url:"https://dns.lynli.me/health",intervalMinutes:5});
+ await manager.check("owner",item.id);
+ let report=await manager.report("owner",item.id),alert=report.alerts[0];
+ assert.equal(alert.deliveryStatus,"failed");assert.equal(alert.status,"open");assert.equal(alert.deliveryAttempts,1);
+ await assert.rejects(()=>manager.acknowledgeAlert("other",item.id,alert.id),/MONITOR_ALERT_NOT_FOUND/);
+ delivered=true;
+ const retried=await manager.retryAlert("owner",item.id,alert.id);
+ assert.equal(retried.deliveryStatus,"sent");assert.equal(retried.deliveryAttempts,2);
+ const ack=await manager.acknowledgeAlert("owner",item.id,alert.id,{note:"已开始排查"});
+ assert.equal(ack.status,"acknowledged");assert.equal(ack.notes[0].text,"已开始排查");
+ report=await manager.report("owner",item.id);assert.equal(report.alerts[0].status,"acknowledged");
+});
