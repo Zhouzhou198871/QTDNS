@@ -11,9 +11,26 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      site_changed: ${{ steps.site.outputs.changed }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect static website changes
+        id: site
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          before="${{ github.event.before }}"
+          if [[ -z "$before" || "$before" =~ ^0+$ ]]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only "$before" "$GITHUB_SHA" | grep -Eq '^(index[.]html|app[.]js|styles[.]css|config[.]js|cloud-console[.]js|cloud-console[.]css|ssl-console[.]js|ssl-console[.]css|storage-console[.]css|static-sites-dashboard[.]js|assets/|public/)'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Validate website files
         shell: bash
         run: |
@@ -52,7 +69,7 @@ jobs:
           fi
 
   package:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.site_changed == 'true'
     needs: build
     runs-on: ubuntu-latest
     steps:
