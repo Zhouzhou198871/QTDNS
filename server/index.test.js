@@ -206,7 +206,7 @@ test("monitor API executes real probe modes and user-scoped alert acknowledgemen
  let httpStatus=503;
  const fetchImpl=async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("{\"status\":\"ok\"}",{status:httpStatus,headers:{"content-type":"application/json"}});
  const {request}=await setup(t,{env:{QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor.json")},fetchImpl});
- const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",name:"平台健康检查",intervalMinutes:5}));assert.equal(created.status,201);const item=(await created.json()).item;
+ const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",name:"平台健康检查",intervalMinutes:5,failureThreshold:1}));assert.equal(created.status,201);const item=(await created.json()).item;
  const checked=await request(`/api/v1/monitoring/${item.id}/check`,json("POST",{}));assert.equal(checked.status,200);const sample=(await checked.json()).sample;assert.equal(sample.httpStatus,503);assert.equal(sample.ok,false);assert.ok(sample.responseMs>=0);
  let report=await request(`/api/v1/monitoring/${item.id}/report`),rd=await report.json();assert.equal(rd.samples.length,1);assert.equal(rd.alerts[0].deliveryStatus,"failed");
  const alertId=rd.alerts[0].id;
