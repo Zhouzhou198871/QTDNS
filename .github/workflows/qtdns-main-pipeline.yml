@@ -100,7 +100,7 @@ jobs:
               raise SystemExit("Refusing to package an empty static frontend release.")
           print(f"Selected {len(selected)} production files across server and static frontend.")
           PY
-          tar --create --gzip --file release/qtdns-release.tar.gz -C release/package server frontend
+          (cd release/package && find server frontend -type f -print0 | tar --null --no-recursion --create --gzip --file ../qtdns-release.tar.gz --files-from=-)
 
           python3 - <<'PY'
           import hashlib, json, pathlib, subprocess, os
