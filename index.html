@@ -42,7 +42,7 @@
 <input id="browserInviteCode" name="inviteCode" type="text" inputmode="numeric" maxlength="20" placeholder="如有邀请码，请填写">
 <div class="browser-register-consents">
 <label class="browser-register-consent" for="browserMailSubscription"><input id="browserMailSubscription" name="mailSubscription" type="checkbox" checked><span>第一时间获取最新优惠与平台动态。您可以随时取消订阅！</span></label>
-<label class="browser-register-consent" for="browserRegisterAgreement"><input id="browserRegisterAgreement" name="agreement" type="checkbox" required><span>我已阅读并同意 <button type="button" class="browser-register-legal-link" data-legal="terms">服务条款</button> &amp; <button type="button" class="browser-register-legal-link" data-legal="terms">域名使用服务条款</button></span></label>
+<div class="browser-register-consent"><input id="browserRegisterAgreement" name="agreement" type="checkbox" required><span><label for="browserRegisterAgreement">我已阅读并同意</label> <button type="button" class="browser-register-legal-link" data-legal="terms">服务条款</button> &amp; <button type="button" class="browser-register-legal-link" data-legal="terms">域名使用服务条款</button></span></div>
 </div>
 <button class="browser-auth-submit" type="submit" id="browserEmailSubmit" disabled>验证并创建账户</button>
 </form>
