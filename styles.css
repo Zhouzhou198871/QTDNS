@@ -1154,7 +1154,6 @@ body:not(.browser-authenticated){padding:0}
 body:not(.browser-authenticated) .browser-auth{display:grid!important;visibility:visible;opacity:1;pointer-events:auto}
 body.browser-authenticated .browser-auth{display:none!important}
 body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main,body:not(.browser-authenticated) .tabbar{display:none!important;visibility:hidden!important;pointer-events:none!important}
-.browser-auth-provider-hint{margin:8px 0 0;color:#7b8799;font-size:11px;line-height:1.6;text-align:center}
 .browser-auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0 0 18px;padding:4px;border-radius:12px;background:#f1f4f9}
 .browser-auth-tabs button{min-height:48px;border:0;border-radius:9px;background:transparent;color:#68758a;font-weight:750}
 .browser-auth-tabs button.active{background:#fff;color:#2459bd;box-shadow:0 2px 8px rgb(27 45 78 / 8%)}
@@ -1163,7 +1162,7 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .browser-auth-panel label{color:#30394a;font-size:12px;font-weight:750}
 .browser-auth-panel input{width:100%;min-height:50px;padding:0 13px;border:1px solid #dfe5ee;border-radius:11px;outline:none;background:#fff;color:#192234;font:inherit;font-size:14px;transition:border-color .15s,box-shadow .15s}
 .browser-auth-panel input:focus{border-color:#6b8ee4;box-shadow:0 0 0 3px rgb(75 120 220 / 12%)}
-.browser-auth-panel button,.browser-auth-provider{min-height:50px}
+.browser-auth-panel button{min-height:50px}
 #sendBrowserEmailCode{min-height:48px;padding:0 8px;border:0;border-radius:9px;background:#edf3ff;color:#376bd1;font-size:12px;font-weight:750}
 .browser-auth-panel .browser-auth-submit{margin-top:8px}
 @supports(padding:max(0px)){.browser-auth{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));}}
@@ -1172,19 +1171,10 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .browser-auth-brand{display:flex;align-items:center;gap:11px;color:#121a2b;font-size:15px;font-weight:800;letter-spacing:.01em}
 .browser-auth-brand img{width:39px;height:39px;border-radius:12px;object-fit:cover}
 .browser-auth-brand small{display:block;margin-top:1px;color:#737f92;font-size:10px;font-weight:650}
-.browser-auth-heading{margin:34px 0 24px}
+.browser-auth-heading{margin:34px 0 16px}
 .browser-auth-eyebrow{color:#5278c9;font-size:10px;font-weight:800;letter-spacing:.17em}
 .browser-auth-heading h1{margin:7px 0 5px;color:#172033;font-size:clamp(27px,7vw,34px);font-weight:800;letter-spacing:-.04em}
 .browser-auth-heading p{margin:0;color:#788396;font-size:13px}
-.browser-auth-provider,.browser-auth-submit{display:flex;min-height:50px;width:100%;align-items:center;justify-content:center;gap:10px;border:0;border-radius:12px;font-weight:750;transition:transform .16s ease,filter .16s ease}
-.browser-auth-provider{position:relative;border:1px solid #dfe4ec;background:#fff;color:#202633}
-.browser-auth-provider svg{width:19px;height:19px;fill:currentColor}
-.browser-auth-arrow{position:absolute;right:17px;color:#7a8494;font-size:19px}
-.browser-auth-provider:not(:disabled),.browser-auth-submit:not(:disabled){cursor:pointer}
-.browser-auth-provider:not(:disabled):hover,.browser-auth-submit:not(:disabled):hover{filter:brightness(.97);transform:translateY(-1px)}
-.browser-auth-provider:disabled,.browser-auth-submit:disabled,#sendBrowserEmailCode:disabled{cursor:not-allowed;opacity:.5}
-.browser-auth-divider{display:flex;align-items:center;gap:12px;margin:22px 0;color:#929bad;font-size:11px}
-.browser-auth-divider:before,.browser-auth-divider:after{height:1px;flex:1;background:#e9edf3;content:""}
 #browserEmailForm{display:grid;gap:9px}
 #browserEmailForm>label,.browser-auth-code-row label{color:#30394a;font-size:12px;font-weight:750}
 #browserEmailForm input{width:100%;min-height:48px;padding:0 13px;border:1px solid #dfe5ee;border-radius:11px;outline:none;background:#fff;color:#192234;font:inherit;font-size:14px;transition:border-color .15s,box-shadow .15s}
@@ -1198,4 +1188,4 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .browser-auth-terms{margin:13px 0 0;color:#9099a8;font-size:10px;line-height:1.75;text-align:center}
 .browser-auth-terms button{padding:0;border:0;background:none;color:#506d9f;font:inherit;cursor:pointer}
 @media(max-width:380px){.browser-auth{padding-right:13px;padding-left:13px}.browser-auth-card{padding:23px 19px;border-radius:20px}}
-@media(prefers-reduced-motion:reduce){.browser-auth-provider,.browser-auth-submit,#browserEmailForm input{transition:none}}
+@media(prefers-reduced-motion:reduce){.browser-auth-submit,#browserEmailForm input{transition:none}}

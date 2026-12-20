@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.20-login-gate-r2 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r2";
+/* QT DNS asset build: 2026.12.20-login-gate-r3 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r3";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -134,7 +134,6 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r2";
     if (state) status.dataset.state = state;
     else delete status.dataset.state;
   }
-  const browserAuthProvider = $("#browserAuthProvider");
   const browserEmailInput = $("#browserEmail");
   const browserEmailCode = $("#browserEmailCode");
   const browserRegisterPassword = $("#browserRegisterPassword");
@@ -163,9 +162,6 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r2";
         setBrowserAuthStatus(safeW ? "身份信息暂不可确认，请从晴天域礼入口重新打开，或使用邮箱注册。" : "登录服务暂时无法连接，请稍后刷新重试。", "error");
         return;
       }
-      if (browserAuthProvider) browserAuthProvider.disabled = !session.providers?.codeHost;
-      const providerHint = $("#browserAuthProviderHint");
-      if (providerHint) providerHint.textContent = session.providers?.codeHost ? "授权入口已就绪，完成确认后将返回晴天域礼。" : "当前未检测到可用授权入口，请使用邮箱和密码登录。";
       if (sendBrowserEmailCode) {
         sendBrowserEmailCode.dataset.ready = String(Boolean(session.providers?.email));
         sendBrowserEmailCode.disabled = !session.providers?.email;
@@ -191,10 +187,6 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r2";
     setBrowserAuthStatus(tab === "login" ? "使用已注册邮箱和密码登录。" : "填写邮箱并验证验证码后，即可设置账户密码。");
   }
   authTabs.forEach(button => button.addEventListener("click", () => selectAuthTab(button.dataset.authTab)));
-
-  browserAuthProvider?.addEventListener("click", () => {
-    if (!browserAuthProvider.disabled) location.assign(`${apiBase}/api/v1/auth/code-host`);
-  });
 
   function updatePasswordLoginButton() {
     if (browserPasswordSubmit) browserPasswordSubmit.disabled = !emailLooksValid(browserLoginEmail?.value) || !String(browserLoginPassword?.value || "");
