@@ -1380,3 +1380,21 @@ test("self-hosted mail API exposes authenticated quota, enforces send idempotenc
  const bearerSend=await request("/api/v1/mail/send",json("POST",{...payload},{Authorization:"Bearer "+issued.key,"Idempotency-Key":"mail-api-bearer-idempotency-01"}));assert.equal(bearerSend.status,200);assert.equal((await bearerSend.json()).record.accepted,true);
  const testSend=await request("/api/v1/mail/test",json("POST",{...payload,subject:"test"},{"Idempotency-Key":"mail-api-test-idempotency-001"}));assert.equal(testSend.status,200);assert.equal((await testSend.json()).test,true);assert.equal(sends,4);
 });
+
+
+test("monitor alert action routes acknowledge events and retry notification delivery",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-alert-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const fetchImpl=async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("unavailable",{status:503});
+ const {request}=await setup(t,{env:{QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor.json")},fetchImpl});
+ const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",name:"告警动作验收",intervalMinutes:5}));
+ assert.equal(created.status,201);const item=(await created.json()).item;
+ await request(`/api/v1/monitoring/${item.id}/check`,json("POST",{}));
+ const report=await (await request(`/api/v1/monitoring/${item.id}/report`)).json(),alert=report.alerts[0];
+ assert.equal(alert.status,"open");assert.equal(alert.deliveryStatus,"failed");
+ const ack=await request(`/api/v1/monitoring/${item.id}/alerts/${alert.id}/ack`,json("POST",{note:"已开始处理"}));
+ assert.equal(ack.status,200);assert.equal((await ack.json()).alert.status,"acknowledged");
+ const retry=await request(`/api/v1/monitoring/${item.id}/alerts/${alert.id}/retry`,json("POST",{}));
+ assert.equal(retry.status,200);assert.equal((await retry.json()).alert.deliveryStatus,"failed");
+ const other=await request(`/api/v1/monitoring/${item.id}/alerts/${alert.id}/ack`,json("POST",{note:"不应越权"}),{headers:{"x-test-user":"user-2"}});
+ assert.equal(other.status,404);
+});
