@@ -27,6 +27,15 @@ async function setup(t,options={}) {
   return {request,provider,server,base,dataFile:path.join(dir,"state.json")};
 }
 const json=(method,body,extra={})=>({method,headers:{"content-type":"application/json",...extra},body:JSON.stringify(body)});
+
+test("mail portal accepts the white-label QT init-data header",async t=>{
+  const {request}=await setup(t,{authUser:req=>req.headers["x-qt-init-data"]==="qt-session"?{id:"user-1",name:"Test",username:"test"}:null});
+  const denied=await request("/api/v1/email/records");
+  assert.equal(denied.status,401);
+  const accepted=await request("/api/v1/email/records",{headers:{"x-qt-init-data":"qt-session"}});
+  assert.equal(accepted.status,200);
+  assert.deepEqual((await accepted.json()).items,[]);
+});
 async function doCheckin(request,userId="user-1") { const r=await request("/api/v1/bot/webhook",json("POST",{message:{text:"/checkin",from:{id:userId},chat:{id:10000981331,type:"supergroup"}}},{"x-telegram-bot-api-secret-token":"test-secret"}));assert.equal(r.status,200);return r; }
 async function createQuoted(request,domain="qtdns-test-001.com",key="idempotency-key-00000001") {
   const qr=await request("/api/v1/orders/quote",json("POST",{domain,years:1}));
