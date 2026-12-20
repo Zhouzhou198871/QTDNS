@@ -1,0 +1,26 @@
+name: QTDNS 209 runner read-only diagnostics
+on:
+  push:
+    branches:
+      - integrate/pr12-dashboard-incremental
+permissions:
+  contents: read
+jobs:
+  inspect-runner:
+    runs-on: [self-hosted, linux, qtdns-server]
+    timeout-minutes: 3
+    steps:
+      - name: Identify runner host and inspect runner service presence (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'runner_name=%s runner_os=%s runner_arch=%s\n' "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH"
+          printf 'hostname='
+          hostname
+          printf 'identity='
+          id
+          printf 'matching_runner_services:\n'
+          systemctl list-units --type=service --all --no-legend 'actions.runner*' || true
+          printf 'matching_runner_process_names:\n'
+          ps -eo pid=,comm= | awk '$2 == "Runner.Listener" || $2 == "Runner.Worker" { print $1, $2 }' || true
+          echo 'Read-only diagnostics complete; no application services or configuration were changed.'

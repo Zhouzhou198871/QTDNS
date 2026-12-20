@@ -810,3 +810,20 @@ test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sess
  const failed=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"},failDuringInit:true});
  assert.ok(failed.status.some(([message])=>message.includes("登录入口暂时无法初始化")));
 });
+
+test("domain assets expose explicit live type and status filters with real totals",()=>{
+ for(const id of ["domainTotalMetric","domainFormalMetric","domainSecondaryMetric","domainSearchInput","domainTypeFilter","domainStatusFilter"])assert.ok(html.includes('id="'+id+'"'));
+ assert.ok(app.includes("card.dataset.domainType=type"));
+ assert.ok(app.includes("card.dataset.domainStatus=status"));
+ assert.ok(app.includes("applyDomainAssetFilter()"));
+ assert.ok(app.includes("没有匹配的域名"));
+ assert.equal(app.includes("domainOpsPanel"),false);
+});
+test("server console exposes searchable real inventory and state filters without inventing capabilities",()=>{
+ for(const id of ["serverInstanceCount","serverActiveCount","serverExpiringCount","serverOrderReadiness","serverPlanSearch","serverInstanceSearch","serverInstanceStatus"])assert.ok(app.includes('id="'+id+'"'));
+ for(const phrase of ["公网 IP","高危出站端口","规格、价格、库存、实例状态和管理能力均以已接入服务返回为准","该操作尚未由服务端开放"])assert.ok(app.includes(phrase));
+ assert.ok(app.includes("features.catalogReady&&features.billingReady"));
+ assert.ok(app.includes("renderInstances()"));
+ assert.ok(css.includes(".server-metrics"));
+ assert.ok(css.includes(".resource-facts"));
+});
