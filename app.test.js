@@ -545,7 +545,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=88'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=89'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -619,5 +619,68 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=71"));assert.ok(html.includes("app.js?v=88"));assert.ok(app.includes("2026.12.20-login-gate-r1"));
+ assert.ok(html.includes("styles.css?v=72"));assert.ok(html.includes("app.js?v=89"));assert.ok(app.includes("2026.12.20-login-gate-r2"));
+});
+
+test("unauthenticated first paint keeps the login portal visible and hides dashboard navigation",()=>{
+ assert.ok(html.includes('<section class="browser-auth" id="browserAuth"'));
+ assert.ok(!html.includes('<section class="browser-auth" id="browserAuth" hidden'));
+ assert.ok(html.includes("<main hidden>"));
+ assert.ok(html.includes('<nav class="tabbar" hidden'));
+ assert.ok(css.includes(".browser-auth{display:grid;"));
+ assert.ok(css.includes("body:not(.browser-authenticated) .browser-auth{display:grid!important;visibility:visible;"));
+ assert.ok(css.includes("body.browser-authenticated .browser-auth{display:none!important}"));
+ assert.ok(css.includes("body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main,body:not(.browser-authenticated) .tabbar{display:none!important;visibility:hidden!important;"));
+ assert.ok(css.includes(".app-head[hidden],main[hidden],.tabbar[hidden]{display:none!important}"));
+});
+test("dashboard reveal requires a verified mini-app payload or a concrete browser user",()=>{
+ const gate=app.slice(app.lastIndexOf("  browserSessionPromise.then(session => {"));
+ assert.ok(gate.includes("if (!session?.authenticated) return;"));
+ assert.ok(gate.includes("const miniAppSession = Boolean(safeW?.initData && session.miniApp);"));
+ assert.ok(gate.includes("else if (!activateBrowserUser(session.user))"));
+ assert.ok(gate.indexOf("activateBrowserUser(session.user)")<gate.indexOf('removeAttribute("hidden")'));
+ assert.ok(gate.includes('setBrowserAuthStatus("登录状态暂不可确认，请重新登录。", "error")'));
+ assert.equal(gate.includes("if (safeW) document.body.classList.add(\"browser-authenticated\")"),false);
+ assert.ok(gate.includes(".catch(() => {"));
+ assert.ok(gate.includes("登录入口暂时无法初始化，请刷新重试。"));
+});
+test("browser user activation rejects missing identity and applies authenticated styling only after UI setup",()=>{
+ const start=app.indexOf("  function activateBrowserUser(user) {");
+ const end=app.indexOf("\n  async function loadAccountBalance()",start);
+ const fn=app.slice(start,end);
+ assert.ok(fn.includes('if (!user || typeof user !== "object") return false;'));
+ assert.ok(fn.indexOf('document.body.classList.add("browser-authenticated")')>fn.indexOf('if (logout) logout.hidden = false;'));
+ assert.ok(fn.includes("return true;"));
+});
+
+test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sessions and catches initialization errors",async()=>{
+ const start=app.lastIndexOf("  browserSessionPromise.then(session => {");
+ const end=app.indexOf("  // SafeW identity",start);
+ const source=app.slice(start,end);
+ async function run({session,safeW,activateResult=false,failDuringInit=false}){
+  const state={revealed:0,authenticated:false,status:[]};
+  const nodes=Array.from({length:3},()=>({removeAttribute(name){if(name==="hidden")state.revealed++;}}));
+  const context={
+   browserSessionPromise:Promise.resolve(session),
+   safeW,
+   activateBrowserUser:()=>activateResult,
+   setBrowserAuthStatus:(message,status)=>state.status.push([message,status]),
+   document:{body:{classList:{add(name){if(name==="browser-authenticated")state.authenticated=true;}}},querySelectorAll:()=>nodes},
+   loadAccountBalance(){if(failDuringInit)throw new Error("test init failure");},
+   loadBenefits(){},runMembershipCheck(){},initialPage:"home",loadDomains(){},loadOrders(){},
+   $:()=>({click(){}})
+  };
+  vm.runInNewContext(source,context);
+  await new Promise(resolve=>setImmediate(resolve));
+  return state;
+ }
+ const ambiguous=await run({session:{authenticated:true},safeW:{}});
+ assert.equal(ambiguous.authenticated,false);
+ assert.equal(ambiguous.revealed,0);
+ assert.ok(ambiguous.status.some(([message])=>message.includes("登录状态暂不可确认")));
+ const miniApp=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"}});
+ assert.equal(miniApp.authenticated,true);
+ assert.equal(miniApp.revealed,3);
+ const failed=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"},failDuringInit:true});
+ assert.ok(failed.status.some(([message])=>message.includes("登录入口暂时无法初始化")));
 });

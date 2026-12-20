@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.20-login-gate-r1 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r1";
+/* QT DNS asset build: 2026.12.20-login-gate-r2 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r2";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -336,9 +336,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r1";
 
   const hasAccountSession = () => Boolean((safeW && safeW.initData) || browserUser);
   function activateBrowserUser(user) {
-    if (!user) return;
+    if (!user || typeof user !== "object") return false;
     browserUser = user;
-    document.body.classList.add("browser-authenticated");
     const name = String(user.name || user.username || user.email || "网页登录用户");
     $("#welcomeName").textContent = name;
     $("#homeUserNickname").textContent = name;
@@ -361,6 +360,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-gate-r1";
     }
     const logout = $("#logoutBrowserAccount");
     if (logout) logout.hidden = false;
+    document.body.classList.add("browser-authenticated");
+    return true;
   }
 
   async function loadAccountBalance() {
@@ -1943,8 +1944,13 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
   if (initialPage === "me") { /* panels are initialized above */ }
   browserSessionPromise.then(session => {
     if (!session?.authenticated) return;
-    if (safeW) document.body.classList.add("browser-authenticated");
-    else activateBrowserUser(session.user);
+    const miniAppSession = Boolean(safeW?.initData && session.miniApp);
+    if (miniAppSession) {
+      document.body.classList.add("browser-authenticated");
+    } else if (!activateBrowserUser(session.user)) {
+      setBrowserAuthStatus("登录状态暂不可确认，请重新登录。", "error");
+      return;
+    }
     document.querySelectorAll(".app-head, main, .tabbar").forEach(element => element.removeAttribute("hidden"));
     loadAccountBalance();
     loadBenefits();
@@ -1952,6 +1958,8 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
     if (initialPage === "domains" || initialPage === "home") loadDomains();
     if (initialPage === "orders" || initialPage === "home") loadOrders();
     $("#refreshHomeNotices")?.click();
+  }).catch(() => {
+    setBrowserAuthStatus("登录入口暂时无法初始化，请刷新重试。", "error");
   });
   // SafeW identity and group membership are verified together at initial launch.
 })();
