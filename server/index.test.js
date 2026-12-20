@@ -1386,7 +1386,7 @@ test("monitor alert action routes acknowledge events and retry notification deli
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-alert-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const fetchImpl=async(url)=>String(url).startsWith("https://rdap.org/")?new Response("{}",{status:404}):new Response("unavailable",{status:503});
  const {request}=await setup(t,{env:{QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor.json")},fetchImpl});
- const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",name:"告警动作验收",intervalMinutes:5}));
+ const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",name:"告警动作验收",intervalMinutes:5,failureThreshold:1}));
  assert.equal(created.status,201);const item=(await created.json()).item;
  await request(`/api/v1/monitoring/${item.id}/check`,json("POST",{}));
  const report=await (await request(`/api/v1/monitoring/${item.id}/report`)).json(),alert=report.alerts[0];
