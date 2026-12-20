@@ -10,6 +10,18 @@ const OTP_TTL_MS = 10 * 60 * 1000;
 const LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
+const REGISTER_EMAIL_ALLOWED_DOMAINS = new Set([
+  "gmail.com",
+  "outlook.com",
+  "hotmail.com",
+  "qq.com",
+  "163.com",
+  "icloud.com",
+  "yahoo.com",
+  "sina.com.cn",
+  "sohu.com"
+]);
+
 function hash(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
@@ -97,6 +109,11 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       : "";
   }
 
+  function isSupportedRegistrationEmail(email) {
+    const domain = String(email || "").slice(String(email || "").lastIndexOf("@") + 1);
+    return REGISTER_EMAIL_ALLOWED_DOMAINS.has(domain) || domain.endsWith(".edu");
+  }
+
   function codeDigest(email, code) {
     return crypto.createHmac("sha256", secret).update(email + ":" + code).digest("hex");
   }
@@ -104,10 +121,17 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   function otpKey(purpose, email) { return hash(String(purpose) + ":" + email); }
 
   function captchaSvg(value) {
-    const colors = ["#315fbd", "#247d72", "#9a6335", "#6754a5", "#36516f"];
-    const glyphs = [...value].map((char, index) => `<text x="${18 + index * 25}" y="39" fill="${colors[index % colors.length]}" transform="rotate(${(index % 2 ? 1 : -1) * (index + 2)} ${18 + index * 25} 34)" font-size="27" font-weight="700">${char}</text>`).join("");
-    const noise = Array.from({length: 7}, (_, index) => `<path d="M${index * 22} ${8 + (index * 13) % 42} l18 ${((index % 3) - 1) * 8}" stroke="#aab8ce" stroke-width="1.2"/>`).join("");
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="52" viewBox="0 0 150 52"><rect width="150" height="52" rx="9" fill="#f2f6fd"/>${noise}${glyphs}</svg>`;
+    const colors = ["#315f98", "#426f9f", "#3b668f", "#52779c", "#365f88"];
+    const glyphs = [...value].map((char, index) => {
+      const x = 13 + index * 22;
+      return `<text x="${x}" y="30" fill="${colors[index % colors.length]}" font-family="Arial,sans-serif" font-size="23" font-weight="600" letter-spacing=".2">${char}</text>`;
+    }).join("");
+    const noise = [
+      '<path d="M2 13 C34 8 68 18 114 11" stroke="#a9bfd7" stroke-opacity=".24" stroke-width="1"/>',
+      '<path d="M0 36 C35 29 76 40 116 32" stroke="#9bb4cf" stroke-opacity=".18" stroke-width="1"/>',
+      ...Array.from({length:18},(_,index)=>`<circle cx="${(index*37)%114+1}" cy="${(index*19)%40+2}" r=".65" fill="#8ea8c4" opacity=".20"/>`)
+    ].join("");
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="116" height="44" viewBox="0 0 116 44"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#edf3fa"/></linearGradient></defs><rect width="116" height="44" rx="8" fill="url(#bg)"/>${noise}${glyphs}</svg>`;
   }
 
   async function issueLoginChallenge(req, res) {
@@ -161,6 +185,9 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     if (!emailReady) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
     const email = normalizedEmail(body.email);
     if (!email) return json(res, 400, { code: "INVALID_EMAIL", message: "请输入有效的邮箱地址。" });
+    if (purpose === "register" && !isSupportedRegistrationEmail(email)) {
+      return json(res, 400, { code: "EMAIL_DOMAIN_NOT_SUPPORTED", message: "当前邮箱域名暂不支持注册，请更换邮箱地址。" });
+    }
     const now = Date.now();
     const ipKey = hash(clientIp(req));
     const emailKey = hash(email);
@@ -347,7 +374,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
 
   function validPassword(value) {
     const password = String(value || "");
-    return password.length >= 10 && password.length <= 128;
+    return password.length >= 8 && password.length <= 128;
   }
 
   async function registerEmail(res, body) {
@@ -357,10 +384,13 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const password = String(body.password || "");
     const inviteCode = String(body.inviteCode || "").trim();
     if (!email || !/^\d{6}$/.test(code) || !validPassword(password)) {
-      return json(res, 400, { code: "REGISTRATION_INPUT_INVALID", message: "请检查邮箱、6 位验证码及密码长度（10–128 位）。" });
+      return json(res, 400, { code: "REGISTRATION_INPUT_INVALID", message: "请检查邮箱、6 位验证码及密码长度（8–128 位）。" });
+    }
+    if (!isSupportedRegistrationEmail(email)) {
+      return json(res, 400, { code: "EMAIL_DOMAIN_NOT_SUPPORTED", message: "当前邮箱域名暂不支持注册，请更换邮箱地址。" });
     }
     if (inviteCode && !/^\d{4,20}$/.test(inviteCode)) return json(res, 400, { code: "INVITE_CODE_INVALID", message: "邀请码格式不正确，请检查后重试。" });
-    const emailKey = hash(email);
+    const emailKey = otpKey("register", email);
     const salt = crypto.randomBytes(16).toString("hex");
     const digest = await passwordHash(password, salt);
     const result = await mutate(state => {
@@ -389,6 +419,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
         name: existing?.name || email.split("@")[0],
         username: email,
         email,
+        mailSubscription: body.mailSubscription === true,
         authProvider: "email",
         passwordSalt: salt,
         passwordHash: digest,
@@ -441,7 +472,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const code = String(body.code || "").trim();
     const password = String(body.password || "");
     const confirmation = String(body.confirmPassword || "");
-    if (!email || !/^\d{6}$/.test(code) || !validPassword(password) || password !== confirmation) return json(res, 400, {code:"PASSWORD_RESET_INPUT_INVALID",message:"请检查邮箱、验证码及两次输入的新密码。"});
+    if (!email || !/^\d{6}$/.test(code) || password.length < 8 || password.length > 128 || password !== confirmation) return json(res, 400, {code:"PASSWORD_RESET_INPUT_INVALID",message:"请检查邮箱、验证码及两次输入的新密码（8–128 位）。"});
     const challengeKey = otpKey("reset", email);
     const salt = crypto.randomBytes(16).toString("hex");
     const digest = await passwordHash(password, salt);

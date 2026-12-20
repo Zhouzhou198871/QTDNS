@@ -63,17 +63,48 @@ test("browser authentication stays unavailable when email and OAuth providers la
  const sendCode=await request("/api/v1/auth/email/code",json("POST",{email:"member@example.com"}));assert.equal(sendCode.status,503);assert.equal((await sendCode.json()).code,"EMAIL_LOGIN_NOT_CONFIGURED");
 });
 
+test("registration email code enforces the supported-domain allowlist after email format validation",async t=>{
+ let sends=0;
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{sends++;return {success:true};}};
+ const {request}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const unsupported=await request("/api/v1/auth/email/code",json("POST",{email:"person@example.net"}));
+ assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");assert.equal(sends,0);
+ const malformed=await request("/api/v1/auth/email/code",json("POST",{email:"not-an-email"}));
+ assert.equal(malformed.status,400);assert.equal((await malformed.json()).code,"INVALID_EMAIL");assert.equal(sends,0);
+ for(const email of ["person@gmail.com","person@outlook.com","person@hotmail.com","person@qq.com","person@163.com","person@icloud.com","person@yahoo.com","person@sina.com.cn","person@sohu.com","person@alumni.example.edu"]){
+   const response=await request("/api/v1/auth/email/code",json("POST",{email}));
+   assert.equal(response.status,202,email);
+ }
+ assert.equal(sends,10);
+});
+ 
+test("email registration persists a strict boolean subscription preference and rechecks the allowlist",async t=>{
+ const sentCodes=new Map();
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{sentCodes.set(payload.to,payload.text.match(/\b\d{6}\b/)[0]);return {success:true};}};
+ const {request,dataFile}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const unsupported=await request("/api/v1/auth/email/register",json("POST",{email:"person@example.net",code:"123456",password:"valid-password-123",mailSubscription:true}));
+ assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");
+ for(const [email,preference] of [["subscribed@gmail.com",true],["unsubscribed@outlook.com",false]]){
+   const sent=await request("/api/v1/auth/email/code",json("POST",{email}));assert.equal(sent.status,202);
+   const registered=await request("/api/v1/auth/email/register",json("POST",{email,code:sentCodes.get(email),password:"valid-password-123",mailSubscription:preference}));
+   assert.equal(registered.status,201);
+ }
+ const state=JSON.parse(await fs.readFile(dataFile,"utf8"));
+ assert.equal(state.users["email:subscribed@gmail.com"].mailSubscription,true);
+ assert.equal(state.users["email:unsubscribed@outlook.com"].mailSubscription,false);
+});
+ 
 test("browser email verification creates a revocable session without granting group benefits",async t=>{
  let sentCode="";
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",getStatus:()=>({mailboxEnabled:false}),request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");assert.equal(payload.to,"member@example.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {success:true};}};
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",getStatus:()=>({mailboxEnabled:false}),request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");assert.equal(payload.to,"member@gmail.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {success:true};}};
  const {request}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const providers=await request("/api/v1/auth/session"),providerData=await providers.json();assert.equal(providerData.providers.email,true);assert.equal(providerData.authenticated,false);
  const sent=await request("/api/v1/auth/email/code",json("POST",{email:" Member@Example.com "}));assert.equal(sent.status,202);assert.doesNotMatch(JSON.stringify(await sent.json()),/\b\d{6}\b/);
- const wrongCode=sentCode==="000000"?"000001":"000000";const invalid=await request("/api/v1/auth/email/verify",json("POST",{email:"member@example.com",code:wrongCode}));assert.equal(invalid.status,400);
- const verified=await request("/api/v1/auth/email/verify",json("POST",{email:"member@example.com",code:sentCode}));assert.equal(verified.status,200);assert.equal((await verified.json()).user.id,"email:member@example.com");
+ const wrongCode=sentCode==="000000"?"000001":"000000";const invalid=await request("/api/v1/auth/email/verify",json("POST",{email:"member@gmail.com",code:wrongCode}));assert.equal(invalid.status,400);
+ const verified=await request("/api/v1/auth/email/verify",json("POST",{email:"member@gmail.com",code:sentCode}));assert.equal(verified.status,200);assert.equal((await verified.json()).user.id,"email:member@gmail.com");
  const cookie=(verified.headers.getSetCookie?.()||[verified.headers.get("set-cookie")]).find(value=>value?.startsWith("qtdns_web_session=")).split(";")[0];
  const session=await request("/api/v1/auth/session",{headers:{cookie}});assert.equal((await session.json()).authenticated,true);
- const account=await request("/api/v1/account/overview",{headers:{cookie}});assert.equal(account.status,200);assert.equal((await account.json()).user.id,"email:member@example.com");
+ const account=await request("/api/v1/account/overview",{headers:{cookie}});assert.equal(account.status,200);assert.equal((await account.json()).user.id,"email:member@gmail.com");
  const denied=await request("/api/v1/points/redeem",json("POST",{}, {cookie}));assert.equal(denied.status,403);
  const logout=await request("/api/v1/auth/logout",{method:"POST",headers:{cookie}});assert.equal(logout.status,200);
  const afterLogout=await request("/api/v1/auth/session",{headers:{cookie}});assert.equal((await afterLogout.json()).authenticated,false);
@@ -93,14 +124,15 @@ test("password reset sends a generic response, verifies a purpose-bound code and
  const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");sentTo=payload.to;sentCode=payload.text.match(/[0-9]{6}/)[0];return {success:true};}};
  const {request,server}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const salt="fixed-salt",hash=await new Promise((resolve,reject)=>require("node:crypto").scrypt("old-password-123",salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
- await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.com"]={userId:"email:member@example.com",accountStatus:"active",email:"member@example.com",passwordSalt:salt,passwordHash:hash};});
- const sent=await request("/api/v1/auth/password/reset/code",json("POST",{email:"member@example.com"}));assert.equal(sent.status,202);assert.equal(sentTo,"member@example.com");
- const mismatch=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"different-password"}));assert.equal(mismatch.status,400);
- const reset=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"new-password-123"}));assert.equal(reset.status,200);assert.equal((await reset.json()).reset,true);
+ await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.net"]={userId:"email:member@example.net",accountStatus:"active",email:"member@example.net",passwordSalt:salt,passwordHash:hash};});
+ const sent=await request("/api/v1/auth/password/reset/code",json("POST",{email:"member@example.net"}));assert.equal(sent.status,202);assert.equal(sentTo,"member@example.net");
+ const tooShort=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.net",code:sentCode,password:"1234567",confirmPassword:"1234567"}));assert.equal(tooShort.status,400);
+ const mismatch=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.net",code:sentCode,password:"new-password-123",confirmPassword:"different-password"}));assert.equal(mismatch.status,400);
+ const reset=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.net",code:sentCode,password:"new-password-123",confirmPassword:"new-password-123"}));assert.equal(reset.status,200);assert.equal((await reset.json()).reset,true);
  const oldChallenge=await (await request("/api/v1/auth/challenge")).json(),oldSvg=Buffer.from(oldChallenge.image.split(",")[1],"base64").toString("utf8"),oldAnswer=oldSvg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");
- const old=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"old-password-123",challengeId:oldChallenge.challengeId,challengeAnswer:oldAnswer}));assert.equal(old.status,401);
+ const old=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.net",password:"old-password-123",challengeId:oldChallenge.challengeId,challengeAnswer:oldAnswer}));assert.equal(old.status,401);
  const newChallenge=await (await request("/api/v1/auth/challenge")).json(),newSvg=Buffer.from(newChallenge.image.split(",")[1],"base64").toString("utf8"),newAnswer=newSvg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");
- const newLogin=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"new-password-123",challengeId:newChallenge.challengeId,challengeAnswer:newAnswer}));assert.equal(newLogin.status,200);
+ const newLogin=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.net",password:"new-password-123",challengeId:newChallenge.challengeId,challengeAnswer:newAnswer}));assert.equal(newLogin.status,200);
 });
 
 test("browser OAuth checks state, exchanges credentials server-side and issues a session",async t=>{

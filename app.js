@@ -21,6 +21,14 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
       ["服务变更","因网络、政策、风控或服务原因，部分查询、注册、解析或申请能力可能暂停或调整；我们会尽快恢复并给出中性提示。"],
       ["责任限制","因用户提供错误信息、违规使用、主动泄露账号或不可抗力造成的损失，平台在法律法规允许范围内不承担责任。"]
     ]},
+    domainTerms:{title:"域名使用服务条款",sections:[
+      ["适用范围","本条款适用于晴天域礼提供的域名查询、免费二级域名领取、正式域名管理、DNS 解析及相关域名服务。"],
+      ["域名权属与使用","正式域名的注册人与权利义务以注册局及注册服务规则为准；免费二级域名的基础域名归平台所有，用户仅在有效期限和规则范围内享有使用权。"],
+      ["信息准确与续期","用户应确保注册资料、联系人和解析配置准确，并自行关注域名期限、续期、转移及到期状态。因资料错误、未及时续期或违反规则造成的影响由用户承担相应责任。"],
+      ["禁止用途","不得使用域名从事钓鱼、诈骗、垃圾邮件、恶意软件、侵权、攻击、违法内容传播或其他违反法律法规及平台规则的行为。"],
+      ["暂停与处置","发生安全风险、违法违规、权属争议或监管要求时，平台可按适用规则限制相关功能、暂停解析或回收平台提供的免费二级域名。"],
+      ["规则衔接","本条款与《服务条款》共同适用；涉及域名注册局或相关服务规则的事项，用户亦应遵守对应规则。"]
+    ]},
     privacy:{title:"隐私政策",sections:[
       ["我们收集的信息","QT DNS 小程序或机器人用户标识、网页登录邮箱或第三方授权服务返回的公开账号编号/用户名/头像、群成员状态、签到与积分记录、二级域名领取与解析记录、订单与申请记录、邀请关系，以及用于反刷号风控的 IP、设备标识与异常行为日志。"],
       ["信息用途","账号登录、身份与群成员核验、发放与回收权益、域名与解析管理、订单处理、反欺诈与安全风控、客服支持与服务改进。"],
@@ -128,7 +136,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
         throw new Error("暂时无法识别响应，请稍后重试。");
       }
     }
-    if (!response.ok) { const raw=String(data.message||""); if(response.status>=500) throw new Error("查询服务暂不可用，请稍后重试。"); throw new Error(raw||"操作暂时无法完成，请稍后重试。"); }
+    if (!response.ok) { const raw=String(data.message||""); const error=new Error(response.status>=500?"查询服务暂不可用，请稍后重试。":raw||"操作暂时无法完成，请稍后重试。"); error.code=String(data.code||""); throw error; }
     return data;
   }
 
@@ -144,8 +152,30 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
   const browserRegisterPassword = $("#browserRegisterPassword");
   const browserInviteCode = $("#browserInviteCode");
   const sendBrowserEmailCode = $("#sendBrowserEmailCode");
+  const unsupportedEmailDialog = $("#unsupportedEmailDialog");
+  const closeUnsupportedEmailDialog = () => {
+    if (unsupportedEmailDialog?.open) unsupportedEmailDialog.close();
+  };
+  $("#closeUnsupportedEmailDialog")?.addEventListener("click", closeUnsupportedEmailDialog);
+  $("#confirmUnsupportedEmailDialog")?.addEventListener("click", closeUnsupportedEmailDialog);
+  unsupportedEmailDialog?.addEventListener("click", event => {
+    if (event.target === unsupportedEmailDialog) closeUnsupportedEmailDialog();
+  });
+  function isUnsupportedRegistrationEmailError(error) {
+    const message = String(error?.message || "");
+    const code = String(error?.code || "");
+    return code === "EMAIL_DOMAIN_NOT_SUPPORTED" ||
+      /邮箱域名.{0,12}(?:不支持|不在支持范围|暂不支持)|(?:不支持|暂不支持).{0,12}邮箱域名|仅支持.{0,30}(?:公共邮箱|教育邮箱)/i.test(message);
+  }
   const browserEmailSubmit = $("#browserEmailSubmit");
   const browserEmailForm = $("#browserEmailForm");
+  const agreeTerms = $("#browserRegisterAgreement");
+  const mailSubscription = $("#browserMailSubscription");
+  let browserEmailProviderReady = false;
+  function updateBrowserRegisterSubmit() {
+    if (browserEmailSubmit) browserEmailSubmit.disabled = !browserEmailProviderReady || !agreeTerms?.checked;
+  }
+  agreeTerms?.addEventListener("change", updateBrowserRegisterSubmit);
   const browserPasswordForm = $("#browserPasswordForm");
   const browserLoginEmail = $("#browserLoginEmail");
   const browserLoginPassword = $("#browserLoginPassword");
@@ -203,7 +233,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
         sendBrowserEmailCode.dataset.ready = String(Boolean(session.providers?.email));
         sendBrowserEmailCode.disabled = !session.providers?.email;
       }
-      if (browserEmailSubmit) browserEmailSubmit.disabled = !session.providers?.email;
+      browserEmailProviderReady = Boolean(session.providers?.email);
+      updateBrowserRegisterSubmit();
       if (codeHostLogin) codeHostLogin.hidden = !session.providers?.codeHost;
       if (sendRecoveryCode) { sendRecoveryCode.disabled = !session.providers?.passwordReset; sendRecoveryCode.dataset.ready = String(Boolean(session.providers?.passwordReset)); }
       const providersReady = Boolean(session.providers?.email || session.providers?.codeHost);
@@ -286,14 +317,20 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
         } else sendBrowserEmailCode.textContent = `重新发送 ${remaining}s`;
       }, 1000);
     } catch (error) {
-      setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error");
+      if (isUnsupportedRegistrationEmailError(error)) {
+        setBrowserAuthStatus("", "");
+        if (unsupportedEmailDialog?.showModal) unsupportedEmailDialog.showModal();
+        else unsupportedEmailDialog?.setAttribute("open", "");
+      } else {
+        setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error");
+      }
       sendBrowserEmailCode.disabled = !emailLooksValid(browserEmailInput?.value) || sendBrowserEmailCode.dataset.ready === "false";
     }
   });
 
   const recoveryEmail=$("#recoveryEmail"), recoveryCode=$("#recoveryCode"), recoveryPassword=$("#recoveryPassword"), recoveryPasswordConfirm=$("#recoveryPasswordConfirm"), sendRecoveryCode=$("#sendRecoveryCode"), submitPasswordRecovery=$("#submitPasswordRecovery"), recoveryStatus=$("#passwordRecoveryStatus");
   const setRecoveryStatus=(message,state="")=>{if(!recoveryStatus)return;recoveryStatus.textContent=message;if(state)recoveryStatus.dataset.state=state;else delete recoveryStatus.dataset.state;};
-  const updateRecoveryButton=()=>{if(submitPasswordRecovery)submitPasswordRecovery.disabled=!emailLooksValid(recoveryEmail?.value)||!/^\d{6}$/.test(String(recoveryCode?.value||""))||String(recoveryPassword?.value||"").length<10||String(recoveryPassword?.value||"").length>128||String(recoveryPassword?.value||"")!==String(recoveryPasswordConfirm?.value||"");};
+  const updateRecoveryButton=()=>{if(submitPasswordRecovery)submitPasswordRecovery.disabled=!emailLooksValid(recoveryEmail?.value)||!/^\d{6}$/.test(String(recoveryCode?.value||""))||String(recoveryPassword?.value||"").length<8||String(recoveryPassword?.value||"").length>128||String(recoveryPassword?.value||"")!==String(recoveryPasswordConfirm?.value||"");};
   [recoveryEmail,recoveryCode,recoveryPassword,recoveryPasswordConfirm].forEach(input=>input?.addEventListener("input",updateRecoveryButton));
   sendRecoveryCode?.addEventListener("click",async()=>{
     if(sendRecoveryCode.dataset.ready === "false"){setRecoveryStatus("密码找回服务暂不可用，请稍后重试。","error");return;}
@@ -315,10 +352,15 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
 
   browserEmailForm?.addEventListener("submit", async event => {
     event.preventDefault();
+    if (!agreeTerms?.checked) {
+      setBrowserAuthStatus("请先阅读并同意服务条款及域名使用服务条款。", "error");
+      updateBrowserRegisterSubmit();
+      return;
+    }
     const password = String(browserRegisterPassword?.value || "");
     const code = String(browserEmailCode?.value || "").trim();
-    if (!emailLooksValid(browserEmailInput?.value) || !/^\d{6}$/.test(code) || password.length < 10 || password.length > 128) {
-      setBrowserAuthStatus("请检查邮箱、6 位验证码及密码长度（10–128 位）。", "error");
+    if (!emailLooksValid(browserEmailInput?.value) || !/^\d{6}$/.test(code) || password.length < 8 || password.length > 128) {
+      setBrowserAuthStatus("请检查邮箱、6 位验证码及密码长度（8–128 位）。", "error");
       return;
     }
     browserEmailSubmit.disabled = true;
@@ -330,14 +372,15 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
           email: browserEmailInput.value.trim(),
           code,
           password,
-          inviteCode: String(browserInviteCode?.value || "").trim()
+          inviteCode: String(browserInviteCode?.value || "").trim(),
+          mailSubscription: Boolean(mailSubscription?.checked)
         }
       });
       setBrowserAuthStatus("注册成功，正在打开账户…", "success");
       location.reload();
     } catch (error) {
       setBrowserAuthStatus(error.message || "注册未完成，请检查信息后重试。", "error");
-      browserEmailSubmit.disabled = false;
+      updateBrowserRegisterSubmit();
     }
   });
 
