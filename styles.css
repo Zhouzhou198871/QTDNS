@@ -1153,6 +1153,7 @@ body:not(.browser-authenticated){padding:0}
 .app-head[hidden],main[hidden],.tabbar[hidden]{display:none!important}
 body:not(.browser-authenticated) .browser-auth{display:grid}
 body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main,body:not(.browser-authenticated) .tabbar{display:none!important}
+.browser-auth-provider-hint{margin:8px 0 0;color:#7b8799;font-size:11px;line-height:1.6;text-align:center}
 .browser-auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:0 0 18px;padding:4px;border-radius:12px;background:#f1f4f9}
 .browser-auth-tabs button{min-height:48px;border:0;border-radius:9px;background:transparent;color:#68758a;font-weight:750}
 .browser-auth-tabs button.active{background:#fff;color:#2459bd;box-shadow:0 2px 8px rgb(27 45 78 / 8%)}
@@ -1164,7 +1165,7 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .browser-auth-panel button,.browser-auth-provider{min-height:50px}
 #sendBrowserEmailCode{min-height:48px;padding:0 8px;border:0;border-radius:9px;background:#edf3ff;color:#376bd1;font-size:12px;font-weight:750}
 .browser-auth-panel .browser-auth-submit{margin-top:8px}
-@supports(padding:max(0px)){.browser-auth{padding-bottom:max(24px,env(safe-area-inset-bottom));}}
+@supports(padding:max(0px)){.browser-auth{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));}}
 @media(max-height:680px){.browser-auth{align-items:start;padding-top:max(14px,env(safe-area-inset-top));overflow-y:auto}.browser-auth-card{margin:auto 0}}
 .browser-auth-card{width:min(100%,440px);padding:clamp(24px,6vw,42px);border:1px solid rgb(222 229 240 / 85%);border-radius:24px;background:rgb(255 255 255 / 96%);box-shadow:0 24px 80px rgb(34 54 92 / 11%)}
 .browser-auth-brand{display:flex;align-items:center;gap:11px;color:#121a2b;font-size:15px;font-weight:800;letter-spacing:.01em}
