@@ -495,6 +495,57 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-catalog-release3";
     specs.forEach(([selector,key],index)=>{const el=$(selector),result=results[index];if(!el)return;if(result.status==="fulfilled"&&Array.isArray(result.value?.[key]))el.textContent=String(result.value[key].length);else{el.textContent="暂不可用";failed++;}});
     status.textContent=failed?"部分资产暂不可用；请刷新重试，未读取的数据不会用估算值代替。":"已同步当前账户的真实资产记录。";
   }
+  async function loadEmailBinding(){
+    const status=$("#emailBindingStatus"),hint=$("#emailBindingHint"),list=$("#emailDeliveryList");
+    if(!status||!list)return;
+    if(!hasAccountSession()){status.textContent="未登录";hint.textContent="通过 SafeW 身份进入后，可绑定接收服务提醒的邮箱。";list.replaceChildren();list.append(document.createTextNode("登录后读取通知投递记录。"));return;}
+    status.textContent="正在读取";hint.textContent="正在核对当前账户的邮箱验证状态。";
+    try{
+      const data=await apiRequest("/api/v1/account/email");
+      status.textContent=data.verified?"已验证":"未绑定";
+      hint.textContent=data.verified?"当前验证邮箱："+String(data.emailMasked||"")+"。服务通知将发送至该地址。":"尚未绑定验证邮箱；未验证前不会向 SafeW 用户编号发送邮件。";
+      list.replaceChildren();
+      const records=Array.isArray(data.deliveries)?data.deliveries:[];
+      if(!records.length){const empty=document.createElement("p");empty.textContent="暂无通知投递记录。";list.append(empty);return;}
+      const labels={email_binding:"邮箱验证",purchase:"购买成功",expiry:"域名到期提醒",domainUpdate:"DNS 更新",system:"监控/系统通知"};
+      const statuses={accepted:"已提交发送队列（未确认最终送达）",pending:"发送处理中",failed:"发送失败",skipped:"未发送：尚未绑定验证邮箱"};
+      for(const record of records){
+        const row=document.createElement("div");row.className="email-delivery-row";
+        const main=document.createElement("div");main.className="email-delivery-row-main";
+        const title=document.createElement("strong");title.textContent=labels[record.variant]||"服务通知";
+        const meta=document.createElement("small");meta.textContent=[record.subject||"",record.recipient||"",record.createdAt?new Date(record.createdAt).toLocaleString():""].filter(Boolean).join(" · ");
+        const state=document.createElement("small");state.className="email-delivery-row-status";state.textContent=statuses[record.status]||"状态待确认";
+        if(record.reason){const reason=document.createElement("small");reason.textContent="原因："+String(record.reason);main.append(reason);}
+        main.append(title,meta,state);row.append(main);
+        if(["failed","skipped"].includes(record.status)&&data.verified){
+          const retry=document.createElement("button");retry.type="button";retry.textContent="重试";retry.dataset.retryDelivery=String(record.id);row.append(retry);
+        }
+        list.append(row);
+      }
+    }catch(error){status.textContent="暂不可用";hint.textContent=error.message||"邮箱状态读取失败，请稍后重试。";list.replaceChildren();const empty=document.createElement("p");empty.textContent="投递记录暂不可用。";list.append(empty);}
+  }
+  $("#refreshEmailBinding")?.addEventListener("click",loadEmailBinding);
+  $("#openEmailBindingDialog")?.addEventListener("click",()=>{const dialog=$("#emailBindingDialog");if(!hasAccountSession()){const feedback=$("#emailBindingFeedback");if(feedback)feedback.textContent="请先通过 SafeW 身份进入账户。";return;}if(dialog&&!dialog.open)dialog.showModal();});
+  $("#closeEmailBindingDialog")?.addEventListener("click",()=>$("#emailBindingDialog")?.close());
+  $("#emailBindingDialog")?.addEventListener("click",event=>{if(event.target===$("#emailBindingDialog"))$("#emailBindingDialog").close();});
+  $("#sendEmailBindingCode")?.addEventListener("click",async()=>{
+    const email=$("#emailBindingAddress")?.value.trim()||"",feedback=$("#emailBindingFeedback");
+    if(feedback)feedback.textContent="正在提交验证码请求…";
+    try{const result=await apiRequest("/api/v1/account/email/bind-code",{method:"POST",body:{email}});if(feedback)feedback.textContent=result.alreadyVerified?"该邮箱已完成验证。":"验证码已提交发送队列，请在 10 分钟内完成验证。";}
+    catch(error){if(feedback)feedback.textContent=error.message||"验证码发送失败，请稍后重试。";}
+  });
+  $("#verifyEmailBindingCode")?.addEventListener("click",async()=>{
+    const email=$("#emailBindingAddress")?.value.trim()||"",code=$("#emailBindingCode")?.value.trim()||"",feedback=$("#emailBindingFeedback");
+    if(feedback)feedback.textContent="正在验证邮箱…";
+    try{await apiRequest("/api/v1/account/email/verify",{method:"POST",body:{email,code}});if(feedback)feedback.textContent="邮箱验证成功。";await loadEmailBinding();$("#emailBindingDialog")?.close();}
+    catch(error){if(feedback)feedback.textContent=error.message||"验证失败，请检查验证码。";}
+  });
+  $("#emailDeliveryList")?.addEventListener("click",async event=>{
+    const button=event.target.closest("[data-retry-delivery]");if(!button)return;
+    button.disabled=true;button.textContent="重试中…";
+    try{await apiRequest("/api/v1/account/email/deliveries/"+encodeURIComponent(button.dataset.retryDelivery)+"/retry",{method:"POST",body:{}});await loadEmailBinding();}
+    catch(error){button.disabled=false;button.textContent="重试";const hint=$("#emailBindingHint");if(hint)hint.textContent=error.message||"通知重试失败，请稍后再试。";}
+  });
   $("#refreshMyAssets")?.addEventListener("click",loadMyAssets);
   $("#refreshBenefits")?.addEventListener("click",loadBenefits);
   async function redeemPoints(days,button){button.disabled=true;const old=button.textContent;button.textContent="兑换中…";$("#benefitsStatus").textContent="正在提交积分兑换…";try{const result=await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{days}});$("#benefitsStatus").textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("积分兑换成功");await loadBenefits();await loadAccountBalance();}catch(error){$("#benefitsStatus").textContent=error.message||"兑换未完成";}finally{button.disabled=false;button.textContent=old;}}
@@ -540,6 +591,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-catalog-release3";
     loadAccountBalance();
     loadBenefits();
     loadMyAssets();
+    loadEmailBinding();
     runMembershipCheck();
     window.setInterval(runMembershipCheck, 60000);
   } else {
@@ -644,7 +696,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-catalog-release3";
     if (page === "servers") loadServerConsole($("#serversContent"));
     if (page === "storage") loadStorageConsole($("#storageContent"));
     if (page === "service") window.scrollTo({top:0,behavior:"instant"});
-    if (page === "me") { loadBenefits(); loadMyAssets(); }
+    if (page === "me") { loadBenefits(); loadMyAssets(); loadEmailBinding(); }
     if(legacyDns){requestAnimationFrame(()=>{document.getElementById("domainDnsRecordsPanel")?.scrollIntoView({behavior:"smooth",block:"start"});if(recordDomainInput&&recordDomainInput.value.trim())$("#refreshRecords")?.click();});}
   }
 
@@ -2072,6 +2124,7 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
     loadAccountBalance();
     loadBenefits();
     loadMyAssets();
+    loadEmailBinding();
     runMembershipCheck();
     if (initialPage === "domains" || initialPage === "home") loadDomains();
     if (initialPage === "orders" || initialPage === "home") loadOrders();
