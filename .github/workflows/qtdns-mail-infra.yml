@@ -1,21 +1,17 @@
-name: QTDNS mail infrastructure (manual)
+# Retired legacy workflow. Server deployment is intentionally disabled.
+# Use .github/workflows/qtdns-main-pipeline.yml for Build + Package only.
+name: Retired server deployment workflow (no-op)
+
 on:
   workflow_dispatch:
+
 permissions:
   contents: read
-concurrency:
-  group: qtdns-mail-infra
-  cancel-in-progress: false
+
 jobs:
-  deploy:
-    # Requires a self-hosted runner installed on the QTDNS server with label qtdns-server.
-    runs-on: [self-hosted, linux, qtdns-server]
-    timeout-minutes: 30
+  retired:
+    name: Confirm deployment is disabled
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Run protected bootstrap on QTDNS server
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f /opt/qtdns/.env
-          sudo -E env QTDNS_ENV_FILE=/opt/qtdns/.env QTDNS_PROJECT_DIR="$GITHUB_WORKSPACE" node scripts/deploy-mail-infra.mjs
+      - name: No server operations
+        run: echo "This legacy deployment workflow is retired. No SSH, Runner, server, or production changes are performed."
