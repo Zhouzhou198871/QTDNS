@@ -181,24 +181,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
   const browserLoginPassword = $("#browserLoginPassword");
   const browserPasswordSubmit = $("#browserPasswordSubmit");
   const rememberBrowserPassword = $("#rememberBrowserPassword");
-  const loginChallengeAnswerInput = $("#browserLoginChallengeAnswer");
-  const loginCaptchaImage = $("#browserLoginCaptchaImage");
   const codeHostLogin = $("#browserCodeHostLogin");
-  let loginChallengeId = "";
-  async function refreshBrowserLoginChallenge() {
-    if (browserPasswordSubmit) browserPasswordSubmit.disabled = true;
-    if (loginChallengeAnswerInput) loginChallengeAnswerInput.value = "";
-    loginChallengeId = "";
-    if (loginCaptchaImage) loginCaptchaImage.removeAttribute("src");
-    try {
-      const challenge = await apiRequest("/api/v1/auth/challenge");
-      loginChallengeId = String(challenge.challengeId || "");
-      if (loginCaptchaImage && challenge.image) loginCaptchaImage.src = challenge.image;
-    } catch (error) {
-      setBrowserAuthStatus(error.message || "安全验证暂不可用，请稍后刷新。", "error");
-    }
-    updatePasswordLoginButton();
-  }
   try {
     const remembered = window.localStorage.getItem("qtdns-remember-password") !== "false";
     if (rememberBrowserPassword) rememberBrowserPassword.checked = remembered;
@@ -208,9 +191,6 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     try { window.localStorage.setItem("qtdns-remember-password", String(rememberBrowserPassword.checked)); } catch {}
     if (browserLoginPassword) browserLoginPassword.autocomplete = rememberBrowserPassword.checked ? "current-password" : "off";
   });
-  $("#refreshBrowserLoginChallenge")?.addEventListener("click", refreshBrowserLoginChallenge);
-  loginChallengeAnswerInput?.addEventListener("input", updatePasswordLoginButton);
-  refreshBrowserLoginChallenge();
   const emailLooksValid = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
   const browserSessionPromise = apiRequest("/api/v1/auth/session").then(async session => {
     if (safeW && safeW.initData) {
@@ -238,7 +218,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
       if (codeHostLogin) codeHostLogin.hidden = !session.providers?.codeHost;
       if (sendRecoveryCode) { sendRecoveryCode.disabled = !session.providers?.passwordReset; sendRecoveryCode.dataset.ready = String(Boolean(session.providers?.passwordReset)); }
       const providersReady = Boolean(session.providers?.email || session.providers?.codeHost);
-      setBrowserAuthStatus(providersReady ? "请选择登录方式；首次注册需验证邮箱并设置密码。" : "登录服务暂未配置，请稍后重试。", providersReady ? "" : "error");
+      if (providersReady) setBrowserAuthStatus("");
+      else setBrowserAuthStatus("登录服务暂未配置，请稍后重试。", "error");
     });
   }
   browserAuthPromiseStatus();
@@ -259,7 +240,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
   authTabs.forEach(button => button.addEventListener("click", () => selectAuthTab(button.dataset.authTab)));
 
   function updatePasswordLoginButton() {
-    if (browserPasswordSubmit) browserPasswordSubmit.disabled = !loginChallengeId || !emailLooksValid(browserLoginEmail?.value) || !String(browserLoginPassword?.value || "") || !/^[A-Za-z0-9]{5}$/.test(String(loginChallengeAnswerInput?.value || "").trim());
+    if (browserPasswordSubmit) browserPasswordSubmit.disabled = !emailLooksValid(browserLoginEmail?.value) || !String(browserLoginPassword?.value || "");
   }
   browserLoginEmail?.addEventListener("input", updatePasswordLoginButton);
   browserLoginPassword?.addEventListener("input", updatePasswordLoginButton);
@@ -269,23 +250,17 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
       setBrowserAuthStatus("请输入有效邮箱和账户密码。", "error");
       return;
     }
-    if (!loginChallengeId || !/^[A-Za-z0-9]{5}$/.test(String(loginChallengeAnswerInput?.value || "").trim())) {
-      setBrowserAuthStatus("请完成安全验证后再登录。", "error");
-      await refreshBrowserLoginChallenge();
-      return;
-    }
     browserPasswordSubmit.disabled = true;
-    setBrowserAuthStatus("正在验证安全信息并核对账户…");
+    setBrowserAuthStatus("正在核对账户…");
     try {
       await apiRequest("/api/v1/auth/password/login", {
         method: "POST",
-        body: { email: browserLoginEmail.value.trim(), password: browserLoginPassword.value, challengeId: loginChallengeId, challengeAnswer: loginChallengeAnswerInput.value.trim() }
+        body: { email: browserLoginEmail.value.trim(), password: browserLoginPassword.value }
       });
       setBrowserAuthStatus("登录成功，正在打开账户…", "success");
       location.reload();
     } catch (error) {
       setBrowserAuthStatus(error.message || "邮箱或密码不正确，请重试。", "error");
-      refreshBrowserLoginChallenge();
       updatePasswordLoginButton();
     }
   });
