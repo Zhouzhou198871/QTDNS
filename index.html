@@ -166,6 +166,22 @@
   <div class="home-status-grid me-stats-grid"><div><small>我的域名</small><b id="myDomainsSummary">登录后读取</b></div><div><small>服务器实例</small><b id="myServersSummary">登录后读取</b></div><div><small>我的订单</small><b id="myOrdersSummary">登录后读取</b></div></div>
   <p id="myAssetsStatus" role="status" aria-live="polite">资产数据仅从当前账户的真实记录读取。</p>
 </section>
+<section class="home-status me-benefits email-binding-panel" id="emailBindingPanel" aria-label="通知邮箱与投递记录">
+  <div class="home-status-heading"><div><span class="me-section-eyebrow">服务通知</span><h2>通知邮箱</h2></div><span class="email-binding-status" id="emailBindingStatus">尚未读取</span></div>
+  <p id="emailBindingHint">验证邮箱后，可接收订单、域名到期、DNS 更新与监控提醒。</p>
+  <div class="email-binding-actions"><button class="primary-button" type="button" id="openEmailBindingDialog">绑定通知邮箱</button><button class="text-button" type="button" id="refreshEmailBinding">刷新记录</button></div>
+  <div class="email-delivery-list" id="emailDeliveryList" aria-live="polite"><p>登录后读取通知投递记录。</p></div>
+</section>
+<dialog class="email-binding-dialog" id="emailBindingDialog" aria-labelledby="emailBindingDialogTitle">
+  <div class="email-binding-dialog-inner">
+    <div class="home-status-heading"><div><span class="me-section-eyebrow">账户安全</span><h2 id="emailBindingDialogTitle">验证通知邮箱</h2></div><button class="text-button" type="button" id="closeEmailBindingDialog">关闭</button></div>
+    <p>邮箱验证通过后，晴天域礼才能向该地址发送账户提醒。此操作不会创建第二套登录账号。</p>
+    <label for="emailBindingAddress">邮箱地址</label><input id="emailBindingAddress" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com">
+    <div class="email-binding-code-row"><div><label for="emailBindingCode">验证码</label><input id="emailBindingCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位验证码"></div><button class="secondary-button" type="button" id="sendEmailBindingCode">发送验证码</button></div>
+    <div class="email-binding-actions"><button class="primary-button" type="button" id="verifyEmailBindingCode">验证并绑定</button></div>
+    <p id="emailBindingFeedback" role="status" aria-live="polite"></p>
+  </div>
+</dialog>
 <section class="home-status me-benefits" id="benefitsPanel" aria-label="积分与邀请权益">
   <div class="home-status-heading"><div><span class="me-section-eyebrow">我的权益</span><h2>积分与邀请</h2></div><button class="text-button" type="button" id="refreshBenefits">刷新</button></div>
   <div class="home-status-grid me-stats-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div>
