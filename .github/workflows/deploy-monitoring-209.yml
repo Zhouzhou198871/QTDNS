@@ -34,7 +34,7 @@ jobs:
           for file in server/index.js server/monitoring.js server/transactional-mail.js server/mail-templates.js server/browser-auth.js server/storage-service.js; do
             node --check "$file"
           done
-          node --test server/monitoring.test.js server/transactional-mail.test.js server/storage-service.test.js server/index.test.js
+          node --test server/monitoring.test.js server/transactional-mail.test.js server/storage-service.test.js server/browser-auth.test.js server/index.test.js
           echo "Backend validation passed."
 
       - name: Deploy backend with backup and rollback
@@ -46,18 +46,25 @@ jobs:
           SHA="$GITHUB_SHA"
           BACKUP="/var/backups/qtdns-backend/$SHA-$GITHUB_RUN_ID"
           FILES=(server/index.js server/monitoring.js server/transactional-mail.js server/mail-templates.js server/browser-auth.js server/storage-service.js)
-          for file in "${FILES[@]}"; do test -s "$APP_ROOT/$file"; done
           sudo systemctl is-active --quiet "$SERVICE"
           sudo install -d -m 0750 "$BACKUP"
           for file in "${FILES[@]}"; do
-            sudo install -d -m 0750 "$BACKUP/$(dirname "$file")"
-            sudo cp -a "$APP_ROOT/$file" "$BACKUP/$file"
+            if sudo test -f "$APP_ROOT/$file"; then
+              sudo install -d -m 0750 "$BACKUP/$(dirname "$file")"
+              sudo cp -a "$APP_ROOT/$file" "$BACKUP/$file"
+            else
+              printf "%s\\n" "$file" | sudo tee -a "$BACKUP/absent-files" >/dev/null
+            fi
           done
           rollback() {
             set +e
             for file in "${FILES[@]}"; do
-              sudo install -d "$(dirname "$APP_ROOT/$file")"
-              sudo cp -a "$BACKUP/$file" "$APP_ROOT/$file"
+              if sudo test -f "$BACKUP/$file"; then
+                sudo install -d "$(dirname "$APP_ROOT/$file")"
+                sudo cp -a "$BACKUP/$file" "$APP_ROOT/$file"
+              else
+                sudo rm -f "$APP_ROOT/$file"
+              fi
             done
             sudo systemctl restart "$SERVICE"
           }
