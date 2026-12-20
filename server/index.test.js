@@ -235,7 +235,7 @@ test("public health response exposes no internal integration state",async t=>{
 });
 test("mailbox capacity upgrade charges only incremental points and is idempotent",async t=>{
  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
- const {request,server}=await setup(t,{emailProvider});
+ const {request,server}=await setup(t,{emailProvider,provider:{mode:"REAL",getDomainInfo:async()=>({data:{expiresAt:new Date(Date.now()+5*86400000).toISOString()}})}});
  await server.locals.mutate(st=>{st.managedDomains["upgrade.example.com"]={domain:"upgrade.example.com",userId:"user-1",status:"active"};});
  let item=null;
  for(let i=0;i<5;i++){
@@ -1401,7 +1401,7 @@ test("SafeW users can bind a verified notification email and receive event-based
  assert.equal(verify.status,200);assert.equal((await verify.json()).verified,true);
  const account=await request("/api/v1/account/email"),accountData=await account.json();
  assert.equal(account.status,200);assert.equal(accountData.verified,true);assert.equal(accountData.emailMasked,"me***@gmail.com");
- await server.locals.mutate(st=>{st.orders.order1={id:"order1",userId:"user-1",domain:"member.example.com",status:"succeeded",paymentStatus:"settled",amountUsd:"12.00",currency:"USD",completedAt:"2026-12-21T00:00:00.000Z"};st.claims["member.lynli.me"]={id:"claim1",domain:"member.lynli.me",userId:"user-1",status:"active",expiresAt:Date.now()+5*86400000};});
+ await server.locals.mutate(st=>{st.orders.order1={id:"order1",userId:"user-1",domain:"member.example.com",status:"succeeded",paymentStatus:"settled",amountUsd:"12.00",currency:"USD",completedAt:"2026-12-21T00:00:00.000Z"};st.managedDomains["formal.example.com"]={domain:"formal.example.com",userId:"user-1",status:"active",expiresAt:null};});
  const purchase=await server.locals.sendPurchaseEmail("order1","user-1");assert.equal(purchase.status,"accepted");
  await server.locals.sweepDomainExpiryEmails();
  assert.equal(sent.length,3);
@@ -1410,7 +1410,8 @@ test("SafeW users can bind a verified notification email and receive event-based
  assert.ok(logs.some(x=>x.variant==="purchase"&&x.status==="accepted"));
  assert.ok(logs.some(x=>x.variant==="expiry"&&x.status==="accepted"));
  const state=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));
- assert.ok(state.claims["member.lynli.me"].emailReminders["7d"]);
+ assert.ok(state.managedDomains["formal.example.com"].expiresAt);
+ assert.ok(state.managedDomains["formal.example.com"].emailReminders["7d"]);
 });
 
 test("notification email transport failures are recorded without claiming delivery",async t=>{
