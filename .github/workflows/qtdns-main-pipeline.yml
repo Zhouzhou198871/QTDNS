@@ -169,153 +169,66 @@ jobs:
           name: qtdns-release-${{ github.sha }}
           path: release
 
-      - name: Verify target and existing public health (read-only preflight)
+      # 209 prerequisite (manual; see docs/deploy-runner-setup.md):
+      # - Register the self-hosted runner as the dedicated qtdns-deploy account with labels
+      #   self-hosted, linux, qtdns-server.
+      # - Provision /var/lib/qtdns-deploy/incoming writable only by that account.
+      # - Install a root-owned, non-writable /usr/local/sbin/qtdns-deploy helper. The helper
+      #   must validate the fixed incoming manifest/archive, reject unsafe paths/symlinks and
+      #   protected data, deploy with rollback, set QTDNS_COMMIT_SHA, restart qtdns-api.service,
+      #   and verify the in-memory process SHA. Sudoers must allow ONLY this no-argument helper.
+      # This workflow deliberately does not configure the server or grant broad sudo.
+      - name: Verify artifact and public preflight (read-only)
         shell: bash
         run: |
           set -euo pipefail
-          test -d /opt/qtdns
-          test ! -L /opt/qtdns
-          test -d /opt/qtdns/public
-          sudo -n true
+          test -s release/qtdns-source.tar.gz
+          test -s release/manifest.json
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re
+          manifest = json.loads(pathlib.Path("release/manifest.json").read_text())
+          sha = "${{ github.sha }}"
+          assert manifest.get("commitSha") == sha, "Manifest commit SHA mismatch"
+          assert re.fullmatch(r"[0-9a-f]{64}", manifest.get("archiveSha256", "")), "Invalid archive digest"
+          actual = hashlib.sha256(pathlib.Path("release/qtdns-source.tar.gz").read_bytes()).hexdigest()
+          assert actual == manifest["archiveSha256"], "Archive digest mismatch"
+          PY
           curl --fail --silent --show-error --max-time 20 \
             "https://dns.lynli.me/health?preflight=${GITHUB_SHA}" \
             | python3 -c 'import json,sys; assert json.load(sys.stdin).get("status") == "ok"'
-          curl --fail --silent --show-error --max-time 20 \
-            "https://dns.lynli.me/public/assets/qtdns-icon.svg?preflight=${GITHUB_SHA}" \
-            --output /dev/null
-          sha256sum --check <(printf '%s  %s\n' \
-            "$(python3 -c 'import json; print(json.load(open("release/manifest.json"))["archiveSha256"])')" \
-            "release/qtdns-source.tar.gz")
 
-      - name: Deploy with per-file backup and automatic rollback
+      - name: Stage immutable artifact for the restricted deploy helper
         shell: bash
-        env:
-          RELEASE_SHA: ${{ github.sha }}
-          RELEASE_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          sudo -n bash -s -- \
-            "$GITHUB_WORKSPACE/release/qtdns-source.tar.gz" \
-            "$GITHUB_WORKSPACE/release/manifest.json" \
-            "$RELEASE_SHA" "$RELEASE_RUN_ID" <<'DEPLOY_SCRIPT'
-          set -Eeuo pipefail
-          ROOT="/opt/qtdns"
-          ARCHIVE="$1"
-          MANIFEST="$2"
-          SHA="$3"
-          RUN_ID="$4"
+          INCOMING="/var/lib/qtdns-deploy/incoming"
+          test -d "$INCOMING"
+          test ! -L "$INCOMING"
+          install -m 0640 release/qtdns-source.tar.gz "$INCOMING/qtdns-source.tar.gz.tmp"
+          install -m 0640 release/manifest.json "$INCOMING/manifest.json.tmp"
+          mv -f "$INCOMING/qtdns-source.tar.gz.tmp" "$INCOMING/qtdns-source.tar.gz"
+          mv -f "$INCOMING/manifest.json.tmp" "$INCOMING/manifest.json"
 
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
-          [[ "$(realpath -e "$ROOT")" == "$ROOT" ]]
-          [[ -s "$ARCHIVE" && -s "$MANIFEST" ]]
+      - name: Deploy using the single-purpose privileged helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Exact sudoers command: /usr/local/sbin/qtdns-deploy (no arguments).
+          # Never replace this with sudo bash, sudo sh, or NOPASSWD: ALL.
+          sudo -n /usr/local/sbin/qtdns-deploy
 
-          STATE="$ROOT/server/.deploy-state"
-          RELEASE="$STATE/$SHA-$RUN_ID"
-          STAGE="$RELEASE/source"
-          BACKUP="$RELEASE/rollback"
-          install -d -m 0700 "$STATE" "$RELEASE" "$STAGE" "$BACKUP"
-          chmod 0700 "$STATE" "$RELEASE" "$BACKUP"
-          cp "$MANIFEST" "$RELEASE/build-manifest.json"
-          tar --extract --gzip --file "$ARCHIVE" --directory "$STAGE" \
-            --no-same-owner --no-same-permissions
-
-          if find "$STAGE" -type l -print -quit | grep -q .; then
-            echo "Refusing symlinks in deployment archive."
-            exit 1
-          fi
-
-          mkdir -p "$STAGE/public"
-          printf '{"commitSha":"%s","runId":"%s"}\n' "$SHA" "$RUN_ID" \
-            > "$STAGE/public/deploy-version.json"
-
-          find "$STAGE" -type f -printf '%P\0' | sort -z > "$RELEASE/files.list0"
-          test -s "$RELEASE/files.list0"
-
-          python3 - "$RELEASE/files.list0" <<'PY'
-          import pathlib, sys
-          raw = pathlib.Path(sys.argv[1]).read_bytes()
-          for item in raw.split(b"\0"):
-              if not item:
-                  continue
-              p = pathlib.PurePosixPath(item.decode())
-              if p.is_absolute() or ".." in p.parts:
-                  raise SystemExit("Unsafe deployment path.")
-              if any(part == ".env" or part.startswith(".env.") for part in p.parts):
-                  raise SystemExit("Sensitive environment files are forbidden.")
-              if any(part in {".git", ".github", "node_modules", "sub", "releases", ".deploy-state", "deploy-state"} for part in p.parts):
-                  raise SystemExit("Forbidden deployment path.")
-          PY
-
-          : > "$RELEASE/applied.list0"
-          rollback() {
-            status=$?
-            trap - ERR
-            if [[ -f "$RELEASE/applied.list0" ]]; then
-              while IFS= read -r -d '' rel; do
-                target="$ROOT/$rel"
-                if [[ -f "$BACKUP/$rel" ]]; then
-                  mkdir -p "$(dirname "$target")"
-                  cp -a "$BACKUP/$rel" "$target"
-                else
-                  rm -f "$target"
-                fi
-              done < "$RELEASE/applied.list0"
-            fi
-            echo "Deployment failed; restored files from $BACKUP."
-            exit "$status"
-          }
-          trap rollback ERR
-
-          while IFS= read -r -d '' rel; do
-            target="$ROOT/$rel"
-            probe="$ROOT"
-            IFS='/' read -r -a parts <<< "$rel"
-            for part in "${parts[@]}"; do
-              probe="$probe/$part"
-              if [[ -L "$probe" ]]; then
-                echo "Refusing symlink path: $probe"
-                false
-              fi
-            done
-
-            if [[ -e "$target" ]]; then
-              [[ -f "$target" ]]
-              mkdir -p "$BACKUP/$(dirname "$rel")"
-              cp -a "$target" "$BACKUP/$rel"
-            fi
-            printf '%s\0' "$rel" >> "$RELEASE/applied.list0"
-            mkdir -p "$(dirname "$target")"
-            cp -a "$STAGE/$rel" "$target"
-          done < "$RELEASE/files.list0"
-
+      - name: Verify live service process commit SHA
+        shell: bash
+        run: |
+          set -euo pipefail
           curl --fail --silent --show-error --max-time 30 \
-            "https://dns.lynli.me/?qtdns_release=${SHA}" \
-            --output "$RELEASE/live-index.html"
-          cmp "$STAGE/index.html" "$RELEASE/live-index.html"
-
-          curl --fail --silent --show-error --max-time 30 \
-            "https://dns.lynli.me/health?qtdns_release=${SHA}" \
-            --output "$RELEASE/health.json"
-          python3 - "$RELEASE/health.json" <<'PY'
-          import json, sys
-          assert json.load(open(sys.argv[1], encoding="utf-8")).get("status") == "ok"
-          PY
-
-          curl --fail --silent --show-error --max-time 30 \
-            "https://dns.lynli.me/public/deploy-version.json?qtdns_release=${SHA}" \
-            --output "$RELEASE/live-version.json"
-          python3 - "$RELEASE/live-version.json" "$SHA" <<'PY'
-          import json, sys
-          actual = json.load(open(sys.argv[1], encoding="utf-8")).get("commitSha")
-          expected = sys.argv[2]
+            "https://dns.lynli.me/version?verify=${GITHUB_SHA}" \
+            --output release/live-version.json
+          python3 - <<'PY'
+          import json, pathlib, sys
+          expected = "${{ github.sha }}"
+          actual = json.loads(pathlib.Path("release/live-version.json").read_text()).get("commitSha")
           if actual != expected:
-              raise SystemExit(f"Live static release SHA mismatch: {actual!r} != {expected}")
-          print(f"Live static release SHA verified: {actual}")
+              raise SystemExit(f"Live process SHA mismatch: {actual!r} != {expected}")
+          print(f"Live process SHA verified: {actual}")
           PY
-
-          trap - ERR
-          printf '%s\n' "$SHA" > "$RELEASE/DEPLOYMENT_SHA"
-          printf 'Deployment source installed and public SHA marker verified: %s\n' "$SHA"
-          echo "No service restart/reload was performed. No .env or /etc/qtdns path was accessed."
-          DEPLOY_SCRIPT
