@@ -94,3 +94,29 @@ test("registration requires a valid password and a one-time email code", async (
   assert.equal(missingCode.status, 400);
   assert.equal(JSON.parse(missingCode.body).code, "REGISTRATION_INPUT_INVALID");
 });
+
+test("branded mail template is used and falls back to Boss@lynli.me sender", async () => {
+  const state = {};
+  let delivered = null;
+  const auth = createBrowserAuth({
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    fetchImpl: async () => { throw new Error("not used"); },
+    emailProvider: { ready: true, mock: false, request: async (_path, _method, payload) => { delivered = payload; return { success: true }; } },
+    read: fn => fn(state),
+    mutate: fn => fn(state)
+  });
+  const call = async (method, path, body) => {
+    const res = response();
+    const req = { method, headers: {}, socket: { remoteAddress: "127.0.0.1" } };
+    await auth.handle(req, res, new URL("https://example.test" + path), async () => body || {});
+    return res;
+  };
+  const sent = await call("POST", "/api/v1/auth/email/code", { email: "person@gmail.com" });
+  assert.equal(sent.status, 202);
+  assert.equal(delivered.from, "boss@lynli.me");
+  assert.match(delivered.html, /晴天域礼/);
+  assert.match(delivered.html, /注册验证码/);
+  assert.match(delivered.html, /官网直达：https:\/\/dns\.lynli\.me/);
+  assert.match(delivered.html, /客服：qingtian_boss/);
+  assert.match(delivered.text, /\d{6}/);
+});

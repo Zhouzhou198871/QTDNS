@@ -1048,7 +1048,7 @@ function createApiServer(options = {}) {
           const result=await mailService.send(user.id,b,{idempotencyKey:idem});
           if(result.error)return send(res,502,result);
           return send(res,result.pending?202:200,result);
-        }catch(e){const code=String(e.message||"MAIL_SEND_FAILED"),map={MAIL_QUOTA_EXCEEDED:[429,"已达到当前套餐发送配额。"],MAIL_RATE_LIMITED:[429,"发送过于频繁，请稍后再试。"],MAIL_CHANNEL_NOT_READY:[503,"发信通道尚未完成 DNS 与网络验证。"],MAIL_IDEMPOTENCY_CONFLICT:[409,"该幂等键已用于不同内容，请更换请求键。"],MAIL_IDEMPOTENCY_KEY_REQUIRED:[400,"请提供 Idempotency-Key 请求头。"],MAIL_INVALID_MESSAGE:[400,"邮件地址、主题或正文格式不正确。"],MAIL_SENDER_DOMAIN_NOT_ALLOWED:[400,"发件人必须使用已配置的发信域名。"],MAIL_RECIPIENT_BLOCKED:[403,"该收件地址当前不可发送。"],MAIL_CUSTOM_PREFIX_PLAN_REQUIRED:[403,"免费体验版仅开放默认发件前缀，请升级套餐使用自定义前缀。"],MAIL_SENDING_DOMAIN_NOT_VERIFIED:[423,"该发信域名的 DNS 认证尚未全部通过。"]};const v=map[code]||[Number(e.status)||502,"邮件发送未完成，请检查发信状态后重试。"] ;return send(res,v[0],{code,message:v[1]});}
+        }catch(e){const code=String(e.message||"MAIL_SEND_FAILED"),map={MAIL_QUOTA_EXCEEDED:[429,"已达到当前套餐发送配额。"],MAIL_RATE_LIMITED:[429,"发送过于频繁，请稍后再试。"],MAIL_CHANNEL_NOT_READY:[503,"发信通道尚未完成 DNS 与网络验证。"],MAIL_IDEMPOTENCY_CONFLICT:[409,"该幂等键已用于不同内容，请更换请求键。"],MAIL_IDEMPOTENCY_KEY_REQUIRED:[400,"请提供 Idempotency-Key 请求头。"],MAIL_INVALID_MESSAGE:[400,"邮件地址、主题或正文格式不正确。"],MAIL_SENDER_DOMAIN_NOT_ALLOWED:[400,"发件人必须使用已配置的发信域名。"],MAIL_RECIPIENT_BLOCKED:[403,"该收件地址当前不可发送。"],MAIL_SENDING_DOMAIN_NOT_VERIFIED:[423,"该发信域名的 DNS 认证尚未全部通过。"]};const v=map[code]||[Number(e.status)||502,"邮件发送未完成，请检查发信状态后重试。"] ;return send(res,v[0],{code,message:v[1]});}
       }
       if(req.method==="GET"&&/^\/api\/v1\/automation\/(ssl|sites|sending|monitoring)$/.test(p)){
         const user=await auth(req,{}),key=p.split("/").pop();

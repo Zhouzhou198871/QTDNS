@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const net = require("node:net");
+const { BRAND, renderMailTemplate } = require("./mail-templates");
 
 const SESSION_COOKIE = "qtdns_web_session";
 const OAUTH_STATE_COOKIE = "qtdns_oauth_state";
@@ -48,7 +49,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   const isProduction = env.NODE_ENV !== "development" && env.NODE_ENV !== "test";
   const secureCookie = String(env.QTDNS_AUTH_COOKIE_SECURE || (isProduction ? "true" : "false")) !== "false";
   const cookieSecure = secureCookie ? "; Secure" : "";
-  const emailFrom = String(env.QTDNS_AUTH_EMAIL_FROM || "Boss@lynli.me").trim();
+  const emailFrom = String(env.QTDNS_AUTH_EMAIL_FROM || BRAND.from).trim().toLowerCase();
   const emailReady = Boolean(authSecretReady && emailProvider && emailProvider.ready && !emailProvider.mock && normalizedEmail(emailFrom));
   const githubReady = Boolean(authSecretReady && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_CALLBACK_URL);
 
@@ -222,15 +223,27 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       const account = await read(state => state.users && state.users["email:" + email] || null);
       if (!account?.passwordHash) return json(res, 202, {sent:true,message:"如该邮箱已注册，验证码将发送至邮箱。"});
     }
-    const text = purpose === "reset" ? `你的晴天域礼密码重置验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。` : `你的晴天域礼注册验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。`;
-    const escapedCode = code.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+    const isReset = purpose === "reset";
+    const text = isReset
+      ? `你的晴天域礼密码重置验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。`
+      : `你的晴天域礼注册验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。`;
+    const html = renderMailTemplate({
+      variant: isReset ? "reset" : "register",
+      intro: isReset
+        ? ["我们收到了您的密码重置请求。", "请点击下方按钮，重置您的账户密码："]
+        : ["感谢您注册 晴天域礼。", "您的验证码是："],
+      code,
+      note: isReset
+        ? "若非本人操作，请忽略此邮件。"
+        : "该验证码 10 分钟内有效，请勿泄露给他人。"
+    });
     try {
       const result = await emailProvider.request("/send", "POST", {
         from: emailFrom,
         to: email,
-        subject: purpose === "reset" ? "晴天域礼密码重置验证码" : "晴天域礼注册验证码",
+        subject: isReset ? "晴天域礼密码重置验证码" : "晴天域礼注册验证码",
         text,
-        html: `<p>${purpose === "reset" ? "你的晴天域礼密码重置验证码是" : "你的晴天域礼注册验证码是"} <strong>${escapedCode}</strong>，10 分钟内有效。</p><p>若非本人操作，请忽略此邮件。</p>`
+        html
       });
       if (result.success !== true) throw new Error("EMAIL_DELIVERY_NOT_CONFIRMED");
     } catch {
