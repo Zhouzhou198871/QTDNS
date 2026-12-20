@@ -129,33 +129,35 @@ function createTransactionalMailService({ read, mutate, transport = null, from =
     const user = String(userId);
     const normalized = String(email || '').trim().toLowerCase();
     if (!EMAIL_RE.test(normalized) || normalized.length > 254) throw fail('INVALID_EMAIL', 400);
-    const current = await read(state => ({
-      binding: state.userEmails?.[user],
-      logs: (state.emailDeliveryLogs || []).filter(item => item.userId === user && item.variant === 'email_binding')
-    }));
-    if (current.binding?.verifiedAt && current.binding.email === normalized) return { alreadyVerified: true, emailMasked: maskEmail(normalized) };
-    const otherBound = await read(state => Object.entries(state.userEmails || {}).some(([id, item]) => id !== user && item?.verifiedAt && item.email === normalized));
-    if (otherBound) throw fail('EMAIL_ALREADY_BOUND', 409);
     const timestamp = now();
-    const recent = current.logs.filter(item => timestamp - Date.parse(item.createdAt) < 60 * 60 * 1000);
-    if (recent.some(item => item.recipient === maskEmail(normalized) && timestamp - Date.parse(item.createdAt) < CODE_COOLDOWN_MS && ['pending', 'accepted'].includes(item.status))) throw fail('EMAIL_CODE_COOLDOWN', 429);
-    if (recent.length >= HOURLY_CODE_LIMIT) throw fail('EMAIL_CODE_RATE_LIMIT', 429);
-
     const code = String(codeGenerator());
-    if (!/^\d{6}$/.test(code)) throw fail('EMAIL_CODE_GENERATION_FAILED', 500);
+    if (!/^\\d{6}$/.test(code)) throw fail('EMAIL_CODE_GENERATION_FAILED', 500);
     const salt = crypto.randomBytes(16).toString('hex');
     const challenge = { email: normalized, salt, hash: hashCode(salt, user, normalized, code), createdAt: iso(), expiresAt: timestamp + CODE_TTL_MS, attempts: 0 };
-    await mutate(state => {
+    const reservation = await mutate(state => {
       state.emailBindingChallenges ||= {};
+      state.userEmails ||= {};
+      state.emailDeliveryLogs ||= [];
+      const binding = state.userEmails[user];
+      if (binding?.verifiedAt && binding.email === normalized) return { alreadyVerified: true };
+      if (Object.entries(state.userEmails).some(([id, item]) => id !== user && item?.verifiedAt && item.email === normalized)) return { error: 'EMAIL_ALREADY_BOUND', status: 409 };
+      const recent = state.emailDeliveryLogs.filter(item => item.userId === user && item.variant === 'email_binding' && timestamp - Date.parse(item.createdAt) < 60 * 60 * 1000);
+      if (recent.some(item => item.recipient === maskEmail(normalized) && timestamp - Date.parse(item.createdAt) < CODE_COOLDOWN_MS && ['pending', 'accepted'].includes(item.status))) return { error: 'EMAIL_CODE_COOLDOWN', status: 429 };
+      if (recent.length >= HOURLY_CODE_LIMIT) return { error: 'EMAIL_CODE_RATE_LIMIT', status: 429 };
+      const record = { id: crypto.randomUUID(), userId: user, recipient: maskEmail(normalized), variant: 'email_binding', subject: '晴天域礼通知邮箱绑定验证码', status: 'pending', reason: null, queueId: null, attempts: 0, idempotencyKey: null, payload: null, createdAt: iso(), updatedAt: iso() };
       state.emailBindingChallenges[user] = challenge;
+      state.emailDeliveryLogs.unshift(record);
+      if (state.emailDeliveryLogs.length > MAX_DELIVERIES) state.emailDeliveryLogs.length = MAX_DELIVERIES;
+      return { record };
     });
+    if (reservation.alreadyVerified) return { alreadyVerified: true, emailMasked: maskEmail(normalized) };
+    if (reservation.error) throw fail(reservation.error, reservation.status);
+    const record = reservation.record;
     const payload = { variant: 'register', title: '通知邮箱绑定验证码', subtitle: '验证后接收账户服务提醒', intro: ['此邮箱将用于接收与您账户相关的服务提醒。'], code, note: '验证码 10 分钟内有效，请勿转发或告知他人。' };
     const html = renderMailTemplate(payload);
-    const subject = '晴天域礼通知邮箱绑定验证码';
-    const record = await addDelivery({ userId: user, email: normalized, variant: 'email_binding', subject, payload: null });
     try {
       if (!transport || typeof transport.send !== 'function') throw fail('EMAIL_TRANSPORT_UNAVAILABLE', 503);
-      const result = await transport.send({ from, to: normalized, subject, text: '你的晴天域礼通知邮箱绑定验证码是 ' + code + '，10 分钟内有效。', html });
+      const result = await transport.send({ from, to: normalized, subject: record.subject, text: '你的晴天域礼通知邮箱绑定验证码是 ' + code + '，10 分钟内有效。', html });
       if (result?.accepted !== true) throw fail('MAIL_SEND_NOT_CONFIRMED', 502);
       await updateDelivery(record.id, { status: 'accepted', queueId: result.queueId || null, attempts: 1, acceptedAt: iso(), reason: null });
       return { sent: true, expiresInSeconds: 600, deliveryId: record.id, deliveryStatus: 'accepted' };
