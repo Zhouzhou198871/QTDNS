@@ -1,9 +1,7 @@
 name: QTDNS Main Build Package Deploy
 
 on:
-  push:
-    branches:
-      - main
+  # Production deployment is intentionally manual after 209 runner/helper readiness checks.
   workflow_dispatch:
 
 permissions:
