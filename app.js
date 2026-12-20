@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.20-mail-r8 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r8";
+/* QT DNS asset build: 2026.12.20-mail-r9 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r9";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -342,7 +342,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r8";
     button.addEventListener("click", () => showTab(button.dataset.go));
   });
   document.querySelectorAll("[data-back]").forEach(button=>button.addEventListener("click",goBack));
-  document.querySelectorAll("[data-service]").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.service;if(key==="mail"||key==="sending"){window.location.assign("/mail/");return;}openService(key);}));
+  document.querySelectorAll("[data-service]").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.service;if(key==="mail"){window.location.assign("/mail/");return;}if(key==="sending"){window.location.assign("/mail/#sending");return;}openService(key);}));
 
   window.addEventListener("popstate", (event) => {
     let target = event.state && event.state.qtdnsPage;
@@ -527,7 +527,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r8";
   if(initialPage==="storage")loadStorageConsole($("#storageContent"));
   if(initialPage==="servers")loadServerConsole($("#serversContent"));
   async function openService(key){
-    if(key==="mail"||key==="sending"){window.location.assign("/mail/");return;}
+    if(key==="mail"){window.location.assign("/mail/");return;}if(key==="sending"){window.location.assign("/mail/#sending");return;}
     if(key==="dns"){showTab("records");return;}
     if(key==="orders"){const back=$("#orderBackButton");back.dataset.go="home";back.textContent="‹ 返回首页";showTab("orders");return;}
     const def=serviceDefinitions[key];if(!def)return;const from=navigationStack[navigationStack.length-1]||"home",targetPage=def.page||"service";
