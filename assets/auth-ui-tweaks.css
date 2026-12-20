@@ -56,3 +56,11 @@
 @media(prefers-reduced-motion:no-preference){.hero-core{animation:hero-float 5s ease-in-out infinite}.hero-orbit-one{animation:hero-orbit 18s linear infinite}.hero-orbit-two{animation:hero-orbit 23s linear infinite reverse}}
 @keyframes hero-float{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-7px) rotate(-5deg)}}
 @keyframes hero-orbit{to{rotate:360deg}}
+
+
+/* Auth actions: reliable tap target and a restrained GitHub sign-in control */
+#openPasswordRecovery{position:relative;z-index:2;touch-action:manipulation;cursor:pointer}
+.browser-auth-oauth{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;margin:10px 0 2px;padding:0 14px;border:1px solid #dce3ed;border-radius:11px;background:#fff;color:#202938;text-decoration:none;font-size:13px;font-weight:700;touch-action:manipulation}
+.browser-auth-oauth svg{width:19px;height:19px;flex:0 0 19px}
+.browser-auth-oauth[hidden]{display:none!important}
+.browser-auth-oauth:focus-visible{outline:2px solid #3478e5;outline-offset:3px}
