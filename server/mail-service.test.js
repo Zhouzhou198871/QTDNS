@@ -50,3 +50,16 @@ test('custom sending domain cannot be used before ownership verification',async 
 
 
 test('Worker email channel exposes per-record DNS checks and ignores self-host A/PTR diagnostics',async t=>{const {service}=await fixture(t,{transport:'hosted',hostedTransport:{channel:'worker_email',status:async()=>({ready:false,domainVerified:true,dnsChecks:{mx:true,spf:true,dkim:true,dmarc:true,a:false,ptr:false},channel:'worker_email'}),send:async()=>({accepted:true,queueId:'MAIL-RECEIPT-2'})},egressProbe:async()=>false,localSmtpProbe:async()=>false});const s=await service.status('u1',true);assert.equal(s.transport,'worker_email');assert.equal(s.channels.worker_email.dnsRequirements.verified,true);assert.deepEqual(s.channels.worker_email.dnsRequirements.records.map(x=>x.verified),[true,true,true,true]);assert.equal(s.channels.worker_email.dnsRequirements.diagnostics.aRequired,false);assert.equal(s.channels.worker_email.dnsRequirements.diagnostics.ptrRequired,false);});
+
+test('Postfix remains the selected default when a hosted transport is configured',async t=>{
+ let hostedCalls=0;
+ const hostedTransport={channel:'worker_email',status:async()=>({ready:true,domainVerified:true,channel:'worker_email'}),send:async()=>{hostedCalls++;return {queueId:'HOSTED-DEFAULT-1',accepted:['person@example.com'],rejected:[]};}};
+ const f=await fixture(t,{transport:'postfix',hostedTransport});
+ const before=await f.service.status('auth-user',true);
+ assert.equal(before.transport,'postfix');
+ assert.equal(before.ready,false);
+ const sent=await f.service.send('auth-user',message(),{idempotencyKey:'postfix-default-priority-0001'});
+ assert.equal(sent.record.accepted,true);
+ assert.equal(f.sends,1);
+ assert.equal(hostedCalls,0);
+});
