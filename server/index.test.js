@@ -79,18 +79,45 @@ test("browser email verification creates a revocable session without granting gr
  const afterLogout=await request("/api/v1/auth/session",{headers:{cookie}});assert.equal((await afterLogout.json()).authenticated,false);
 });
 
+test("browser login requires a server-issued one-time image challenge",async t=>{
+ const {request,server}=await setup(t,{authUser:null,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes"}});
+ await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.com"]={userId:"email:member@example.com",accountStatus:"active",email:"member@example.com",passwordSalt:"salt",passwordHash:"not-a-valid-hash"};});
+ const challenge=await request("/api/v1/auth/challenge");assert.equal(challenge.status,200);const item=await challenge.json();assert.ok(item.challengeId);assert.ok(item.image.startsWith("data:image/svg+xml;base64,"));
+ const svg=Buffer.from(item.image.split(",")[1],"base64").toString("utf8"),answer=svg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");assert.match(answer,/^[A-Z0-9]{5}$/);
+ const rejected=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"some-long-password",challengeId:item.challengeId,challengeAnswer:answer}));assert.equal(rejected.status,401);assert.equal((await rejected.json()).code,"LOGIN_FAILED");
+ const reused=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"some-long-password",challengeId:item.challengeId,challengeAnswer:answer}));assert.equal(reused.status,410);
+});
+
+test("password reset sends a generic response, verifies a purpose-bound code and updates the account password",async t=>{
+ let sentCode="",sentTo="";
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");sentTo=payload.to;sentCode=payload.text.match(/[0-9]{6}/)[0];return {success:true};}};
+ const {request,server}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const salt="fixed-salt",hash=await new Promise((resolve,reject)=>require("node:crypto").scrypt("old-password-123",salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+ await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.com"]={userId:"email:member@example.com",accountStatus:"active",email:"member@example.com",passwordSalt:salt,passwordHash:hash};});
+ const sent=await request("/api/v1/auth/password/reset/code",json("POST",{email:"member@example.com"}));assert.equal(sent.status,202);assert.equal(sentTo,"member@example.com");
+ const mismatch=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"different-password"}));assert.equal(mismatch.status,400);
+ const reset=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"new-password-123"}));assert.equal(reset.status,200);assert.equal((await reset.json()).reset,true);
+ const oldChallenge=await (await request("/api/v1/auth/challenge")).json(),oldSvg=Buffer.from(oldChallenge.image.split(",")[1],"base64").toString("utf8"),oldAnswer=oldSvg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");
+ const old=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"old-password-123",challengeId:oldChallenge.challengeId,challengeAnswer:oldAnswer}));assert.equal(old.status,401);
+ const newChallenge=await (await request("/api/v1/auth/challenge")).json(),newSvg=Buffer.from(newChallenge.image.split(",")[1],"base64").toString("utf8"),newAnswer=newSvg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");
+ const newLogin=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"new-password-123",challengeId:newChallenge.challengeId,challengeAnswer:newAnswer}));assert.equal(newLogin.status,200);
+});
+
 test("browser OAuth checks state, exchanges credentials server-side and issues a session",async t=>{
  const calls=[];
- const fetchImpl=async(url,options)=>{calls.push({url:String(url),options});if(String(url)==="https://github.com/login/oauth/access_token")return new Response(JSON.stringify({access_token:"controlled-access-token"}),{status:200,headers:{"content-type":"application/json"}});if(String(url)==="https://api.github.com/user")return new Response(JSON.stringify({id:12345,login:"test-user",name:"Test User",avatar_url:"https://avatars.githubusercontent.com/u/12345"}),{status:200,headers:{"content-type":"application/json"}});throw new Error("Unexpected OAuth request");};
- const {request}=await setup(t,{authUser:null,fetchImpl,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",GITHUB_CLIENT_ID:"controlled-client-id",GITHUB_CLIENT_SECRET:"controlled-client-secret",GITHUB_CALLBACK_URL:"https://dns.lynli.me/api/v1/auth/code-host/callback",QTDNS_WEB_BASE_URL:"https://dns.lynli.me"}});
+ const fetchImpl=async(url,options)=>{calls.push({url:String(url),options});if(String(url)==="https://github.com/login/oauth/access_token")return new Response(JSON.stringify({access_token:"controlled-access-token"}),{status:200,headers:{"content-type":"application/json"}});if(String(url)==="https://api.github.com/user")return new Response(JSON.stringify({id:12345,login:"test-user",name:"Test User",avatar_url:"https://avatars.githubusercontent.com/u/12345"}),{status:200,headers:{"content-type":"application/json"}});if(String(url)==="https://api.github.com/user/emails")return new Response(JSON.stringify([{email:"member@example.com",primary:true,verified:true}]),{status:200,headers:{"content-type":"application/json"}});throw new Error("Unexpected OAuth request");};
+ const {request,server,dataFile}=await setup(t,{authUser:null,fetchImpl,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",GITHUB_CLIENT_ID:"controlled-client-id",GITHUB_CLIENT_SECRET:"controlled-client-secret",GITHUB_CALLBACK_URL:"https://dns.lynli.me/api/v1/auth/code-host/callback",QTDNS_WEB_BASE_URL:"https://dns.lynli.me"}});
+ await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.com"]={userId:"email:member@example.com",accountStatus:"active",name:"Existing Member",email:"member@example.com",passwordHash:"preserve-this-account"};});
  const firstStart=await request("/api/v1/auth/code-host",{redirect:"manual"});assert.equal(firstStart.status,302);const firstCookies=firstStart.headers.getSetCookie?.()||[firstStart.headers.get("set-cookie")],firstStateCookie=firstCookies.find(value=>value?.startsWith("qtdns_oauth_state=")).split(";")[0];
- const rejected=await request("/api/v1/auth/code-host/callback?code=controlled-code&state=invalid",{redirect:"manual",headers:{cookie:firstStateCookie}});assert.equal(rejected.status,400);
+ const rejected=await request("/api/v1/auth/code-host/callback?code=controlled-code&state=invalid",{redirect:"manual",headers:{cookie:firstStateCookie}});assert.equal(rejected.status,302);assert.match(rejected.headers.get("location"),/auth=expired/);
  const start=await request("/api/v1/auth/code-host",{redirect:"manual"});assert.equal(start.status,302);const authorization=new URL(start.headers.get("location"));assert.equal(authorization.hostname,"github.com");
  const cookies=start.headers.getSetCookie?.()||[start.headers.get("set-cookie")],stateCookie=cookies.find(value=>value?.startsWith("qtdns_oauth_state=")).split(";")[0],state=authorization.searchParams.get("state");
  const callback=await request("/api/v1/auth/code-host/callback?code=controlled-code&state="+encodeURIComponent(state),{redirect:"manual",headers:{cookie:stateCookie}});assert.equal(callback.status,302);assert.equal(callback.headers.get("location"),"https://dns.lynli.me/");
  const callbackCookies=callback.headers.getSetCookie?.()||[callback.headers.get("set-cookie")],sessionCookie=callbackCookies.join(",").match(/(?:^|,\s*)(qtdns_web_session=[^;,]*)/)[1];
- const session=await request("/api/v1/auth/session",{headers:{cookie:sessionCookie}});assert.equal((await session.json()).user.id,"github:12345");
- assert.deepEqual(calls.map(call=>call.url),["https://github.com/login/oauth/access_token","https://api.github.com/user"]);
+ const session=await request("/api/v1/auth/session",{headers:{cookie:sessionCookie}});assert.equal((await session.json()).user.id,"email:member@example.com");
+ const linkedState=JSON.parse(await fs.readFile(dataFile,"utf8")),linkedAccount=linkedState.users["email:member@example.com"];assert.equal(linkedAccount.githubId,"12345");assert.equal(linkedAccount.passwordHash,"preserve-this-account");assert.equal(linkedAccount.name,"Existing Member");
+ assert.deepEqual(calls.map(call=>call.url),["https://github.com/login/oauth/access_token","https://api.github.com/user","https://api.github.com/user/emails"]);
+ assert.ok(authorization.searchParams.get("scope").includes("user:email"));
  assert.equal(calls[0].options.body.includes("controlled-client-secret"),true);
  assert.equal((await request("/api/v1/points/redeem",json("POST",{}, {cookie:sessionCookie}))).status,403);
 });

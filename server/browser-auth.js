@@ -7,6 +7,8 @@ const SESSION_COOKIE = "qtdns_web_session";
 const OAUTH_STATE_COOKIE = "qtdns_oauth_state";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
+const LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
 function hash(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
@@ -99,6 +101,53 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     return crypto.createHmac("sha256", secret).update(email + ":" + code).digest("hex");
   }
 
+  function otpKey(purpose, email) { return hash(String(purpose) + ":" + email); }
+
+  function captchaSvg(value) {
+    const colors = ["#315fbd", "#247d72", "#9a6335", "#6754a5", "#36516f"];
+    const glyphs = [...value].map((char, index) => `<text x="${18 + index * 25}" y="39" fill="${colors[index % colors.length]}" transform="rotate(${(index % 2 ? 1 : -1) * (index + 2)} ${18 + index * 25} 34)" font-size="27" font-weight="700">${char}</text>`).join("");
+    const noise = Array.from({length: 7}, (_, index) => `<path d="M${index * 22} ${8 + (index * 13) % 42} l18 ${((index % 3) - 1) * 8}" stroke="#aab8ce" stroke-width="1.2"/>`).join("");
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="52" viewBox="0 0 150 52"><rect width="150" height="52" rx="9" fill="#f2f6fd"/>${noise}${glyphs}</svg>`;
+  }
+
+  async function issueLoginChallenge(req, res) {
+    if (!authSecretReady) return json(res, 503, {code:"LOGIN_CHALLENGE_UNAVAILABLE",message:"安全验证暂不可用，请稍后重试。"});
+    const ipKey = "captcha:" + hash(clientIp(req));
+    const now = Date.now();
+    const id = crypto.randomBytes(18).toString("base64url");
+    const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const answer = Array.from({length:5}, () => alphabet[crypto.randomInt(0, alphabet.length)]).join("");
+    const digest = crypto.createHmac("sha256", secret).update(id + ":" + answer).digest("hex");
+    const result = await mutate(state => {
+      state.authLoginChallenges ||= {}; state.authLoginChallengeRequests ||= {};
+      const requests = (state.authLoginChallengeRequests[ipKey] || []).filter(time => now-time < 10*60*1000);
+      if (requests.length >= 30) return false;
+      state.authLoginChallengeRequests[ipKey] = [...requests, now];
+      for (const [key, item] of Object.entries(state.authLoginChallenges)) if (item.expiresAt <= now) delete state.authLoginChallenges[key];
+      state.authLoginChallenges[id] = {digest, ipKey, expiresAt:now+LOGIN_CHALLENGE_TTL_MS, attempts:0};
+      return true;
+    });
+    if (!result) return json(res, 429, {code:"LOGIN_CHALLENGE_RATE_LIMITED",message:"安全验证请求过于频繁，请稍后再试。"});
+    return json(res, 200, {challengeId:id, image:"data:image/svg+xml;base64,"+Buffer.from(captchaSvg(answer)).toString("base64"), expiresIn:LOGIN_CHALLENGE_TTL_MS/1000});
+  }
+
+  async function verifyLoginChallenge(req, body) {
+    const id = String(body.challengeId || "").slice(0,80);
+    const answer = String(body.challengeAnswer || "").trim().toUpperCase();
+    if (!id || !/^[A-Z0-9]{5}$/.test(answer)) return {error:"LOGIN_CHALLENGE_INVALID"};
+    const ipKey = "captcha:" + hash(clientIp(req));
+    return mutate(state => {
+      const item = state.authLoginChallenges?.[id];
+      if (!item) return {error:"LOGIN_CHALLENGE_EXPIRED"};
+      if (item.expiresAt <= Date.now()) { delete state.authLoginChallenges[id]; return {error:"LOGIN_CHALLENGE_EXPIRED"}; }
+      if (item.ipKey !== ipKey) { delete state.authLoginChallenges[id]; return {error:"LOGIN_CHALLENGE_INVALID"}; }
+      item.attempts += 1;
+      const expected = crypto.createHmac("sha256", secret).update(id + ":" + answer).digest("hex");
+      if (!secureEqual(item.digest, expected)) { if (item.attempts >= 5) delete state.authLoginChallenges[id]; return {error:item.attempts >= 5 ? "LOGIN_CHALLENGE_ATTEMPTS_EXCEEDED" : "LOGIN_CHALLENGE_INVALID"}; }
+      delete state.authLoginChallenges[id]; return {valid:true};
+    });
+  }
+
   function clientIp(req) {
     if (String(env.QTDNS_AUTH_TRUST_PROXY || "false") === "true") {
       const forwarded = String(req.headers["x-forwarded-for"] || "").split(",").map(value => value.trim()).filter(Boolean);
@@ -108,13 +157,14 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     return String(req.socket.remoteAddress || "unknown");
   }
 
-  async function issueEmailCode(req, res, body) {
+  async function issueEmailCode(req, res, body, purpose = "register") {
     if (!emailReady) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
     const email = normalizedEmail(body.email);
     if (!email) return json(res, 400, { code: "INVALID_EMAIL", message: "请输入有效的邮箱地址。" });
     const now = Date.now();
     const ipKey = hash(clientIp(req));
     const emailKey = hash(email);
+    const challengeKey = otpKey(purpose, email);
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
     const reservation = await mutate(state => {
       state.authOtpRequests ||= {};
@@ -128,12 +178,12 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       const recent = requests.filter(timestamp => now - timestamp < 60 * 60 * 1000);
       const ipRequests = state.authOtpRequests["ip:" + ipKey] || [];
       const recentIp = ipRequests.filter(timestamp => now - timestamp < 60 * 60 * 1000);
-      const prior = state.authOtpCodes[emailKey];
+      const prior = state.authOtpCodes[challengeKey];
       if (prior && now - prior.createdAt < 60 * 1000) return "COOLDOWN";
       if (recent.length >= 5 || recentIp.length >= 20) return "RATE_LIMITED";
       state.authOtpRequests[emailKey] = [...recent, now];
       state.authOtpRequests["ip:" + ipKey] = [...recentIp, now];
-      state.authOtpCodes[emailKey] = { digest: codeDigest(email, code), createdAt: now, attempts: 0 };
+      state.authOtpCodes[challengeKey] = { digest: codeDigest(email, code), createdAt: now, attempts: 0 };
       return "reserved";
     });
     if (reservation !== "reserved") {
@@ -141,22 +191,26 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       return json(res, 429, { code: cooldown ? "OTP_COOLDOWN" : "OTP_RATE_LIMITED", message: cooldown ? "验证码已发送，请稍后再试。" : "请求过于频繁，请稍后再试。" });
     }
 
-    const text = `你的晴天域礼登录验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。`;
+    if (purpose === "reset") {
+      const account = await read(state => state.users && state.users["email:" + email] || null);
+      if (!account?.passwordHash) return json(res, 202, {sent:true,message:"如该邮箱已注册，验证码将发送至邮箱。"});
+    }
+    const text = purpose === "reset" ? `你的晴天域礼密码重置验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。` : `你的晴天域礼注册验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。`;
     const escapedCode = code.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
     try {
       const result = await emailProvider.request("/send", "POST", {
         from: emailFrom,
         to: email,
-        subject: "晴天域礼登录验证码",
+        subject: purpose === "reset" ? "晴天域礼密码重置验证码" : "晴天域礼注册验证码",
         text,
-        html: `<p>你的晴天域礼登录验证码是 <strong>${escapedCode}</strong>，10 分钟内有效。</p><p>若非本人操作，请忽略此邮件。</p>`
+        html: `<p>${purpose === "reset" ? "你的晴天域礼密码重置验证码是" : "你的晴天域礼注册验证码是"} <strong>${escapedCode}</strong>，10 分钟内有效。</p><p>若非本人操作，请忽略此邮件。</p>`
       });
       if (result.success !== true) throw new Error("EMAIL_DELIVERY_NOT_CONFIRMED");
     } catch {
-      await mutate(state => { delete state.authOtpCodes?.[emailKey]; });
+      await mutate(state => { delete state.authOtpCodes?.[challengeKey]; });
       return json(res, 503, { code: "EMAIL_DELIVERY_UNAVAILABLE", message: "验证码邮件未能确认发送，请稍后重试。" });
     }
-    return json(res, 202, { sent: true, message: "验证码已发送，请查收邮件。" });
+    return json(res, 202, { sent: true, message: purpose === "reset" ? "如该邮箱已注册，验证码将发送至邮箱。" : "验证码已发送，请查收邮件。" });
   }
 
   async function verifyEmailCode(res, body) {
@@ -164,7 +218,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
     if (!email || !/^\d{6}$/.test(code)) return json(res, 400, { code: "INVALID_EMAIL_CODE", message: "邮箱地址或验证码格式不正确。" });
-    const emailKey = hash(email);
+    const emailKey = otpKey("register", email);
     const verified = await mutate(state => {
       state.authOtpCodes ||= {};
       const challenge = state.authOtpCodes[emailKey];
@@ -210,13 +264,13 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   }
 
   async function githubStart(res) {
-    if (!githubReady) return json(res, 503, { code: "OAUTH_NOT_CONFIGURED", message: "第三方授权登录暂未配置。" });
+    if (!githubReady) return redirect(res, safeWebOrigin() + "/?auth=unavailable");
     const state = crypto.randomBytes(32).toString("base64url");
     setCookie(res, OAUTH_STATE_COOKIE, state, 600);
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", String(env.GITHUB_CLIENT_ID));
     url.searchParams.set("redirect_uri", String(env.GITHUB_CALLBACK_URL));
-    url.searchParams.set("scope", "read:user");
+    url.searchParams.set("scope", "read:user user:email");
     url.searchParams.set("state", state);
     return redirect(res, url.toString());
   }
@@ -224,12 +278,13 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   async function githubCallback(req, res, url) {
     const state = cookieValue(req, OAUTH_STATE_COOKIE);
     clearCookie(res, OAUTH_STATE_COOKIE);
-    if (!githubReady) return json(res, 503, { code: "OAUTH_NOT_CONFIGURED", message: "第三方授权登录暂未配置。" });
+    if (!githubReady) return redirect(res, safeWebOrigin() + "/?auth=unavailable");
     if (!state || !url.searchParams.get("state") || !secureEqual(state, url.searchParams.get("state"))) {
-      return json(res, 400, { code: "OAUTH_STATE_INVALID", message: "授权请求已失效，请重新发起登录。" });
+      return redirect(res, safeWebOrigin() + "/?auth=expired");
     }
     const code = String(url.searchParams.get("code") || "");
-    if (!code || code.length > 512 || url.searchParams.has("error")) return redirect(res, safeWebOrigin() + "/?auth=failed");
+    if (url.searchParams.has("error")) return redirect(res, safeWebOrigin() + "/?auth=cancelled");
+    if (!code || code.length > 512) return redirect(res, safeWebOrigin() + "/?auth=failed");
     try {
       const tokenResponse = await fetchImpl("https://github.com/login/oauth/access_token", {
         method: "POST",
@@ -245,22 +300,41 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       });
       const profile = await profileResponse.json();
       if (!profileResponse.ok || !Number.isSafeInteger(Number(profile.id))) throw new Error("OAUTH_PROFILE_INVALID");
-      const user = {
-        id: "github:" + String(profile.id),
-        name: String(profile.name || profile.login || "代码托管用户").slice(0, 80),
-        username: String(profile.login || "").slice(0, 64),
-        email: "",
-        avatarUrl: /^https:\/\/avatars\.githubusercontent\.com\//.test(String(profile.avatar_url || "")) ? String(profile.avatar_url) : "",
-        authProvider: "github",
-        browserAuth: true
-      };
-      await mutate(state => {
-        state.users ||= {};
-        state.users[user.id] ||= { userId: user.id, accountStatus: "active", name: user.name, username: user.username };
-        state.users[user.id].name = user.name;
-        state.users[user.id].username = user.username;
+      const emailsResponse = await fetchImpl("https://api.github.com/user/emails", {
+        headers: { accept: "application/vnd.github+json", authorization: "Bearer " + tokenData.access_token, "user-agent": "QTDNS" },
+        signal: AbortSignal.timeout(10000)
       });
-      await startSession(res, user);
+      const emailRows = await emailsResponse.json();
+      if (!emailsResponse.ok || !Array.isArray(emailRows)) throw new Error("OAUTH_EMAIL_LOOKUP_FAILED");
+      const primaryEmail = emailRows.find(item => item && item.primary === true && item.verified === true);
+      const email = normalizedEmail(primaryEmail && primaryEmail.email);
+      if (!email) throw new Error("OAUTH_VERIFIED_EMAIL_REQUIRED");
+      const githubId = String(profile.id);
+      const linked = await mutate(state => {
+        state.users ||= {};
+        const emailId = "email:" + email;
+        const legacyId = "github:" + githubId;
+        const existingEmail = state.users[emailId];
+        const legacy = state.users[legacyId];
+        const priorLink = Object.entries(state.users).find(([id, row]) => id !== emailId && String(row.githubId || "") === githubId);
+        if (priorLink) return {error:"OAUTH_ACCOUNT_CONFLICT"};
+        if (existingEmail && existingEmail.accountStatus && existingEmail.accountStatus !== "active") return {error:"OAUTH_ACCOUNT_UNAVAILABLE"};
+        if (existingEmail && existingEmail.githubId && String(existingEmail.githubId) !== githubId) return {error:"OAUTH_ACCOUNT_CONFLICT"};
+        if (legacy && legacy.email && normalizedEmail(legacy.email) !== email) return {error:"OAUTH_ACCOUNT_CONFLICT"};
+        const userId = existingEmail ? emailId : legacy ? legacyId : emailId;
+        const account = state.users[userId] || {userId, accountStatus:"active"};
+        account.userId = userId;
+        account.accountStatus = account.accountStatus || "active";
+        account.name = account.name || String(profile.name || profile.login || email.split("@")[0]).slice(0,80);
+        account.username = email;
+        account.email = email;
+        account.githubId = githubId;
+        account.githubUsername = String(profile.login || "").slice(0,64);
+        state.users[userId] = account;
+        return {user:{id:userId,name:account.name,username:email,email,avatarUrl:/^https:\/\/avatars\.githubusercontent\.com\//.test(String(profile.avatar_url || "")) ? String(profile.avatar_url) : "",authProvider:"github",browserAuth:true}};
+      });
+      if (linked.error) throw new Error(linked.error);
+      await startSession(res, linked.user);
       return redirect(res, safeWebOrigin() + "/");
     } catch {
       return redirect(res, safeWebOrigin() + "/?auth=failed");
@@ -334,19 +408,58 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     return json(res, 201, { authenticated: true, user: publicUser(result.user) });
   }
 
-  async function loginWithPassword(res, body) {
+  async function loginWithPassword(req, res, body) {
     const email = normalizedEmail(body.email);
     const password = String(body.password || "");
     if (!email || !password || password.length > 128) return json(res, 400, { code: "LOGIN_INPUT_INVALID", message: "请输入有效邮箱和密码。" });
+    const challenge = await verifyLoginChallenge(req, body);
+    if (challenge.error) return json(res, challenge.error === "LOGIN_CHALLENGE_EXPIRED" ? 410 : challenge.error === "LOGIN_CHALLENGE_ATTEMPTS_EXCEEDED" ? 429 : 400, {code:challenge.error,message:challenge.error === "LOGIN_CHALLENGE_EXPIRED" ? "安全验证已过期，请刷新后重试。" : challenge.error === "LOGIN_CHALLENGE_ATTEMPTS_EXCEEDED" ? "验证尝试次数过多，请刷新后重试。" : "安全验证未通过，请重新输入。"});
+    const attemptKey = hash(email + ":" + clientIp(req));
+    const attempts = await mutate(state => {
+      state.authLoginAttempts ||= {};
+      const recent = (state.authLoginAttempts[attemptKey] || []).filter(time => Date.now()-time < LOGIN_ATTEMPT_WINDOW_MS);
+      if (recent.length >= 10) return {limited:true};
+      state.authLoginAttempts[attemptKey] = [...recent, Date.now()];
+      return {limited:false};
+    });
+    if (attempts.limited) return json(res, 429, {code:"LOGIN_RATE_LIMITED",message:"登录尝试过于频繁，请稍后再试。"});
     const userId = "email:" + email;
     const account = await read(state => state.users && state.users[userId] || null);
     if (!account?.passwordSalt || !account?.passwordHash) return json(res, 401, { code: "LOGIN_FAILED", message: "邮箱或密码不正确。" });
     const digest = await passwordHash(password, account.passwordSalt);
     if (!secureEqual(digest, account.passwordHash)) return json(res, 401, { code: "LOGIN_FAILED", message: "邮箱或密码不正确。" });
     if (account.accountStatus && account.accountStatus !== "active") return json(res, 403, { code: "ACCOUNT_UNAVAILABLE", message: "当前账户暂不可登录，请联系平台客服。" });
+    await mutate(state => { delete state.authLoginAttempts?.[attemptKey]; });
     const user = { id: userId, name: account.name || email.split("@")[0], username: email, email, authProvider: "email", browserAuth: true };
     await startSession(res, user);
     return json(res, 200, { authenticated: true, user: publicUser(user) });
+  }
+
+  async function resetPassword(res, body) {
+    if (!emailReady) return json(res, 503, {code:"PASSWORD_RESET_UNAVAILABLE",message:"密码找回服务暂不可用，请稍后重试。"});
+    const email = normalizedEmail(body.email);
+    const code = String(body.code || "").trim();
+    const password = String(body.password || "");
+    const confirmation = String(body.confirmPassword || "");
+    if (!email || !/^\d{6}$/.test(code) || !validPassword(password) || password !== confirmation) return json(res, 400, {code:"PASSWORD_RESET_INPUT_INVALID",message:"请检查邮箱、验证码及两次输入的新密码。"});
+    const challengeKey = otpKey("reset", email);
+    const salt = crypto.randomBytes(16).toString("hex");
+    const digest = await passwordHash(password, salt);
+    const result = await mutate(state => {
+      const account = state.users && state.users["email:" + email];
+      const challenge = state.authOtpCodes && state.authOtpCodes[challengeKey];
+      if (!account || !account.passwordHash || !challenge) return {error:"PASSWORD_RESET_INVALID"};
+      if (Date.now()-challenge.createdAt > OTP_TTL_MS) { delete state.authOtpCodes[challengeKey]; return {error:"PASSWORD_RESET_EXPIRED"}; }
+      challenge.attempts = Number(challenge.attempts || 0) + 1;
+      if (challenge.attempts > 5) { delete state.authOtpCodes[challengeKey]; return {error:"PASSWORD_RESET_LIMITED"}; }
+      if (!secureEqual(challenge.digest, codeDigest(email, code))) return {error:"PASSWORD_RESET_INVALID"};
+      delete state.authOtpCodes[challengeKey];
+      account.passwordSalt = salt; account.passwordHash = digest;
+      for (const [key, session] of Object.entries(state.authSessions || {})) if (session.user && session.user.id === account.userId) delete state.authSessions[key];
+      return {reset:true};
+    });
+    if (result.error) return json(res, result.error === "PASSWORD_RESET_EXPIRED" ? 410 : result.error === "PASSWORD_RESET_LIMITED" ? 429 : 400, {code:result.error,message:result.error === "PASSWORD_RESET_EXPIRED" ? "验证码已过期，请重新获取。" : result.error === "PASSWORD_RESET_LIMITED" ? "尝试次数过多，请重新获取验证码。" : "验证码不正确或账户暂不可重置，请检查后重试。"});
+    return json(res, 200, {reset:true,message:"密码已更新，请使用新密码登录。"});
   }
 
   async function handle(req, res, url, bodyJson) {
@@ -356,12 +469,24 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       json(res, 200, {
         authenticated: Boolean(user),
         user: user ? publicUser(user) : null,
-        providers: { email: emailReady, codeHost: githubReady }
+        providers: { email: emailReady, codeHost: githubReady, passwordReset: emailReady }
       });
       return true;
     }
+    if (req.method === "GET" && path === "/api/v1/auth/challenge") {
+      await issueLoginChallenge(req, res);
+      return true;
+    }
     if (req.method === "POST" && path === "/api/v1/auth/email/code") {
-      await issueEmailCode(req, res, await bodyJson(req));
+      await issueEmailCode(req, res, await bodyJson(req), "register");
+      return true;
+    }
+    if (req.method === "POST" && path === "/api/v1/auth/password/reset/code") {
+      await issueEmailCode(req, res, await bodyJson(req), "reset");
+      return true;
+    }
+    if (req.method === "POST" && path === "/api/v1/auth/password/reset") {
+      await resetPassword(res, await bodyJson(req));
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/email/register") {
@@ -369,7 +494,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/password/login") {
-      await loginWithPassword(res, await bodyJson(req));
+      await loginWithPassword(req, res, await bodyJson(req));
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/email/verify") {
