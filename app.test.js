@@ -20,6 +20,10 @@ test("bottom navigation contains exactly four product tabs",()=>{
 });
 test("all unauthenticated root visits are gated until a server-verified browser or mini-app session exists",()=>{
  assert.ok(html.includes('id="browserAuth"'));
+ assert.ok(html.includes('<header class="app-head" hidden>'));
+ assert.ok(html.includes("<main hidden>"));
+ assert.ok(html.includes('<nav class="tabbar" hidden'));
+ assert.ok(css.includes(".app-head[hidden],main[hidden],.tabbar[hidden]"));
  assert.ok(html.includes('id="browserPasswordForm"'));
  assert.ok(html.includes('id="browserEmailForm"'));
  assert.ok(html.includes('data-auth-tab="login"'));
