@@ -523,7 +523,8 @@ function createApiServer(options = {}) {
     const candidates=await read(st=>{
       const rows=[];
       for(const [domain,item] of Object.entries(st.claims||{}))if(item&&item.userId&&item.expiresAt)rows.push({kind:"claim",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt,emailReminders:item.emailReminders||{}});
-      for(const [domain,item] of Object.entries(st.managedDomains||{}))if(item&&item.userId&&(!item.expiresAt||!item.expiresAtCheckedAt||now-Date.parse(item.expiresAtCheckedAt)>86400000))rows.push({kind:"managed",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt||null,expiresAtCheckedAt:item.expiresAtCheckedAt||null,emailReminders:item.emailReminders||{}});
+      const canLookupFormalExpiry=provider.mode==="REAL"&&typeof provider.getDomainInfo==="function";
+      for(const [domain,item] of Object.entries(st.managedDomains||{})){const refreshDue=canLookupFormalExpiry&&(!item?.expiresAtCheckedAt||now-Date.parse(item.expiresAtCheckedAt)>86400000);if(item&&item.userId&&(item.expiresAt||refreshDue))rows.push({kind:"managed",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt||null,expiresAtCheckedAt:item.expiresAtCheckedAt||null,emailReminders:item.emailReminders||{}});}
       return rows;
     });
     for(const item of candidates){
