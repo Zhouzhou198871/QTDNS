@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.20-mail-r5 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r5";
+/* QT DNS asset build: 2026.12.20-mail-r6 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r6";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -342,7 +342,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r5";
     button.addEventListener("click", () => showTab(button.dataset.go));
   });
   document.querySelectorAll("[data-back]").forEach(button=>button.addEventListener("click",goBack));
-  document.querySelectorAll("[data-service]").forEach(button=>button.addEventListener("click",()=>openService(button.dataset.service)));
+  document.querySelectorAll("[data-service]").forEach(button=>button.addEventListener("click",()=>{const key=button.dataset.service;if(key==="mail"||key==="sending"){window.location.assign("/mail/");return;}openService(key);}));
 
   window.addEventListener("popstate", (event) => {
     let target = event.state && event.state.qtdnsPage;
@@ -392,14 +392,14 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r5";
     purchase:{title:"域名购买",description:"搜索域名、选择后缀并查看服务报价。",kind:"purchase"},
     transfer:{title:"域名转入",description:"填写域名和转移码，提交申请并查询进度。",kind:"transfer"},
     gift:{title:"域名赠送",description:"站内好友过户、正式域名转出与好友领取链接。",kind:"gift"},
-    mail:{title:"域名邮箱",description:"开通域名邮箱，管理邮箱账号、别名与转发规则。",kind:"mail"},
+    mail:{title:"域名邮箱",description:"登录邮箱、管理多邮箱、别名转发与发信认证。",kind:"mail"},
     points:{title:"积分商城",description:"查看积分、签到方式、兑换和奖励记录。",kind:"points"},
     dns:{title:"DNS 解析查询",description:"输入本人域名，查询解析记录与当前状态。",kind:"dns"},
     ssl:{title:"SSL 证书",description:"管理本人域名的证书状态、到期提醒与续期记录。",page:"ssl"},
     sites:{title:"静态站点",description:"选择站点方案、绑定本人域名并查看部署状态。",page:"sites"},
     storage:{title:"对象存储",description:"查看可用存储套餐、空间用量、域名绑定与续费。",page:"storage"},
     servers:{title:"云服务器",description:"查看可用规格、实例状态与可用管理能力。",page:"servers"},
-    sending:{title:"发信服务",description:"查看发信域名认证、测试入口与发送记录。",page:"sending"},
+    sending:{title:"发信服务",description:"登录邮箱、管理多邮箱、别名转发与发信认证。",page:"sending"},
     monitoring:{title:"监控告警",description:"管理域名、解析、证书与站点的巡检提醒。",page:"monitoring"},
     ai:{title:"QT AI",description:"使用晴天智能，查看 AI 算力与真实用量记录。",page:"ai"}
   };
@@ -527,6 +527,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r5";
   if(initialPage==="storage")loadStorageConsole($("#storageContent"));
   if(initialPage==="servers")loadServerConsole($("#serversContent"));
   async function openService(key){
+    if(key==="mail"||key==="sending"){window.location.assign("/mail/");return;}
     if(key==="dns"){showTab("records");return;}
     if(key==="orders"){const back=$("#orderBackButton");back.dataset.go="home";back.textContent="‹ 返回首页";showTab("orders");return;}
     const def=serviceDefinitions[key];if(!def)return;const from=navigationStack[navigationStack.length-1]||"home",targetPage=def.page||"service";
