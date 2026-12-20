@@ -65,8 +65,8 @@ test("browser authentication stays unavailable when email and OAuth providers la
 
 test("registration email code enforces the supported-domain allowlist after email format validation",async t=>{
  let sends=0;
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{sends++;return {success:true};}};
- const {request}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const mailService={status:async()=>({ready:true}),send:async()=>{sends++;return {record:{accepted:true,queueId:"QAUTH-ALLOWLIST"}};}};
+ const {request}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const unsupported=await request("/api/v1/auth/email/code",json("POST",{email:"person@example.net"}));
  assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");assert.equal(sends,0);
  const malformed=await request("/api/v1/auth/email/code",json("POST",{email:"not-an-email"}));
@@ -80,8 +80,8 @@ test("registration email code enforces the supported-domain allowlist after emai
  
 test("email registration persists a strict boolean subscription preference and rechecks the allowlist",async t=>{
  const sentCodes=new Map();
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{sentCodes.set(payload.to,payload.text.match(/\b\d{6}\b/)[0]);return {success:true};}};
- const {request,dataFile}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const mailService={status:async()=>({ready:true}),send:async(_userId,payload)=>{sentCodes.set(payload.to,payload.text.match(/\b\d{6}\b/)[0]);return {record:{accepted:true,queueId:"QAUTH-REGISTER"}};}};
+ const {request,dataFile}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const unsupported=await request("/api/v1/auth/email/register",json("POST",{email:"person@example.net",code:"123456",password:"valid-password-123",mailSubscription:true}));
  assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");
  for(const [email,preference] of [["subscribed@gmail.com",true],["unsubscribed@outlook.com",false]]){
@@ -96,8 +96,8 @@ test("email registration persists a strict boolean subscription preference and r
  
 test("browser email verification creates a revocable session without granting group benefits",async t=>{
  let sentCode="";
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",getStatus:()=>({mailboxEnabled:false}),request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");assert.equal(payload.to,"member@gmail.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {success:true};}};
- const {request}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const mailService={status:async()=>({ready:true}),send:async(_userId,payload)=>{assert.equal(payload.to,"member@gmail.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {record:{accepted:true,queueId:"QAUTH-VERIFY"}};}};
+ const {request}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const providers=await request("/api/v1/auth/session"),providerData=await providers.json();assert.equal(providerData.providers.email,true);assert.equal(providerData.authenticated,false);
  const sent=await request("/api/v1/auth/email/code",json("POST",{email:" member@gmail.com "}));assert.equal(sent.status,202);assert.doesNotMatch(JSON.stringify(await sent.json()),/\b\d{6}\b/);
  const wrongCode=sentCode==="000000"?"000001":"000000";const invalid=await request("/api/v1/auth/email/verify",json("POST",{email:"member@gmail.com",code:wrongCode}));assert.equal(invalid.status,400);
@@ -122,8 +122,8 @@ test("browser password login succeeds without an image captcha challenge",async 
 
 test("password reset sends a generic response, verifies a purpose-bound code and updates the account password",async t=>{
  let sentCode="",sentTo="";
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");sentTo=payload.to;sentCode=String(payload.text||payload.html||"").match(/[0-9]{6}/)?.[0]||"";return {success:true};}};
- const {request,server}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const mailService={status:async()=>({ready:true}),send:async(_userId,payload)=>{sentTo=payload.to;sentCode=String(payload.text||payload.html||"").match(/[0-9]{6}/)?.[0]||"";return {record:{accepted:true,queueId:"QAUTH-RESET"}};}};
+ const {request,server}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const salt="fixed-salt",hash=await new Promise((resolve,reject)=>require("node:crypto").scrypt("old-password-123",salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
  await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.net"]={userId:"email:member@example.net",accountStatus:"active",email:"member@example.net",passwordSalt:salt,passwordHash:hash};});
  const sent=await request("/api/v1/auth/password/reset/code",json("POST",{email:"member@example.net"}));assert.equal(sent.status,202);assert.equal(sentTo,"member@example.net");
