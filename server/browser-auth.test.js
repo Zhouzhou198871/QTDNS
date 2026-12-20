@@ -45,11 +45,11 @@ function fixture() {
 
 test("email registration consumes a verified code, stores a password hash, and starts a session", async () => {
   const f = fixture();
-  const sent = await f.call("POST", "/api/v1/auth/email/code", { email: "person@example.com" });
+  const sent = await f.call("POST", "/api/v1/auth/email/code", { email: "person@gmail.com" });
   assert.equal(sent.status, 202);
   const code = f.getDelivered().text.match(/是 (\d{6})/)[1];
   const registered = await f.call("POST", "/api/v1/auth/email/register", {
-    email: "person@example.com", code, password: "correct-horse-battery"
+    email: "person@gmail.com", code, password: "correct-horse-battery"
   });
   assert.equal(registered.status, 201);
   assert.equal(JSON.parse(registered.body).authenticated, true);
@@ -58,19 +58,19 @@ test("email registration consumes a verified code, stores a password hash, and s
 
 test("password login verifies credentials and rejects incorrect passwords", async () => {
   const f = fixture();
-  await f.call("POST", "/api/v1/auth/email/code", { email: "person@example.com" });
+  await f.call("POST", "/api/v1/auth/email/code", { email: "person@gmail.com" });
   const code = f.getDelivered().text.match(/是 (\d{6})/)[1];
   const registered = await f.call("POST", "/api/v1/auth/email/register", {
-    email: "person@example.com", code, password: "correct-horse-battery"
+    email: "person@gmail.com", code, password: "correct-horse-battery"
   });
   const cookie = String(registered.headers["set-cookie"]).split(";")[0];
   const login = await f.call("POST", "/api/v1/auth/password/login", {
-    email: "person@example.com", password: "correct-horse-battery"
+    email: "person@gmail.com", password: "correct-horse-battery"
   });
   assert.equal(login.status, 200);
   assert.equal(JSON.parse(login.body).authenticated, true);
   const denied = await f.call("POST", "/api/v1/auth/password/login", {
-    email: "person@example.com", password: "incorrect-password"
+    email: "person@gmail.com", password: "incorrect-password"
   });
   assert.equal(denied.status, 401);
   const session = await f.call("GET", "/api/v1/auth/session", {}, cookie);
@@ -80,7 +80,7 @@ test("password login verifies credentials and rejects incorrect passwords", asyn
 test("registration requires a valid password and a one-time email code", async () => {
   const f = fixture();
   const missingCode = await f.call("POST", "/api/v1/auth/email/register", {
-    email: "person@example.com", code: "000000", password: "short"
+    email: "person@gmail.com", code: "000000", password: "short"
   });
   assert.equal(missingCode.status, 400);
   assert.equal(JSON.parse(missingCode.body).code, "REGISTRATION_INPUT_INVALID");

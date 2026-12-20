@@ -1,9 +1,0 @@
-{
-  "ignoreCommand": "exit 1",
-  "git": {
-    "deploymentEnabled": {
-      "*": false,
-      "feat/login-portal-mobile-polish-20261220": true
-    }
-  }
-}

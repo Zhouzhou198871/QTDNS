@@ -48,7 +48,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   const isProduction = env.NODE_ENV !== "development" && env.NODE_ENV !== "test";
   const secureCookie = String(env.QTDNS_AUTH_COOKIE_SECURE || (isProduction ? "true" : "false")) !== "false";
   const cookieSecure = secureCookie ? "; Secure" : "";
-  const emailFrom = String(env.QTDNS_AUTH_EMAIL_FROM || (env.MAIL_SENDING_DOMAIN ? "no-reply@" + env.MAIL_SENDING_DOMAIN : "")).trim();
+  const emailFrom = String(env.QTDNS_AUTH_EMAIL_FROM || "Boss@lynli.me").trim();
   const emailReady = Boolean(authSecretReady && emailProvider && emailProvider.ready && !emailProvider.mock && normalizedEmail(emailFrom));
   const githubReady = Boolean(authSecretReady && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_CALLBACK_URL);
 
