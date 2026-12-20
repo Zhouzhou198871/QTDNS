@@ -538,7 +538,7 @@ function createApiServer(options = {}) {
       const stage=remaining<=day?"1d":remaining<=7*day?"7d":null;
       if(!stage||item.emailReminders[stage])continue;
       const binding=await transactionalMail.getBinding(item.userId);if(!binding.verified)continue;
-      const result=await transactionalMail.sendTemplate(item.userId,{variant:"expiry",title:"域名到期提醒",subtitle:"请留意域名有效期限",subject:"晴天域礼域名到期提醒",intro:["您名下的域名即将到期，请及时查看并处理续期事宜。"],rows:[{label:"域名",value:item.domain},{label:"到期时间",value:new Date(expiryMs).toISOString()},{label:"剩余天数",value:String(Math.max(1,Math.ceil(remaining/day)))}],buttonLabel:"查看我的域名",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"domain-expiry:"+item.userId+":"+item.domain+":"+stage});
+      let result;try{result=await transactionalMail.sendTemplate(item.userId,{variant:"expiry",title:"域名到期提醒",subtitle:"请留意域名有效期限",subject:"晴天域礼域名到期提醒",intro:["您名下的域名即将到期，请及时查看并处理续期事宜。"],rows:[{label:"域名",value:item.domain},{label:"到期时间",value:new Date(expiryMs).toISOString()},{label:"剩余天数",value:String(Math.max(1,Math.ceil(remaining/day)))}],buttonLabel:"查看我的域名",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"domain-expiry:"+item.userId+":"+item.domain+":"+stage});}catch{continue;}
       if(result.status==="accepted")await mutate(st=>{const current=(item.kind==="claim"?st.claims:st.managedDomains)?.[item.key];if(current){current.emailReminders||={};current.emailReminders[stage]=new Date().toISOString();}});
     }
   }
