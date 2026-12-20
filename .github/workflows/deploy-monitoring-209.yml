@@ -1,94 +1,17 @@
-name: Deploy QTDNS backend to 209
+# Retired legacy workflow. Server deployment is intentionally disabled.
+# Use .github/workflows/qtdns-main-pipeline.yml for Build + Package only.
+name: Retired server deployment workflow (no-op)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "server/index.js"
-      - "server/monitoring.js"
-      - "server/transactional-mail.js"
-      - "server/mail-templates.js"
-      - "server/browser-auth.js"
-      - "server/storage-service.js"
-      - ".github/workflows/deploy-monitoring-209.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  deploy:
-    if: contains(github.event.head_commit.message, '[monitoring-209]')
-    concurrency:
-      group: qtdns-backend-production-${{ github.ref }}
-      cancel-in-progress: false
-    runs-on: [self-hosted, linux, qtdns-server]
-    timeout-minutes: 20
+  retired:
+    name: Confirm deployment is disabled
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Validate backend implementation
-        shell: bash
-        run: |
-          set -euo pipefail
-          for file in server/index.js server/monitoring.js server/transactional-mail.js server/mail-templates.js server/browser-auth.js server/storage-service.js; do
-            node --check "$file"
-          done
-          node --test server/monitoring.test.js server/transactional-mail.test.js server/storage-service.test.js server/browser-auth.test.js server/index.test.js
-          echo "Backend validation passed."
-
-      - name: Deploy backend with backup and rollback
-        shell: bash
-        run: |
-          set -euo pipefail
-          APP_ROOT="/opt/qtdns"
-          SERVICE="qtdns-api.service"
-          SHA="$GITHUB_SHA"
-          BACKUP="/var/backups/qtdns-backend/$SHA-$GITHUB_RUN_ID"
-          FILES=(server/index.js server/monitoring.js server/transactional-mail.js server/mail-templates.js server/browser-auth.js server/storage-service.js)
-          sudo systemctl is-active --quiet "$SERVICE"
-          sudo install -d -m 0750 "$BACKUP"
-          for file in "${FILES[@]}"; do
-            if sudo test -f "$APP_ROOT/$file"; then
-              sudo install -d -m 0750 "$BACKUP/$(dirname "$file")"
-              sudo cp -a "$APP_ROOT/$file" "$BACKUP/$file"
-            else
-              printf "%s\\n" "$file" | sudo tee -a "$BACKUP/absent-files" >/dev/null
-            fi
-          done
-          rollback() {
-            set +e
-            for file in "${FILES[@]}"; do
-              if sudo test -f "$BACKUP/$file"; then
-                sudo install -d "$(dirname "$APP_ROOT/$file")"
-                sudo cp -a "$BACKUP/$file" "$APP_ROOT/$file"
-              else
-                sudo rm -f "$APP_ROOT/$file"
-              fi
-            done
-            sudo systemctl restart "$SERVICE"
-          }
-          trap 'rollback' ERR
-          for file in "${FILES[@]}"; do
-            target="$APP_ROOT/$file"
-            temp="$(dirname "$target")/.$(basename "$target").$SHA.tmp"
-            sudo install -m 0644 "$GITHUB_WORKSPACE/$file" "$temp"
-            sudo mv "$temp" "$target"
-          done
-          sudo systemctl restart "$SERVICE"
-          sudo systemctl is-active --quiet "$SERVICE"
-          resolve=(--resolve dns.lynli.me:443:127.0.0.1)
-          code="$(curl -k -sS "${resolve[@]}" -o /dev/null -w '%{http_code}' https://dns.lynli.me/health)"
-          printf 'HTTP %s /health\n' "$code"
-          test "$code" = "200"
-          api_code="$(curl -k -sS "${resolve[@]}" -o "$RUNNER_TEMP/qtdns-monitor-api.json" -w '%{http_code}' https://dns.lynli.me/api/v1/monitoring)"
-          printf 'HTTP %s /api/v1/monitoring (unauthenticated check)\n' "$api_code"
-          test "$api_code" = "401"
-          for file in "${FILES[@]}"; do
-            source_sha="$(sha256sum "$GITHUB_WORKSPACE/$file" | awk '{print $1}')"
-            target_sha="$(sudo sha256sum "$APP_ROOT/$file" | awk '{print $1}')"
-            test "$source_sha" = "$target_sha"
-            printf 'Verified %s %s\n' "$file" "$target_sha"
-          done
-          trap - ERR
-          echo "Selected QTDNS backend files deployed. No .env, DNS, payment, email-provider credentials, or static website assets were read or changed."
+      - name: No server operations
+        run: echo "This legacy deployment workflow is retired. No SSH, Runner, server, or production changes are performed."
