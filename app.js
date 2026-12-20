@@ -1694,13 +1694,22 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
 
   $("#refreshDomains").addEventListener("click", loadDomains);
   $("#refreshOrders").addEventListener("click", loadOrders);
-  const domainAssetSearch=document.createElement("input");domainAssetSearch.type="search";domainAssetSearch.placeholder="搜索我的域名";domainAssetSearch.setAttribute("aria-label","搜索我的域名");
-  const domainAssetFilter=document.createElement("select");domainAssetFilter.setAttribute("aria-label","筛选域名状态");
-  domainAssetFilter.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">到期</option><option value="pending">处理中</option>';
-  const domainFilterRow=document.createElement("div");domainFilterRow.className="record-toolbar";domainFilterRow.append(domainAssetSearch,domainAssetFilter);
-  $("#domainList").before(domainFilterRow);
-  const applyDomainAssetFilter=()=>{document.querySelectorAll("#domainList .commerce-card").forEach(card=>{const t=card.textContent.toLowerCase();card.hidden=Boolean((domainAssetSearch.value&&!t.includes(domainAssetSearch.value.toLowerCase()))||(domainAssetFilter.value&&!t.toLowerCase().includes(domainAssetFilter.value)));});};
-  domainAssetSearch.addEventListener("input",applyDomainAssetFilter);domainAssetFilter.addEventListener("change",applyDomainAssetFilter);
+  const domainAssetSearch=$("#domainSearchInput"),domainAssetType=$("#domainTypeFilter"),domainAssetFilter=$("#domainStatusFilter");
+  const applyDomainAssetFilter=()=>{
+    const query=domainAssetSearch.value.trim().toLowerCase(),type=domainAssetType.value,status=domainAssetFilter.value;
+    const cards=[...$("#domainList").querySelectorAll(".commerce-card")];
+    let visible=0;
+    for(const card of cards){
+      const matches=(!query||card.textContent.toLowerCase().includes(query))&&(!type||card.dataset.domainType===type)&&(!status||card.dataset.domainStatus===status);
+      card.hidden=!matches;if(matches)visible++;
+    }
+    $("#domainFilterEmpty")?.remove();
+    if(cards.length&&!visible){const empty=document.createElement("div");empty.id="domainFilterEmpty";empty.className="empty-card";empty.append(serviceNode("b",{},"没有匹配的域名"),serviceNode("p",{},"调整搜索内容或筛选条件后再试。"));$("#domainList").append(empty);}
+    $("#domainCount").textContent=(query||type||status)?("显示 "+visible+" / "+serverDomains.length+" 个域名"):(serverDomains.length+" 个域名");
+  };
+  domainAssetSearch.addEventListener("input",applyDomainAssetFilter);
+  domainAssetFilter.addEventListener("change",applyDomainAssetFilter);
+  domainAssetType.addEventListener("change",applyDomainAssetFilter);
   $("#openSubdomainDialog").addEventListener("click", () => openService("subdomains"));
   $("#openDedicatedSubdomainPage")?.addEventListener("click", () => openService("subdomains"));
   $("#closeSubdomainDialog").addEventListener("click", () => $("#subdomainDialog").close());
@@ -2213,22 +2222,6 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
     const p=document.createElement("p"); p.className="commerce-card-summary"; p.textContent=description;
     section.append(h,p); page.append(section); return section;
   }
-  const domainAssetSearch=$("#domainSearchInput"),domainAssetType=$("#domainTypeFilter"),domainAssetFilter=$("#domainStatusFilter");
-  const applyDomainAssetFilter=()=>{
-    const query=domainAssetSearch.value.trim().toLowerCase(),type=domainAssetType.value,status=domainAssetFilter.value;
-    const cards=[...$("#domainList").querySelectorAll(".commerce-card")];
-    let visible=0;
-    for(const card of cards){
-      const matches=(!query||card.textContent.toLowerCase().includes(query))&&(!type||card.dataset.domainType===type)&&(!status||card.dataset.domainStatus===status);
-      card.hidden=!matches;if(matches)visible++;
-    }
-    $("#domainFilterEmpty")?.remove();
-    if(cards.length&&!visible){const empty=document.createElement("div");empty.id="domainFilterEmpty";empty.className="empty-card";empty.append(serviceNode("b",{},"没有匹配的域名"),serviceNode("p",{},"调整搜索内容或筛选条件后再试。"));$("#domainList").append(empty);}
-    $("#domainCount").textContent=query||type||status?`显示 ${visible} / ${serverDomains.length} 个域名`:`${serverDomains.length} 个域名`;
-  };
-  domainAssetSearch.addEventListener("input",applyDomainAssetFilter);
-  domainAssetFilter.addEventListener("change",applyDomainAssetFilter);
-  domainAssetType.addEventListener("change",applyDomainAssetFilter);
   const recordTools=servicePanel("page-records","recordToolsPanel","解析模板与批量工具","使用模板或批量编辑解析记录，并在提交后查看状态。");
   if(recordTools){
     const template=document.createElement("select");template.innerHTML='<option value="">选择解析模板</option><option value="web">网站 A + www CNAME</option><option value="mail">邮件 MX + SPF</option><option value="srv">SRV 示例</option>';
