@@ -10,6 +10,18 @@ const OTP_TTL_MS = 10 * 60 * 1000;
 const LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
+const REGISTER_EMAIL_ALLOWED_DOMAINS = new Set([
+  "gmail.com",
+  "outlook.com",
+  "hotmail.com",
+  "qq.com",
+  "163.com",
+  "icloud.com",
+  "yahoo.com",
+  "sina.com.cn",
+  "sohu.com"
+]);
+
 function hash(value) {
   return crypto.createHash("sha256").update(String(value)).digest("hex");
 }
@@ -97,6 +109,11 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       : "";
   }
 
+  function isSupportedRegistrationEmail(email) {
+    const domain = String(email || "").slice(String(email || "").lastIndexOf("@") + 1);
+    return REGISTER_EMAIL_ALLOWED_DOMAINS.has(domain) || domain.endsWith(".edu");
+  }
+
   function codeDigest(email, code) {
     return crypto.createHmac("sha256", secret).update(email + ":" + code).digest("hex");
   }
@@ -168,6 +185,9 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     if (!emailReady) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
     const email = normalizedEmail(body.email);
     if (!email) return json(res, 400, { code: "INVALID_EMAIL", message: "请输入有效的邮箱地址。" });
+    if (purpose === "register" && !isSupportedRegistrationEmail(email)) {
+      return json(res, 400, { code: "EMAIL_DOMAIN_NOT_SUPPORTED", message: "当前邮箱域名暂不支持注册，请更换邮箱地址。" });
+    }
     const now = Date.now();
     const ipKey = hash(clientIp(req));
     const emailKey = hash(email);
