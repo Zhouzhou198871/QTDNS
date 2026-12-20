@@ -104,10 +104,17 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   function otpKey(purpose, email) { return hash(String(purpose) + ":" + email); }
 
   function captchaSvg(value) {
-    const colors = ["#315fbd", "#247d72", "#9a6335", "#6754a5", "#36516f"];
-    const glyphs = [...value].map((char, index) => `<text x="${18 + index * 25}" y="39" fill="${colors[index % colors.length]}" transform="rotate(${(index % 2 ? 1 : -1) * (index + 2)} ${18 + index * 25} 34)" font-size="27" font-weight="700">${char}</text>`).join("");
-    const noise = Array.from({length: 7}, (_, index) => `<path d="M${index * 22} ${8 + (index * 13) % 42} l18 ${((index % 3) - 1) * 8}" stroke="#aab8ce" stroke-width="1.2"/>`).join("");
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="150" height="52" viewBox="0 0 150 52"><rect width="150" height="52" rx="9" fill="#f2f6fd"/>${noise}${glyphs}</svg>`;
+    const colors = ["#315f98", "#426f9f", "#3b668f", "#52779c", "#365f88"];
+    const glyphs = [...value].map((char, index) => {
+      const x = 13 + index * 22;
+      return `<text x="${x}" y="30" fill="${colors[index % colors.length]}" font-family="Arial,sans-serif" font-size="23" font-weight="600" letter-spacing=".2">${char}</text>`;
+    }).join("");
+    const noise = [
+      '<path d="M2 13 C34 8 68 18 114 11" stroke="#a9bfd7" stroke-opacity=".24" stroke-width="1"/>',
+      '<path d="M0 36 C35 29 76 40 116 32" stroke="#9bb4cf" stroke-opacity=".18" stroke-width="1"/>',
+      ...Array.from({length:18},(_,index)=>`<circle cx="${(index*37)%114+1}" cy="${(index*19)%40+2}" r=".65" fill="#8ea8c4" opacity=".20"/>`)
+    ].join("");
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="116" height="44" viewBox="0 0 116 44"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#edf3fa"/></linearGradient></defs><rect width="116" height="44" rx="8" fill="url(#bg)"/>${noise}${glyphs}</svg>`;
   }
 
   async function issueLoginChallenge(req, res) {
