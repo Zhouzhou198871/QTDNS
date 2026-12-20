@@ -652,3 +652,35 @@ test("browser user activation rejects missing identity and applies authenticated
  assert.ok(fn.indexOf('document.body.classList.add("browser-authenticated")')>fn.indexOf('if (logout) logout.hidden = false;'));
  assert.ok(fn.includes("return true;"));
 });
+
+test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sessions and catches initialization errors",async()=>{
+ const start=app.lastIndexOf("  browserSessionPromise.then(session => {");
+ const end=app.indexOf("  // SafeW identity",start);
+ const source=app.slice(start,end);
+ async function run({session,safeW,activateResult=false,failDuringInit=false}){
+  const state={revealed:0,authenticated:false,status:[]};
+  const nodes=Array.from({length:3},()=>({removeAttribute(name){if(name==="hidden")state.revealed++;}}));
+  const context={
+   browserSessionPromise:Promise.resolve(session),
+   safeW,
+   activateBrowserUser:()=>activateResult,
+   setBrowserAuthStatus:(message,status)=>state.status.push([message,status]),
+   document:{body:{classList:{add(name){if(name==="browser-authenticated")state.authenticated=true;}}},querySelectorAll:()=>nodes},
+   loadAccountBalance(){if(failDuringInit)throw new Error("test init failure");},
+   loadBenefits(){},runMembershipCheck(){},initialPage:"home",loadDomains(){},loadOrders(){},
+   $:()=>({click(){}})
+  };
+  vm.runInNewContext(source,context);
+  await new Promise(resolve=>setImmediate(resolve));
+  return state;
+ }
+ const ambiguous=await run({session:{authenticated:true},safeW:{}});
+ assert.equal(ambiguous.authenticated,false);
+ assert.equal(ambiguous.revealed,0);
+ assert.ok(ambiguous.status.some(([message])=>message.includes("登录状态暂不可确认")));
+ const miniApp=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"}});
+ assert.equal(miniApp.authenticated,true);
+ assert.equal(miniApp.revealed,3);
+ const failed=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"},failDuringInit:true});
+ assert.ok(failed.status.some(([message])=>message.includes("登录入口暂时无法初始化")));
+});
