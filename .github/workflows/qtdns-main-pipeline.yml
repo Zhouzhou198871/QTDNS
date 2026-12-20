@@ -14,10 +14,110 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build and test (Node 22.19.0)
+  frontend-pages:
+    name: Deploy root static frontend to Cloudflare Pages
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set Node.js 22.19.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+
+      - name: Prepare static files without compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, shutil, subprocess
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          allowed_root = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".webmanifest", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".avif"}
+          destination = pathlib.Path(".pages-dist")
+          destination.mkdir()
+          copied = 0
+          for raw in tracked:
+              if not raw:
+                  continue
+              name = raw.decode("utf-8")
+              source = pathlib.Path(name)
+              parts = source.parts
+              if not source.is_file() or source.is_symlink():
+                  continue
+              if len(parts) == 1 and source.suffix.lower() in allowed_root:
+                  pass
+              elif parts[0] in {"assets", "public"}:
+                  if source.suffix.lower() not in allowed_root:
+                      continue
+              else:
+                  continue
+              target = destination / source
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(source, target)
+              copied += 1
+          if not (destination / "index.html").is_file():
+              raise SystemExit("Root index.html is missing; refusing an empty Pages deployment.")
+          if copied < 3:
+              raise SystemExit(f"Expected the root static site assets; only copied {copied} files.")
+          print(f"Prepared {copied} tracked static files; no frontend compilation was run.")
+          PY
+
+      - name: Ensure Cloudflare Pages project and custom domain
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PAGES_PROJECT: qtdns-dns-lynli-me
+          CF_PAGES_DOMAIN: dns.lynli.me
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$CF_PAGES_PROJECT"
+          status="$(curl --silent --show-error --output /tmp/pages-project.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api")"
+          if [[ "$status" == "404" ]]; then
+            curl --fail-with-body --silent --show-error \
+              --request POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data "$(jq -cn --arg name "$CF_PAGES_PROJECT" '{name:$name,production_branch:"main"}')" \
+              | jq -e '.success == true' >/dev/null
+          else
+            jq -e '.success == true' /tmp/pages-project.json >/dev/null
+          fi
+          domains_url="$api/domains"
+          curl --fail-with-body --silent --show-error \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$domains_url" > /tmp/pages-domains.json
+          if ! jq -e --arg domain "$CF_PAGES_DOMAIN" '.result[]? | select(.name == $domain)' /tmp/pages-domains.json >/dev/null; then
+            curl --fail-with-body --silent --show-error \
+              --request POST "$domains_url" \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data "$(jq -cn --arg name "$CF_PAGES_DOMAIN" '{name:$name}')" \
+              | jq -e '.success == true' >/dev/null
+          fi
+
+      - name: Deploy static files to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 pages deploy .pages-dist --project-name qtdns-dns-lynli-me --branch main
+
+  backend:
+    name: Check, test, build and package server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      archive_sha256: ${{ steps.manifest.outputs.archive_sha256 }}
+      artifact_url: ${{ steps.upload.outputs.artifact-url }}
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -38,31 +138,16 @@ jobs:
           test "$(node --version)" = "v22.19.0"
           npm --version
 
-      - name: Check source
+      - name: Check server source
         run: npm run check
 
-      - name: Run tests
+      - name: Run server and repository tests
         run: npm test
 
-      - name: Production build
+      - name: Build and validate server
         run: npm run build
 
-  package:
-    name: Package immutable release artifact
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      archive_sha256: ${{ steps.manifest.outputs.archive_sha256 }}
-      artifact_url: ${{ steps.upload.outputs.artifact-url }}
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-
-      - name: Create source archive and manifest
+      - name: Package server business code and manifest
         id: manifest
         shell: bash
         env:
@@ -73,24 +158,19 @@ jobs:
           python3 - <<'PY'
           import os, pathlib, stat, subprocess
           raw = subprocess.check_output(["git", "ls-files", "-z"])
-          excluded_parts = {".git", ".github", "node_modules", "sub", "releases", ".deploy-state", "deploy-state"}
-          excluded_suffixes = (".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".dump", ".log", ".bak", ".swp", ".tmp")
-          excluded_names = {"id_rsa", "id_ed25519", "credentials.json", "secrets.json"}
           selected = []
           for item in raw.split(b"\0"):
               if not item:
                   continue
               name = os.fsdecode(item)
-              p = pathlib.PurePosixPath(name)
-              parts = p.parts
-              if not parts or any(x in excluded_parts for x in parts):
+              path = pathlib.PurePosixPath(name)
+              if not path.parts or path.parts[0] != "server":
                   continue
-              if any(x == ".env" or x.startswith(".env.") for x in parts):
+              if path.name.endswith(".test.js") or "test-fixtures" in path.parts or "__tests__" in path.parts:
                   continue
-              if any("backup" in x.lower() or x.startswith(".worktree") for x in parts):
+              if path.name.endswith((".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".dump", ".log", ".bak", ".swp", ".tmp")):
                   continue
-              base = p.name.lower()
-              if base in excluded_names or base.endswith(excluded_suffixes):
+              if path.name == ".env" or path.name.startswith(".env."):
                   continue
               try:
                   mode = os.lstat(name).st_mode
@@ -99,76 +179,74 @@ jobs:
               if stat.S_ISREG(mode):
                   selected.append(name)
           if not selected:
-              raise SystemExit("Refusing to package an empty release.")
-          pathlib.Path("release/files.list0").write_bytes(
+              raise SystemExit("Refusing to package an empty server release.")
+          pathlib.Path("release/server-files.list0").write_bytes(
               b"\0".join(os.fsencode(x) for x in selected) + b"\0"
           )
-          print(f"Selected {len(selected)} tracked regular files.")
+          print(f"Selected {len(selected)} server business files; bot source is not present in this repository.")
           PY
-          tar --create --gzip --file release/qtdns-source.tar.gz --null --files-from release/files.list0 --owner=0 --group=0 --numeric-owner
+          tar --create --gzip --file release/qtdns-server.tar.gz --null --files-from release/server-files.list0 --owner=0 --group=0 --numeric-owner
 
           python3 - <<'PY'
           import hashlib, json, pathlib, subprocess, os
-          archive = pathlib.Path("release/qtdns-source.tar.gz")
+          archive = pathlib.Path("release/qtdns-server.tar.gz")
           digest = hashlib.sha256(archive.read_bytes()).hexdigest()
           tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
-          count = len([x for x in pathlib.Path("release/files.list0").read_bytes().split(b"\0") if x])
+          count = len([x for x in pathlib.Path("release/server-files.list0").read_bytes().split(b"\0") if x])
           manifest = {
               "repository": "Zhouzhou198871/QTDNS",
               "branch": "main",
               "commitSha": os.environ["GITHUB_SHA"],
               "treeSha": tree,
+              "artifactType": "server-business-code-only",
+              "includesBot": False,
               "archiveSha256": digest,
               "fileCount": count,
               "nodeVersion": "22.19.0"
           }
-          pathlib.Path("release/manifest.json").write_text(
-              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
-          )
+          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"archive_sha256={digest}\n")
           print(json.dumps(manifest))
           PY
 
-      - name: Upload immutable artifact
+      - name: Upload immutable server artifact
         id: upload
         uses: actions/upload-artifact@v4
         with:
-          name: qtdns-release-${{ github.sha }}
+          name: qtdns-server-release-${{ github.sha }}
           path: |
-            release/qtdns-source.tar.gz
+            release/qtdns-server.tar.gz
             release/manifest.json
           if-no-files-found: error
           retention-days: 14
 
-  deploy:
-    name: Notify existing 209 internal deployment API (template)
-    needs: [build, package]
-    if: ${{ needs.build.result == 'success' && needs.package.result == 'success' }}
+  notify-209:
+    name: Notify existing 209 deployment API (template)
+    needs: backend
+    if: ${{ needs.backend.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # TEMPLATE ONLY: confirm the existing server API's exact auth header and JSON
-      # field names before enabling this in production. The Authorization: Bearer
-      # header and commitSha/artifactUrl/artifactSha256 body below are placeholders,
-      # not a claim about the server's implemented contract. Do not add DO/CF tokens
-      # to GitHub; those remain exclusively on the 209 server.
-      - name: Call existing 209 deployment API (contract must be confirmed)
+      # TEMPLATE ONLY: the method, authentication header and payload field contract
+      # must match the existing 209 internal API implementation. Authorization: Bearer
+      # and the JSON keys below are placeholders, not a verified production contract.
+      - name: Call existing 209 internal deployment API
         shell: bash
         env:
           QTDNS_UPDATE_API_URL: ${{ secrets.QTDNS_UPDATE_API_URL }}
           QTDNS_UPDATE_API_KEY: ${{ secrets.QTDNS_UPDATE_API_KEY }}
           GIT_COMMIT_SHA: ${{ github.sha }}
-          ARTIFACT_DOWNLOAD_URL: ${{ needs.package.outputs.artifact_url }}
-          ARTIFACT_SHA256: ${{ needs.package.outputs.archive_sha256 }}
+          ARTIFACT_DOWNLOAD_URL: ${{ needs.backend.outputs.artifact_url }}
+          ARTIFACT_SHA256: ${{ needs.backend.outputs.archive_sha256 }}
         run: |
           set -euo pipefail
           if [[ -z "$QTDNS_UPDATE_API_URL" || -z "$QTDNS_UPDATE_API_KEY" ]]; then
-            echo "::notice::Deployment API call skipped: configure QTDNS_UPDATE_API_URL and QTDNS_UPDATE_API_KEY after confirming the server API contract."
+            echo "::notice::209 deployment API notification skipped because its two secrets are not configured."
             exit 0
           fi
           if [[ -z "$ARTIFACT_DOWNLOAD_URL" || -z "$ARTIFACT_SHA256" ]]; then
-            echo "::error::Artifact URL or SHA256 output is missing; refusing deployment API call."
+            echo "::error::Server artifact URL or SHA256 is missing; refusing notification."
             exit 1
           fi
           payload="$(python3 - <<'PY'
@@ -180,8 +258,8 @@ jobs:
           }))
           PY
           )"
-          # Replace the placeholder Authorization header and JSON keys above
-          # with the exact contract implemented by the existing 209 HTTP API.
+          # TEMPLATE ONLY: align HTTP method, auth header and body fields with
+          # the existing 209 API contract before production use.
           curl --fail-with-body --silent --show-error \
             --request POST "$QTDNS_UPDATE_API_URL" \
             --header "Authorization: Bearer $QTDNS_UPDATE_API_KEY" \

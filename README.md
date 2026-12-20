@@ -46,39 +46,38 @@ MOCK 覆盖报价、模拟支付、注册确认、异步轮询、失败回滚、
 
 监控 API：`GET/POST /api/v1/monitoring`、`PATCH/DELETE /api/v1/monitoring/{id}`、`POST /api/v1/monitoring/{id}/check`、`GET /api/v1/monitoring/{id}/report`、`POST /api/v1/monitoring/alerts/{alertId}/ack`、`POST /api/v1/monitoring/alerts/{alertId}/retry`。
 
-## CI 构建与部署
+## 部署架构与自动化流程
 
-GitHub Actions 在 `main` push 或手动 `workflow_dispatch` 时，使用 Node.js 22.19.0 执行 `npm run check`、`npm test`、`npm run build`，随后生成源码归档、SHA256 摘要、commit SHA 和 manifest，并上传不可变 Artifact。只有 Build 与 Package 两个 job 均成功，后续部署 API 模板步骤才会执行。
+### 域名与运行边界
 
-### 209 内部部署 API
+- `dns.lynli.me`：Cloudflare Pages 静态站点，直接发布仓库根目录现有 `index.html`、JavaScript、CSS 及静态资源，不执行前端编译。浏览器端 API 请求目标为 `https://svc.lynli.me`。
+- `svc.lynli.me`：指向 209 服务器，承载 QTDNS 后端 API。当前仓库没有 bot 机器人源码；bot 源码入库后，将与后端一起在 209 服务器运行常驻进程，不迁移至 Cloudflare 无状态运行环境。
+- `assets.lynli.me`：DigitalOcean Spaces 对象存储与 Cloudflare CDN 使用的资源域名。Spaces 上传请求继续使用 DigitalOcean Spaces 原生 endpoint；预签名 URL 使用 `assets.lynli.me` 作为签名 Host。
 
-Workflow 通过以下 GitHub Actions Secrets 读取 209 内部部署 API 的地址与鉴权密钥：
+前端、后端源码统一托管于本仓库。bot 业务源码尚未入库，因此当前版本制品不包含 bot。
 
-- `QTDNS_UPDATE_API_URL`：209 内部部署 HTTP API 完整地址。
-- `QTDNS_UPDATE_API_KEY`：该 API 的调用鉴权密钥。
+### GitHub Actions
 
-Workflow 当前的 HTTP 请求是**接口模板，不代表已经匹配服务器真实 API 契约**。模板暂用 `Authorization: Bearer` Header，以及 `commitSha`、`artifactUrl`、`artifactSha256` JSON 字段。正式启用前，必须对照 209 已有 API 的真实要求，补齐/替换鉴权 Header、请求方法和 Body 字段；未确认前不得将模板视为生产可用部署链路。Artifact 下载地址还必须确保服务器端现有 API 具备访问权限，特别是私有仓库的 Artifact 需要相应授权。
+Workflow 文件：`.github/workflows/qtdns-main-pipeline.yml`。
 
-GitHub 侧**不得配置** DigitalOcean 或 Cloudflare Token。DO/CF 凭据只保留在 209 服务器现有环境配置中，由 209 已有内部服务调用 DigitalOcean API 和 Cloudflare API，自动完成 Spaces 自定义域名 `assets.lynli.me` 及 Cloudflare DNS CNAME 配置；按当前部署架构，无需人工登录 DO/Cloudflare 网页后台，也无需 SSH 终端。本仓库不新增服务器接收器、Runner、部署脚本、systemd 单元或 sudoers 配置。
+触发条件为 `main` 分支 push 和 `workflow_dispatch`。前端与后端两个主 Job 并行运行，均固定 Node.js 22.19.0：
 
-生产服务器程序与 `/opt/qtdns/.env` 不属于本次仓库变更范围。旧部署 workflow 已退役为 no-op，Runner 文档已标记废弃，旧 Webhook 部署文档保持删除。
+1. **Cloudflare Pages Job**：从仓库根目录筛选并复制现有静态资源后直接部署至 Pages 项目 `qtdns-dns-lynli-me`，绑定 `dns.lynli.me`。此 Job 不访问 209 服务器，不执行前端编译。
+2. **Server Job**：运行 `npm run check`、`npm test`、`npm run build`；随后仅将当前仓库 `server/` 目录中的业务源码打包，生成 release manifest、commit SHA 和 SHA256 摘要，并上传不可变 Artifact。测试文件、bot 源码和仓库其他目录不进入当前 server Artifact。
+3. **209 通知 Job**：仅在 Server Job 的检查、测试、构建、打包和 Artifact 上传全部成功后运行。向现有 209 内部部署 API 模板传递 `commitSha`、`artifactUrl`、`artifactSha256`。两个 API Secret 缺失时自动跳过。该调用目前是模板，HTTP 方法、鉴权 Header、请求体字段及 Artifact 下载授权必须与服务器真实 API 契约一致后，才代表可用的生产部署通知链路。
 
-## 测试与部署
+### GitHub Actions Secrets
 
-统一使用 Node.js 20+ 与仓库根目录的 npm 脚本：
+- `CLOUDFLARE_API_TOKEN`：Cloudflare Pages 项目发布及自定义域名绑定 API 授权。
+- `CLOUDFLARE_ACCOUNT_ID`：Cloudflare 账户标识。
+- `QTDNS_UPDATE_API_URL`：209 现有内部部署 API 地址。
+- `QTDNS_UPDATE_API_KEY`：209 现有内部部署 API 调用凭据。
 
-```bash
-npm run check
-npm test
-npm run build
-```
+机器人 Token、DigitalOcean Spaces Access Key/Secret、数据库密钥及后端运行时密钥仅保存在 209 服务器本地环境，不进入 GitHub。Cloudflare Pages Job 使用的 Pages 发布凭据仅用于该静态站点工作流。
 
-- `npm run check`：递归语法检查仓库内 JavaScript 源码（排除依赖、构建产物和 Git 元数据）。
-- `npm test`：运行根目录与 `server/` 测试，再按 `workers/mail/package-lock.json` 安装锁定依赖并运行邮件 Worker 测试。
-- `npm run build`：执行完整语法检查与全量测试；本项目无前端打包产物，不伪造独立编译步骤。
+### 基础设施职责
 
-API systemd：qtdns-api.service；Caddy：qtdns-web.service；站点：https://dns.lynli.me
-SafeW/Telegram 菜单入口 URL：https://dns.lynli.me/
+Spaces、自定义资源域名及 CDN/DNS 相关基础设施配置由 209 服务器内部服务调用 DigitalOcean 与 Cloudflare 官方 API 完成。后端与 bot 的常驻运行环境位于 209；Cloudflare Pages 仅承载静态前端。
 
 ## 邮件服务接入
 
