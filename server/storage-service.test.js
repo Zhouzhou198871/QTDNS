@@ -27,3 +27,30 @@ test("object storage reservations enforce quota concurrently and uploads are pri
  assert.equal(await service.listObjects("other-user","s1").then(()=>false,e=>e.status===404),true);
  const alerts=[];await service.recordUsageEvent({eventId:"alert-80",storageId:"s1",bytes:16*1024*1024,direction:"upload"});await service.recordUsageEvent({eventId:"alert-90",storageId:"s1",bytes:2*1024*1024,direction:"upload"});const at100=await service.recordUsageEvent({eventId:"alert-100",storageId:"s1",bytes:2*1024*1024,direction:"upload"});alerts.push(...at100.alerts);assert.ok(alerts.some(a=>a.threshold===100));
 });
+
+test("storage catalog exposes only verified USD products with complete billing specifications",async()=>{
+ const catalogProvider={id:"test-catalog",getPlans:async()=>({verified:true,plans:[
+  {id:"real-monthly",name:"Verified plan",verified:true,available:true,status:"available",price:{amount:"2.50",currency:"USD",period:"month"},capacity:{bytes:1073741824},traffic:{bytes:5368709120},description:"Verified description",singleFileMaxBytes:10485760,features:["private-access"]},
+  {id:"unverified",name:"Unverified plan",verified:false,available:true,status:"available",price:{amount:"0.99",currency:"USD",period:"month"},capacity:{bytes:1073741824},traffic:{bytes:5368709120}},
+  {id:"missing-traffic",name:"Incomplete plan",verified:true,available:true,status:"available",price:{amount:"1.00",currency:"USD",period:"month"},capacity:{bytes:1073741824}}
+ ]})};
+ const service=createStorageService({env:{},catalogProvider});
+ const result=await service.plans();
+ assert.equal(result.currency,"USD");assert.equal(result.available,true);assert.equal(result.plans.length,1);
+ assert.equal(result.plans[0].id,"real-monthly");assert.equal(result.plans[0].price.amount,"2.50");
+ assert.equal(result.plans[0].capacity.bytes,1073741824);assert.equal(result.plans[0].traffic.bytes,5368709120);
+ assert.equal(result.plans[0].singleFileMaxBytes,10485760);
+});
+test("storage catalog remains unavailable when no product is explicitly verified",async()=>{
+ const service=createStorageService({env:{},catalogProvider:{getPlans:async()=>({verified:false,plans:[{id:"demo",name:"Demo",verified:true,price:{amount:"9.99",currency:"USD",period:"month"},capacity:{bytes:1024},traffic:{bytes:0}}]})}});
+ const result=await service.plans();assert.equal(result.available,false);assert.deepEqual(result.plans,[]);assert.equal(result.reason,"NO_VERIFIED_USD_PRODUCTS");
+});
+test("storage object operations reject non-user-scoped prefixes",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-prefix-")),stateFile=path.join(dir,"state.json");
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ await fs.writeFile(stateFile,JSON.stringify({version:1,spaces:{s1:{id:"s1",userId:"u1",name:"test",prefix:"other/u1/s/s1/",quotaBytes:20*1024*1024,usedBytes:0,status:"active",writeDisabled:false}}}));
+ const provider={enabled:true,bucket:"private",listObjects:async()=>[],listObjectsPage:async()=>({objects:[],nextCursor:null,hasMore:false}),putObject:async()=>({}),deleteObject:async()=>true};
+ const service=createStorageService({env:{ENABLE_OBJECT_STORAGE:"true",ENABLE_STORAGE_UPLOADS:"true"},stateFile,provider});
+ await assert.rejects(()=>service.listObjects("u1","s1"),e=>e.status===409&&e.message==="STORAGE_PREFIX_INVALID");
+ await assert.rejects(()=>service.reserveUpload("u1","s1",{bytes:1,idempotencyKey:"reserve-prefix-00001"}),e=>e.status===409&&e.message==="STORAGE_PREFIX_INVALID");
+});

@@ -39,7 +39,7 @@ node --check app.js
 node --check server/index.js
 node --check server/spaceship.js
 node --check server/payment.js
-node --test server/index.test.js
+node --test server/index.test.js server/storage-service.test.js
 
 API systemd：qtdns-api.service；Caddy：qtdns-web.service；站点：https://dns.lynli.me
 SafeW/Telegram 菜单入口 URL：https://dns.lynli.me/

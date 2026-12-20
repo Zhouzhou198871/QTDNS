@@ -532,7 +532,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=87'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=89'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -606,5 +606,50 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=70"));assert.ok(html.includes("app.js?v=87"));assert.ok(app.includes("2026.12.20-browser-auth-r1"));
+ assert.ok(html.includes("styles.css?v=70"));assert.ok(html.includes("app.js?v=89"));assert.ok(app.includes("2026.12.20-storage-catalog-r2"));
+});
+
+test("storage catalog details are card-accessible and never expose a purchase CTA before release",()=>{
+ const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),storageCss=fs.readFileSync("storage-console.css","utf8");
+ assert.ok(app.includes('"暂无已核实的可售商品"'));
+ assert.ok(app.includes('"暂未开放 · 敬请期待"'));
+ assert.ok(app.includes('card.setAttribute("role","button")'));
+ assert.ok(app.includes('card.addEventListener("keydown"'));
+ assert.ok(app.includes('"查看商品详情："'));
+ assert.ok(app.includes('"查看体验规则"'));
+ assert.equal(app.includes('"创建订单"'),false);
+ assert.ok(app.includes('productDialog.showModal()'));
+ assert.ok(app.includes('id="storageProductDialog"'));
+ assert.ok(html.includes("storage-console.css?v=2"));
+ assert.ok(html.includes("app.js?v=89"));
+ assert.ok(app.includes("2026.12.20-storage-catalog-r2"));
+});
+test("storage upload validates all selected files before transfer and reports progress and recoverable states",()=>{
+ const app=fs.readFileSync("app.js","utf8"),storageCss=fs.readFileSync("storage-console.css","utf8");
+ assert.ok(app.includes('const maxBytes=Number(f.maxUploadBytes||20971520),invalid=selectedFiles.find'));
+ assert.ok(app.includes('xhr.upload.onprogress'));
+ assert.ok(app.includes('state.dataset.state="uploading"'));
+ assert.ok(app.includes('state.dataset.state="error"'));
+ assert.ok(app.includes('当前目录暂无文件。'));
+ assert.ok(app.includes('可点击“刷新文件”重试。'));
+ assert.ok(app.includes('当前浏览器暂不支持拖拽上传'));
+ assert.ok(storageCss.includes(".storage-file-state[data-state=\"error\"]"));
+});
+test("storage console mobile controls and product details remain scrollable above SafeW safe areas",()=>{
+ const storageCss=fs.readFileSync("storage-console.css","utf8");
+ assert.ok(storageCss.includes("min-height:48px"));
+ assert.ok(storageCss.includes("env(safe-area-inset-bottom)"));
+ assert.ok(storageCss.includes("100dvh"));
+ assert.ok(storageCss.includes("overscroll-behavior:contain"));
+ assert.ok(storageCss.includes("#storageProductDialogBody"));
+ assert.ok(storageCss.includes("focus-visible"));
+});
+
+test("storage usage never substitutes an unverified quota when the API omits it",()=>{
+ const app=fs.readFileSync("app.js","utf8");
+ assert.ok(app.includes('quota=items.reduce((n,x)=>n+Number(x.quotaBytes||0),0)'));
+ assert.ok(app.includes('"配额信息暂未返回"'));
+ assert.ok(app.includes('"配额暂未返回"'));
+ assert.ok(app.includes("代码预留的基础额度参考为 20 MB"));
+ assert.equal(app.includes('quotaBytes||20971520'),false);
 });
