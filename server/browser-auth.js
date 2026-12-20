@@ -55,9 +55,9 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     if (!emailConfigured || typeof mailService.status !== "function") return false;
     try {
       const status = await mailService.status(userId);
-      return status.ready === true ||
-        status.channels?.self_host_smtp?.diagnostics?.networkReady === true ||
-        status.hostedTransport?.domainVerified === true;
+      if (status.ready === true) return true;
+      if (status.transport === "postfix") return status.channels?.self_host_smtp?.diagnostics?.networkReady === true;
+      return status.transport !== "none" && status.hostedTransport?.domainVerified === true;
     } catch {
       return false;
     }
