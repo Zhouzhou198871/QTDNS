@@ -135,7 +135,7 @@ test("Resend transactional mode serves both registration and password-reset code
   assert.equal(registerCode.status, 202);
   assert.equal(delivered[0].from, "Boss@lynli.me");
   assert.match(delivered[0].subject, /注册验证码/);
-  const code = delivered[0].text.match(/是 (\\d{6})/)[1];
+  const code = delivered[0].text.match(/是 (\d{6})/)[1];
   const registered = await call("POST", "/api/v1/auth/email/register", { email: "person@gmail.com", code, password: "correct-horse-battery" });
   assert.equal(registered.status, 201);
   const resetCode = await call("POST", "/api/v1/auth/password/reset/code", { email: "person@gmail.com" });
