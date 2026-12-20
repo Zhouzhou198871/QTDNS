@@ -31,13 +31,26 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
   const originalTextNodes = new WeakMap();
   function translateTextNode(node, language) {
     if (!node || node.nodeType !== Node.TEXT_NODE) return;
-    if (!originalTextNodes.has(node)) originalTextNodes.set(node, node.nodeValue);
-    const original = originalTextNodes.get(node);
+    let state = originalTextNodes.get(node);
+    if (!state) {
+      state = { original: node.nodeValue, rendered: null };
+      originalTextNodes.set(node, state);
+    } else if (state.rendered !== null && node.nodeValue !== state.rendered) {
+      // The application replaced this text after the previous translation.
+      state.original = node.nodeValue;
+      state.rendered = null;
+    }
+    const original = state.original;
     const key = original.trim();
     if (!key) return;
-    const translated = translations[key];
-    if (language === "en" && translated) node.nodeValue = original.replace(key, translated);
-    else node.nodeValue = original;
+    const translated = language === "en" ? (translations[key] || original) : original;
+    const nextValue = language === "en" && translated !== original ? original.replace(key, translated) : original;
+    if (node.nodeValue !== nextValue) {
+      state.rendered = nextValue;
+      node.nodeValue = nextValue;
+    } else {
+      state.rendered = nextValue;
+    }
   }
   function applyLanguage(language) {
     const selected = language === "en" ? "en" : "zh";
