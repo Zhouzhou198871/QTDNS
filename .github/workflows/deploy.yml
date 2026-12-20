@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in index.html styles.css app.js config.js cloud-console.js cloud-console.css ssl-console.js ssl-console.css storage-console.css static-sites-dashboard.js server/static-sites.js server/monitoring.js server/ai-service.js server/acme-provider.js server/acme-staging.js public/assets/qtdns-icon.svg public/assets/qtdns-bot-avatar.svg; do
+          for file in index.html styles.css app.js config.js cloud-console.js cloud-console.css ssl-console.js ssl-console.css storage-console.css static-sites-dashboard.js server/static-sites.js server/monitoring.js server/transactional-mail.js server/transactional-mail.test.js server/ai-service.js server/acme-provider.js server/acme-staging.js public/assets/qtdns-icon.svg public/assets/qtdns-bot-avatar.svg; do
             test -s "$file"
           done
           node --check app.js
@@ -32,6 +32,7 @@ jobs:
           node --check server/storage-service.js
           node --check server/static-sites.js
           node --check server/monitoring.js
+          node --check server/transactional-mail.js
           node --check server/ai-service.js
           node --check server/acme-provider.js
           node --check server/acme-staging.js
@@ -41,7 +42,7 @@ jobs:
           npm ci --prefix workers/mail
           node --check workers/mail/src/index.js
           node --test workers/mail/src/index.test.js
-          node --test app.test.js server/browser-auth.test.js server/index.test.js server/storage-service.test.js server/email-provider.test.js server/static-sites.test.js server/monitoring.test.js server/ai-service.test.js
+          node --test app.test.js server/browser-auth.test.js server/index.test.js server/storage-service.test.js server/email-provider.test.js server/static-sites.test.js server/monitoring.test.js server/transactional-mail.test.js server/ai-service.test.js
           git diff --check
           if grep -Ein '官方接口|官方转入请求|注册商|注册局|上游|Spaceship|Namecheap|模拟环境|内部账本|白名单豁免|https?://t\.me|\b401\b|\bVercel\b|\bGitHub\b|智谱|\bZhipu\b|\bGLM\b|\bCloudflare\b|\bDNSHE\b|\bWorker\b|\bD1\b|\bR2\b' index.html app.js config.js styles.css cloud-console.js cloud-console.css ssl-console.js ssl-console.css; then
             echo "::error::Customer-facing copy scan failed."
