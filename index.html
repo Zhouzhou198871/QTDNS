@@ -45,6 +45,19 @@
 <button class="browser-auth-submit" type="submit" id="browserEmailSubmit" disabled>验证并创建账户</button>
 </form>
 </section>
+<section class="browser-auth-panel browser-recovery-panel" id="browserRecoveryPanel" hidden>
+<button type="button" class="browser-auth-back" id="backToBrowserLogin">← 返回登录</button>
+<p class="recovery-intro">输入注册邮箱，获取验证码后即可重新设置账户密码。</p>
+<form id="passwordRecoveryForm" novalidate>
+<label for="recoveryEmail">注册邮箱</label><input id="recoveryEmail" type="email" autocomplete="email" maxlength="254" placeholder="请输入注册邮箱" required>
+<div class="recovery-code-row"><label for="recoveryCode">邮箱验证码</label><button type="button" id="sendRecoveryCode" disabled>发送验证码</button></div>
+<input id="recoveryCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="输入 6 位验证码" required>
+<label for="recoveryPassword">设置新密码</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="设置新密码（8–128位）" required>
+<label for="recoveryPasswordConfirm">确认新密码</label><input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="请再次输入新密码" required>
+<p id="passwordRecoveryStatus" class="recovery-status" role="status" aria-live="polite"></p>
+<button type="submit" id="submitPasswordRecovery" class="browser-auth-submit" disabled>确认重置密码</button>
+</form>
+</section>
 <p class="browser-auth-status" id="browserAuthStatus" role="status" aria-live="polite"></p>
 <div class="browser-auth-legal-links" aria-label="合规与安全说明"><button type="button" data-legal="privacy">隐私政策</button><span>·</span><button type="button" data-legal="terms">服务条款</button><span>·</span><button type="button" data-legal="safety">安全提示与免责声明</button></div>
 <footer class="browser-auth-footer"><small>© 2026 晴天域礼 版权所有</small></footer>
@@ -227,7 +240,6 @@
 <button class="tab" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>我的</span></button>
 </nav>
 
-<dialog class="legal-dialog recovery-dialog" id="passwordRecoveryDialog" aria-labelledby="passwordRecoveryTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="passwordRecoveryTitle">找回账户密码</h2><button type="button" class="dialog-close" id="closePasswordRecovery" aria-label="关闭">×</button></div><div class="legal-dialog-body recovery-dialog-body" tabindex="0"><form id="passwordRecoveryForm" novalidate><label for="recoveryEmail">注册邮箱</label><input id="recoveryEmail" type="email" autocomplete="email" maxlength="254" placeholder="请输入注册邮箱" required><div class="recovery-code-row"><label for="recoveryCode">邮箱验证码</label><button type="button" id="sendRecoveryCode" disabled>发送验证码</button></div><input id="recoveryCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="输入 6 位验证码" required><label for="recoveryPassword">设置新密码</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="设置新密码（8–128位）" required><label for="recoveryPasswordConfirm">确认新密码</label><input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="请再次输入新密码" required><p id="passwordRecoveryStatus" class="recovery-status" role="status" aria-live="polite"></p><button type="submit" id="submitPasswordRecovery" class="browser-auth-submit" disabled>确认重置密码</button></form></div></div></dialog>
 <dialog class="legal-dialog" id="unsupportedEmailDialog" aria-labelledby="unsupportedEmailTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="unsupportedEmailTitle">邮箱暂不支持</h2><button type="button" class="dialog-close" id="closeUnsupportedEmailDialog" aria-label="关闭">×</button></div><div class="legal-dialog-body" tabindex="0"><p>当前支持谷歌、微软、腾讯、网易、苹果、雅虎、新浪、搜狐等公共邮箱，以及 lynli.me 自有域名邮箱注册账户。</p></div><div class="legal-dialog-actions"><button type="button" id="confirmUnsupportedEmailDialog">我知道了</button></div></div></dialog>
 <dialog class="legal-dialog" id="legalDialog" aria-labelledby="legalDialogTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="legalDialogTitle">用户服务协议</h2><button type="button" class="dialog-close" id="closeLegalDialog" aria-label="关闭">×</button></div><div class="legal-dialog-body" id="legalDialogBody" tabindex="0"></div><div class="legal-dialog-actions"><button type="button" id="confirmLegalDialog">我知道了</button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
