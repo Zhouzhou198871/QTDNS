@@ -46,6 +46,10 @@ MOCK 覆盖报价、模拟支付、注册确认、异步轮询、失败回滚、
 
 监控 API：`GET/POST /api/v1/monitoring`、`PATCH/DELETE /api/v1/monitoring/{id}`、`POST /api/v1/monitoring/{id}/check`、`GET /api/v1/monitoring/{id}/report`、`POST /api/v1/monitoring/alerts/{alertId}/ack`、`POST /api/v1/monitoring/alerts/{alertId}/retry`。
 
+## CI 构建与部署状态
+
+由于目前无法登录生产服务器终端，仓库当前 **仅由 GitHub Actions 执行 Build + Package，不配置自动部署，也不会向服务器发送 Webhook 请求**。main 分支构建成功后，压缩包与 manifest 会保存在对应 GitHub Actions 运行的 Artifact（保留期由 workflow 配置）；新版代码不会自动落到 209 服务器。后续服务器更新只能等待具备终端访问条件后，再人工部署。生产服务器现有程序和 `/opt/qtdns/.env` 不在本次变更范围内。
+
 ## 测试与部署
 
 统一使用 Node.js 20+ 与仓库根目录的 npm 脚本：
