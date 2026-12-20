@@ -32,7 +32,7 @@
 <form id="browserEmailForm" novalidate>
 <label for="browserEmail">邮箱地址</label>
 <div class="browser-register-email-row"><input id="browserEmail" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" required><button id="sendBrowserEmailCode" type="button" disabled>获取验证码</button></div>
-<p class="browser-register-hint">请使用平台支持的邮箱域名注册。</p>
+
 <label for="browserEmailCode">邮箱验证码</label>
 <input id="browserEmailCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="输入 6 位验证码" pattern="[0-9]{6}" required>
 <label for="browserRegisterPassword">设置账户密码</label>
@@ -191,11 +191,12 @@
 </nav>
 
 <dialog class="legal-dialog recovery-dialog" id="passwordRecoveryDialog" aria-labelledby="passwordRecoveryTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="passwordRecoveryTitle">找回账户密码</h2><button type="button" class="dialog-close" id="closePasswordRecovery" aria-label="关闭">×</button></div><div class="legal-dialog-body recovery-dialog-body" tabindex="0"><p class="recovery-intro">验证注册邮箱后即可设置新密码。</p><form id="passwordRecoveryForm" novalidate><label for="recoveryEmail">注册邮箱</label><input id="recoveryEmail" type="email" autocomplete="email" maxlength="254" placeholder="请输入注册邮箱" required><div class="recovery-code-row"><label for="recoveryCode">邮箱验证码</label><button type="button" id="sendRecoveryCode" disabled>发送验证码</button></div><input id="recoveryCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="输入 6 位验证码" required><label for="recoveryPassword">设置新密码</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="请输入新密码" required><small class="recovery-field-hint">至少8位，最多128位</small><label for="recoveryPasswordConfirm">确认新密码</label><input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="请再次输入新密码" required><p id="passwordRecoveryStatus" class="recovery-status" role="status" aria-live="polite"></p><button type="submit" id="submitPasswordRecovery" class="browser-auth-submit" disabled>确认重置密码</button></form></div></div></dialog>
+<dialog class="legal-dialog" id="unsupportedEmailDialog" aria-labelledby="unsupportedEmailTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="unsupportedEmailTitle">邮箱暂不支持</h2><button type="button" class="dialog-close" id="closeUnsupportedEmailDialog" aria-label="关闭">×</button></div><div class="legal-dialog-body" tabindex="0"><p>当前仅支持使用：谷歌、微软、腾讯、网易、苹果、雅虎、新浪、搜狐或EDU教育邮箱等公共邮箱注册账户。</p></div><div class="legal-dialog-actions"><button type="button" id="confirmUnsupportedEmailDialog">我知道了</button></div></div></dialog>
 <dialog class="legal-dialog" id="legalDialog" aria-labelledby="legalDialogTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="legalDialogTitle">用户服务协议</h2><button type="button" class="dialog-close" id="closeLegalDialog" aria-label="关闭">×</button></div><div class="legal-dialog-body" id="legalDialogBody" tabindex="0"></div><div class="legal-dialog-actions"><button type="button" id="confirmLegalDialog">我知道了</button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=9"></script>
 <script src="./cloud-console.js?v=12"></script>
 <script src="./static-sites-dashboard.js?v=6"></script>
-<script src="./app.js?v=94"></script>
+<script src="./app.js?v=95"></script>
 <script src="./ssl-console.js?v=4"></script>
 </body></html>
