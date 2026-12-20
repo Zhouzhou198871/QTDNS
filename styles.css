@@ -513,12 +513,12 @@ main { width: min(100%, 680px); margin: 0 auto; padding: 18px 16px 30px; }
 .legal-links button { padding: 0; border: 0; background: transparent; color: var(--brand); font: inherit; line-height: inherit; }
 .legal-links button:focus-visible, .legal-menu button:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .legal-footer-me { margin-top: 18px; }
-.legal-dialog { width: min(100% - 28px, 560px); max-width: 560px; max-height: min(82dvh, 760px); padding: 0; overflow: hidden; border: 0; border-radius: 20px; background: transparent; color: var(--ink); box-shadow: 0 22px 70px rgb(18 32 56 / 25%); }
+.legal-dialog { width: min(100% - 28px, 560px); max-width: 560px; max-height: min(90dvh, 780px); padding: 0; overflow: hidden; border: 0; border-radius: 20px; background: transparent; color: var(--ink); box-shadow: 0 22px 70px rgb(18 32 56 / 25%); }
 .legal-dialog::backdrop { background: rgb(13 24 42 / 48%); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
-.legal-dialog-panel { display: flex; max-height: min(82dvh, 760px); flex-direction: column; overflow: hidden; border-radius: 20px; background: var(--surface); }
+.legal-dialog-panel { display: flex; max-height: min(90dvh, 780px); flex-direction: column; overflow: hidden; border-radius: 20px; background: var(--surface); }
 .legal-dialog-heading { display: flex; min-height: 58px; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
 .legal-dialog-heading h2 { margin: 0; font-size: 17px; font-weight: 750; }
-.legal-dialog-heading .dialog-close { flex: none; }
+.legal-dialog-heading .dialog-close { width:48px; height:48px; min-width:48px; min-height:48px; flex:none; }
 .legal-dialog-body { min-height: 90px; padding: 5px 18px 16px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .legal-copy-section { padding: 11px 0 2px; }
 .legal-copy-section h3 { margin: 0 0 5px; color: var(--ink); font-size: 13px; font-weight: 750; }
@@ -527,8 +527,8 @@ main { width: min(100%, 680px); margin: 0 auto; padding: 18px 16px 30px; }
 .legal-dialog-actions button { width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: var(--brand); color: #fff; font-size: 14px; font-weight: 750; }
 body:has(.legal-dialog[open]) { overflow: hidden; }
 @media (max-width: 480px) {
-  .legal-dialog { width: 100%; max-width: none; max-height: min(88dvh, 780px); margin: auto 0 0; border-radius: 20px 20px 0 0; }
-  .legal-dialog-panel { max-height: min(88dvh, 780px); border-radius: 20px 20px 0 0; }
+  .legal-dialog { width: 100%; max-width: none; max-height: min(90dvh, 780px); margin: auto 0 0; border-radius: 20px 20px 0 0; }
+  .legal-dialog-panel { max-height: min(90dvh, 780px); border-radius: 20px 20px 0 0; }
 }
 @supports not (height: 100dvh) { .legal-dialog, .legal-dialog-panel { max-height: 88vh; } }
 
@@ -1165,6 +1165,23 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .browser-auth-panel button{min-height:50px}
 #sendBrowserEmailCode{min-height:48px;padding:0 8px;border:0;border-radius:9px;background:#edf3ff;color:#376bd1;font-size:12px;font-weight:750}
 .browser-auth-panel .browser-auth-submit{margin-top:8px}
+.browser-auth-options{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 3px}
+.browser-auth-options .remember-password{display:flex;min-height:44px;align-items:center;gap:8px;color:#596579;font-size:12px;font-weight:650}
+.remember-password input{width:17px;height:17px;min-height:17px;margin:0;accent-color:#3468d9}
+.browser-auth-text-link,.browser-auth-register-link{border:0;background:transparent;color:#3468d9;font:inherit;font-size:12px;font-weight:750}
+.browser-auth-text-link{min-height:44px;padding:0 2px}
+.browser-login-challenge{display:grid;gap:6px;margin:3px 0 0;padding:10px 11px;border:1px solid #e3e9f2;border-radius:12px;background:#f8faff}
+.browser-login-challenge-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px}
+.browser-login-challenge-head label{font-size:12px;font-weight:750}
+.browser-login-challenge-head span{color:#8b6b32;font-size:10px}
+.browser-login-challenge-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 64px;align-items:center;gap:7px}
+.browser-login-challenge-row strong{color:#27354d;font-size:13px}
+.browser-login-challenge-row input{min-height:42px;padding:0 9px;font-size:13px}
+.browser-login-challenge-row button{min-height:42px;border:1px solid #dfe5ee;border-radius:9px;background:#fff;color:#50617a;font-size:11px}
+.browser-auth-register-link{width:100%;min-height:46px;margin-top:3px}
+.browser-auth-legal-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px 8px;margin-top:12px;padding-top:10px;border-top:1px solid #edf0f5;color:#a0a8b5;font-size:11px;line-height:1.7}
+.browser-auth-legal-links button{min-height:36px;padding:0;border:0;background:transparent;color:#65799e;font:inherit;font-size:11px}
+.browser-auth-legal-links button:focus-visible,.browser-auth-text-link:focus-visible,.browser-auth-register-link:focus-visible{outline:2px solid #6b8ee4;outline-offset:3px;border-radius:5px}
 @supports(padding:max(0px)){.browser-auth{padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));}}
 @media(max-height:680px){.browser-auth{align-items:start;padding-top:max(14px,env(safe-area-inset-top));overflow-y:auto}.browser-auth-card{margin:auto 0}}
 .browser-auth-card{width:min(100%,440px);padding:clamp(24px,6vw,42px);border:1px solid rgb(222 229 240 / 85%);border-radius:24px;background:rgb(255 255 255 / 96%);box-shadow:0 24px 80px rgb(34 54 92 / 11%)}
@@ -1172,7 +1189,6 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .browser-auth-brand img{width:39px;height:39px;border-radius:12px;object-fit:cover}
 .browser-auth-brand small{display:block;margin-top:1px;color:#737f92;font-size:10px;font-weight:650}
 .browser-auth-heading{margin:34px 0 16px}
-.browser-auth-eyebrow{color:#5278c9;font-size:10px;font-weight:800;letter-spacing:.17em}
 .browser-auth-heading h1{margin:7px 0 5px;color:#172033;font-size:clamp(27px,7vw,34px);font-weight:800;letter-spacing:-.04em}
 .browser-auth-heading p{margin:0;color:#788396;font-size:13px}
 #browserEmailForm{display:grid;gap:9px}
