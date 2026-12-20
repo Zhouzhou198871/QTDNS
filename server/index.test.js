@@ -1412,3 +1412,13 @@ test("SafeW users can bind a verified notification email and receive event-based
  const state=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));
  assert.ok(state.claims["member.lynli.me"].emailReminders["7d"]);
 });
+
+test("notification email transport failures are recorded without claiming delivery",async t=>{
+ const {request}=await setup(t,{env:{NODE_ENV:"test"}});
+ const sent=await request("/api/v1/account/email/bind-code",json("POST",{email:"member@gmail.com"}));
+ assert.equal(sent.status,503);assert.equal((await sent.json()).code,"EMAIL_DELIVERY_FAILED");
+ const history=await request("/api/v1/account/email/deliveries"),data=await history.json();
+ assert.equal(history.status,200);assert.equal(data.items.length,1);
+ assert.equal(data.items[0].status,"failed");assert.equal(data.items[0].reason,"EMAIL_TRANSPORT_UNAVAILABLE");
+ assert.doesNotMatch(JSON.stringify(data),/Boss@lynli\.me|member@gmail\.com/);
+});
