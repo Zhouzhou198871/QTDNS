@@ -615,7 +615,7 @@ test("storage catalog details are card-accessible and never expose a purchase CT
  assert.ok(app.includes('"暂未开放 · 敬请期待"'));
  assert.ok(app.includes('card.setAttribute("role","button")'));
  assert.ok(app.includes('card.addEventListener("keydown"'));
- assert.ok(app.includes('"查看商品详情"'));
+ assert.ok(app.includes('"查看商品详情："'));
  assert.ok(app.includes('"查看体验规则"'));
  assert.equal(app.includes('"创建订单"'),false);
  assert.ok(app.includes('productDialog.showModal()'));
