@@ -8,7 +8,6 @@ const SESSION_COOKIE = "qtdns_web_session";
 const OAUTH_STATE_COOKIE = "qtdns_oauth_state";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
-const LOGIN_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
 const REGISTER_EMAIL_ALLOWED_DOMAINS = new Set([
@@ -120,58 +119,6 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   }
 
   function otpKey(purpose, email) { return hash(String(purpose) + ":" + email); }
-
-  function captchaSvg(value) {
-    const colors = ["#315f98", "#426f9f", "#3b668f", "#52779c", "#365f88"];
-    const glyphs = [...value].map((char, index) => {
-      const x = 13 + index * 22;
-      return `<text x="${x}" y="30" fill="${colors[index % colors.length]}" font-family="Arial,sans-serif" font-size="23" font-weight="600" letter-spacing=".2">${char}</text>`;
-    }).join("");
-    const noise = [
-      '<path d="M2 13 C34 8 68 18 114 11" stroke="#a9bfd7" stroke-opacity=".24" stroke-width="1"/>',
-      '<path d="M0 36 C35 29 76 40 116 32" stroke="#9bb4cf" stroke-opacity=".18" stroke-width="1"/>',
-      ...Array.from({length:18},(_,index)=>`<circle cx="${(index*37)%114+1}" cy="${(index*19)%40+2}" r=".65" fill="#8ea8c4" opacity=".20"/>`)
-    ].join("");
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="116" height="44" viewBox="0 0 116 44"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#edf3fa"/></linearGradient></defs><rect width="116" height="44" rx="8" fill="url(#bg)"/>${noise}${glyphs}</svg>`;
-  }
-
-  async function issueLoginChallenge(req, res) {
-    if (!authSecretReady) return json(res, 503, {code:"LOGIN_CHALLENGE_UNAVAILABLE",message:"安全验证暂不可用，请稍后重试。"});
-    const ipKey = "captcha:" + hash(clientIp(req));
-    const now = Date.now();
-    const id = crypto.randomBytes(18).toString("base64url");
-    const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-    const answer = Array.from({length:5}, () => alphabet[crypto.randomInt(0, alphabet.length)]).join("");
-    const digest = crypto.createHmac("sha256", secret).update(id + ":" + answer).digest("hex");
-    const result = await mutate(state => {
-      state.authLoginChallenges ||= {}; state.authLoginChallengeRequests ||= {};
-      const requests = (state.authLoginChallengeRequests[ipKey] || []).filter(time => now-time < 10*60*1000);
-      if (requests.length >= 30) return false;
-      state.authLoginChallengeRequests[ipKey] = [...requests, now];
-      for (const [key, item] of Object.entries(state.authLoginChallenges)) if (item.expiresAt <= now) delete state.authLoginChallenges[key];
-      state.authLoginChallenges[id] = {digest, ipKey, expiresAt:now+LOGIN_CHALLENGE_TTL_MS, attempts:0};
-      return true;
-    });
-    if (!result) return json(res, 429, {code:"LOGIN_CHALLENGE_RATE_LIMITED",message:"安全验证请求过于频繁，请稍后再试。"});
-    return json(res, 200, {challengeId:id, image:"data:image/svg+xml;base64,"+Buffer.from(captchaSvg(answer)).toString("base64"), expiresIn:LOGIN_CHALLENGE_TTL_MS/1000});
-  }
-
-  async function verifyLoginChallenge(req, body) {
-    const id = String(body.challengeId || "").slice(0,80);
-    const answer = String(body.challengeAnswer || "").trim().toUpperCase();
-    if (!id || !/^[A-Z0-9]{5}$/.test(answer)) return {error:"LOGIN_CHALLENGE_INVALID"};
-    const ipKey = "captcha:" + hash(clientIp(req));
-    return mutate(state => {
-      const item = state.authLoginChallenges?.[id];
-      if (!item) return {error:"LOGIN_CHALLENGE_EXPIRED"};
-      if (item.expiresAt <= Date.now()) { delete state.authLoginChallenges[id]; return {error:"LOGIN_CHALLENGE_EXPIRED"}; }
-      if (item.ipKey !== ipKey) { delete state.authLoginChallenges[id]; return {error:"LOGIN_CHALLENGE_INVALID"}; }
-      item.attempts += 1;
-      const expected = crypto.createHmac("sha256", secret).update(id + ":" + answer).digest("hex");
-      if (!secureEqual(item.digest, expected)) { if (item.attempts >= 5) delete state.authLoginChallenges[id]; return {error:item.attempts >= 5 ? "LOGIN_CHALLENGE_ATTEMPTS_EXCEEDED" : "LOGIN_CHALLENGE_INVALID"}; }
-      delete state.authLoginChallenges[id]; return {valid:true};
-    });
-  }
 
   function clientIp(req) {
     if (String(env.QTDNS_AUTH_TRUST_PROXY || "false") === "true") {
@@ -456,8 +403,6 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const email = normalizedEmail(body.email);
     const password = String(body.password || "");
     if (!email || !password || password.length > 128) return json(res, 400, { code: "LOGIN_INPUT_INVALID", message: "请输入有效邮箱和密码。" });
-    const challenge = await verifyLoginChallenge(req, body);
-    if (challenge.error) return json(res, challenge.error === "LOGIN_CHALLENGE_EXPIRED" ? 410 : challenge.error === "LOGIN_CHALLENGE_ATTEMPTS_EXCEEDED" ? 429 : 400, {code:challenge.error,message:challenge.error === "LOGIN_CHALLENGE_EXPIRED" ? "安全验证已过期，请刷新后重试。" : challenge.error === "LOGIN_CHALLENGE_ATTEMPTS_EXCEEDED" ? "验证尝试次数过多，请刷新后重试。" : "安全验证未通过，请重新输入。"});
     const attemptKey = hash(email + ":" + clientIp(req));
     const attempts = await mutate(state => {
       state.authLoginAttempts ||= {};
@@ -515,10 +460,6 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
         user: user ? publicUser(user) : null,
         providers: { email: emailReady, codeHost: githubReady, passwordReset: emailReady }
       });
-      return true;
-    }
-    if (req.method === "GET" && path === "/api/v1/auth/challenge") {
-      await issueLoginChallenge(req, res);
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/email/code") {
