@@ -49,8 +49,9 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   const secureCookie = String(env.QTDNS_AUTH_COOKIE_SECURE || (isProduction ? "true" : "false")) !== "false";
   const cookieSecure = secureCookie ? "; Secure" : "";
   const emailFrom = BRAND.from;
-  const resendTransactionalReady = String(env.TRANSACTIONAL_MAIL_PROVIDER || "").toLowerCase() === "resend" && Boolean(emailProvider && emailProvider.resendApiKey);
-  const emailReady = Boolean(authSecretReady && emailProvider && (emailProvider.ready || resendTransactionalReady) && !emailProvider.mock && normalizedEmail(emailFrom));
+  const resendMode = String(env.TRANSACTIONAL_MAIL_PROVIDER || "").toLowerCase() === "resend";
+  const transactionalProviderReady = resendMode ? Boolean(emailProvider && emailProvider.resendApiKey) : Boolean(emailProvider && emailProvider.ready);
+  const emailReady = Boolean(authSecretReady && emailProvider && transactionalProviderReady && !emailProvider.mock && normalizedEmail(emailFrom));
   const githubReady = Boolean(authSecretReady && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_CALLBACK_URL);
 
   function setCookie(res, name, value, maxAge) {
