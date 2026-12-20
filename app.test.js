@@ -653,6 +653,15 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(worker.includes("去领取域名 / 注册")&&worker.includes('href="/"'));
 });
 
+test("personal center shows live account asset totals and working service shortcuts",()=>{
+ assert.ok(html.includes('id="myAssetsPanel"'));
+ for(const id of ["myDomainsSummary","myServersSummary","myOrdersSummary","refreshMyAssets"])assert.ok(html.includes('id="'+id+'"'));
+ for(const key of ["servers","storage","monitoring","notifications","security"])assert.ok(html.includes('data-service="'+key+'"'));
+ assert.ok(app.includes("async function loadMyAssets"));
+ for(const endpoint of ["/api/v1/domains","/api/v1/servers","/api/v1/orders"])assert.ok(app.includes('apiRequest("'+endpoint+'")'));
+ assert.ok(app.includes('if(key==="notifications")'));
+ assert.ok(app.includes('if(key==="security")'));
+});
 test("object storage catalog shows verified products without inventing prices or quotas",()=>{
  assert.ok(html.includes('storage-console.css?v=2'));
  assert.ok(app.includes('id="storageProductList"'));
