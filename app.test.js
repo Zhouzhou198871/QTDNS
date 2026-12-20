@@ -544,7 +544,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=91'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=92'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -618,7 +618,30 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=74"));assert.ok(html.includes("app.js?v=91"));assert.ok(app.includes("2026.12.20-login-portal-compact-r4"));
+ assert.ok(html.includes("styles.css?v=75"));assert.ok(html.includes("app.js?v=92"));assert.ok(app.includes("2026.12.20-login-security-details-r5"));
+});
+
+test("login portal includes safe remember preference, recovery guidance, temporary challenge and registration shortcut",()=>{
+ assert.ok(html.includes('id="rememberBrowserPassword"'));
+ assert.ok(html.includes('data-legal="passwordRecovery"'));
+ assert.ok(html.includes('id="browserLoginChallengeQuestion"'));
+ assert.ok(html.includes("服务端防刷待接入"));
+ assert.ok(html.includes('data-auth-tab="register">还没有账号？立即注册</button>'));
+ assert.ok(app.includes('localStorage.setItem("qtdns-remember-password", String(rememberBrowserPassword.checked))'));
+ assert.ok(app.includes("数字答案正确；服务端安全校验尚待接入"));
+ assert.equal(app.includes('localStorage.setItem("password"'),false);
+ assert.equal(app.includes('localStorage.setItem("qtdns-password"'),false);
+ assert.equal(app.includes('apiRequest("/api/v1/auth/password/reset"'),false);
+ assert.equal(app.includes('apiRequest("/api/v1/auth/captcha"'),false);
+});
+
+test("login portal legal links open white-label privacy, terms and safety disclosures in a scrollable dialog",()=>{
+ for(const key of ["privacy","terms","safety"])assert.ok(html.includes('data-legal="'+key+'"'));
+ assert.ok(app.includes('safety:{title:"安全提示与免责声明"'));
+ assert.ok(app.includes('passwordRecovery:{title:"密码找回步骤"'));
+ assert.ok(css.includes(".legal-dialog-heading .dialog-close { width:48px; height:48px; min-width:48px; min-height:48px;"));
+ assert.ok(css.includes("env(safe-area-inset-bottom, 0px)"));
+ assert.ok(css.includes("overscroll-behavior: contain"));
 });
 
 test("external browser login portal omits the manual authorization card and divider",()=>{
