@@ -2,7 +2,7 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS mailboxes (
  id TEXT PRIMARY KEY, user_ref TEXT NOT NULL, address TEXT NOT NULL UNIQUE,
  domain TEXT NOT NULL, prefix TEXT NOT NULL, password_hash TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'active', capacity_bytes INTEGER NOT NULL DEFAULT 1073741824,
+ status TEXT NOT NULL DEFAULT 'active', capacity_bytes INTEGER NOT NULL DEFAULT 20971520,
  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS mailboxes_user_ref ON mailboxes(user_ref);

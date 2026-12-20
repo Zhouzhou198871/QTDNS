@@ -1178,7 +1178,7 @@ function createApiServer(options = {}) {
           else if(action==="reset-password")result=await emailProvider.resetPassword(id);
           else if(action==="upgrade"){
             const capacityBytes=Math.floor(Number(b.capacityBytes)||0),current=Number(item.capacityBytes||mailQuotaConfig.capacityBytes);
-            if(capacityBytes<current||capacityBytes>10737418240||capacityBytes<mailQuotaConfig.capacityBytes)return send(res,400,{code:"INVALID_MAIL_CAPACITY"});
+            if(capacityBytes<current||capacityBytes>10737418240||capacityBytes<1073741824)return send(res,400,{code:"INVALID_MAIL_CAPACITY"});
             if(capacityBytes===mailQuotaConfig.capacityBytes&&current===mailQuotaConfig.capacityBytes)return send(res,200,{result:{id,capacityBytes:current},replayed:true});
             const idem=String(req.headers["idempotency-key"]||"").trim();if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
             const extraGb=Math.ceil(Math.max(0,capacityBytes-mailQuotaConfig.capacityBytes)/1073741824),chargeCapacity=mailQuotaConfig.capacityBytes+extraGb*1073741824;

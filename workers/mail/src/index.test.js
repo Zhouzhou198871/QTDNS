@@ -136,6 +136,13 @@ test('mailbox capacity upgrade persists a larger quota without attachment storag
 });
 
 
+test('mailbox capacity expiry can restore the configured 20 MB default',async()=>{
+ let updated=null;
+ const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DEFAULT_CAPACITY_BYTES:'20971520',MAIL_DB:{prepare(sql){return {bind(...args){if(sql.startsWith('SELECT * FROM mailboxes'))return {first:async()=>({id:'box-1',capacity_bytes:1073741824})};if(sql.startsWith('UPDATE mailboxes SET capacity_bytes'))return {run:async()=>{updated=args[0];return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/mailboxes/box-1/upgrade',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({capacityBytes:20971520})}),env);
+ assert.equal(r.status,200);assert.equal((await r.json()).capacityBytes,20971520);assert.equal(updated,20971520);
+});
+
 test('webmail account mailbox list is scoped to the signed-in account and mailbox switching is enforced',async()=>{
  const {createHash}=await import('node:crypto');const raw='session-token',hash=createHash('sha256').update(raw).digest('hex');let switched='box-1';
  const env={MAIL_DB:{prepare(sql){return {bind(...args){if(sql.includes('JOIN mailboxes'))return {first:async()=>({id:switched,address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-1'})};if(sql.startsWith('SELECT id,address,status,capacity_bytes,created_at FROM mailboxes WHERE user_ref'))return {all:async()=>({results:[{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824},{id:'box-2',address:'two@example.com',status:'active',capacity_bytes:1073741824}]})};if(sql.startsWith('SELECT id,user_ref,status FROM mailboxes'))return {first:async()=>args[0]==='box-2'?{id:'box-2',user_ref:'account-1',status:'active'}:{id:'box-x',user_ref:'other-account',status:'active'}};if(sql.startsWith('UPDATE web_sessions SET mailbox_id'))return {run:async()=>{switched=args[0];return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}}};
@@ -173,8 +180,8 @@ test('mail API authentication accepts the dedicated white-label proxy header',as
 
 test('authenticated mailbox dashboard shows inbox, sending, mailbox capacity and account-center alias management',async()=>{
  const {createHash}=await import('node:crypto');const raw='dashboard-session',hash=createHash('sha256').update(raw).digest('hex');
- const env={MAIL_DB:{prepare(sql){return {bind(){return {first:async()=>sql.includes('JOIN mailboxes')?{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:1073741824,user_ref:'account-1'}:null};}}}}};
- const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();assert.match(html,/收件箱/);assert.match(html,/写邮件/);assert.match(html,/我的邮箱/);assert.match(html,/别名与转发/);assert.match(html,/每个邮箱默认 20MB/);assert.match(html,/href="\/"/);assert.match(html,/停用/);assert.match(html,/删除/);
+ const env={MAIL_DB:{prepare(sql){return {bind(){return {first:async()=>sql.includes('JOIN mailboxes')?{id:'box-1',address:'one@example.com',status:'active',capacity_bytes:20971520,user_ref:'account-1'}:null};}}}}};
+ const r=await worker.fetch(new Request('https://mail.example.test/',{headers:{cookie:'qtdns_mail_session='+raw}}),env);assert.equal(r.status,200);const html=await r.text();assert.match(html,/收件箱/);assert.match(html,/写邮件/);assert.match(html,/我的邮箱/);assert.match(html,/别名与转发/);assert.match(html,/每个邮箱默认 20MB/);assert.ok(html.includes("Number(box.capacity_bytes||20971520)")&&html.includes("+' MB'"));assert.match(html,/href="\/"/);assert.match(html,/停用/);assert.match(html,/删除/);
 });
 
 test('webmail mailbox lifecycle actions are tenant-scoped and delete associated data',async()=>{
