@@ -66,8 +66,9 @@ function requestPinned(target, addresses, timeoutMs = 12000) {
       lookup: (_host, _opts, cb) => cb(null, address.address, address.family)
     }, res => {
       const status = res.statusCode || 0;
-      res.resume();
-      res.on("end", () => resolve({ status }));
+      res.on("error", () => {});
+      resolve({ status });
+      res.destroy();
     });
     req.on("timeout", () => req.destroy(Error("HTTP_TIMEOUT")));
     req.on("error", reject);
