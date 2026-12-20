@@ -827,3 +827,44 @@ test("server console exposes searchable real inventory and state filters without
  assert.ok(css.includes(".server-metrics"));
  assert.ok(css.includes(".resource-facts"));
 });
+
+test("domain dashboard filters respond to actual input and select events",()=>{
+ const blockStart=app.indexOf('  const domainAssetSearch=$("#domainSearchInput")');
+ const blockEnd=app.indexOf('  const recordTools=servicePanel',blockStart);
+ assert.ok(blockStart>=0&&blockEnd>blockStart,"domain filter event handlers must exist");
+ const snippet=app.slice(blockStart,blockEnd);
+ function node(value=""){
+  return {value,textContent:"",hidden:false,dataset:{},listeners:{},children:[],
+   addEventListener(type,fn){this.listeners[type]=fn;},
+   dispatch(type){this.listeners[type]?.();},
+   append(...items){this.children.push(...items);},
+   remove(){this.removed=true;},
+   querySelectorAll(){return this.cards||[];}
+  };
+ }
+ const search=node(),type=node(),status=node(),count=node(),list=node();
+ list.cards=[
+  Object.assign(node(),{textContent:"alpha.com 正常",dataset:{domainType:"formal",domainStatus:"active"}}),
+  Object.assign(node(),{textContent:"demo.de5.net 处理中",dataset:{domainType:"secondary",domainStatus:"pending_dns"}}),
+  Object.assign(node(),{textContent:"beta.com 已到期",dataset:{domainType:"formal",domainStatus:"expired"}})
+ ];
+ const elements={"#domainSearchInput":search,"#domainTypeFilter":type,"#domainStatusFilter":status,"#domainList":list,"#domainCount":count};
+ const context={
+  $:(selector)=>selector==="#domainFilterEmpty"?null:elements[selector],
+  document:{createElement:()=>node()},
+  serviceNode:(tag,attrs,label)=>Object.assign(node(),{tag,textContent:label}),
+  serverDomains:[{},{},{}]
+ };
+ vm.runInNewContext(snippet,context);
+ search.value="demo";search.dispatch("input");
+ assert.equal(list.cards[0].hidden,true);assert.equal(list.cards[1].hidden,false);assert.equal(list.cards[2].hidden,true);
+ assert.equal(count.textContent,"显示 1 / 3 个域名");
+ search.value="";type.value="formal";type.dispatch("change");
+ assert.equal(list.cards[0].hidden,false);assert.equal(list.cards[1].hidden,true);assert.equal(list.cards[2].hidden,false);
+ status.value="expired";status.dispatch("change");
+ assert.equal(list.cards[0].hidden,true);assert.equal(list.cards[2].hidden,false);
+ search.value="missing";search.dispatch("input");
+ assert.equal(list.cards.every(card=>card.hidden),true);
+ assert.equal(list.children.at(-1).children[0].textContent,"没有匹配的域名");
+ assert.equal(count.textContent,"显示 0 / 3 个域名");
+});
