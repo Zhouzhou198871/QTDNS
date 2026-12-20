@@ -30,7 +30,6 @@ test("all unauthenticated root visits are gated until a server-verified browser 
  assert.ok(html.includes('data-auth-tab="register"'));
  assert.ok(html.includes('id="browserRegisterPassword"'));
  assert.ok(html.includes('id="browserInviteCode"'));
- assert.ok(html.includes("使用晴天域礼账户授权登录"));
  assert.ok(css.includes("body:not(.browser-authenticated) .browser-auth"));
  assert.ok(css.includes("body:not(.browser-authenticated) .app-head"));
  assert.ok(css.includes("body:not(.browser-authenticated) main"));
@@ -632,7 +631,7 @@ test("external browser login portal omits the manual authorization card and divi
  assert.ok(html.indexOf('id="browserPasswordForm"')>html.indexOf('class="browser-auth-tabs"'));
  assert.equal(app.includes("browserAuthProvider"),false);
  assert.ok(app.includes("safeW?.initData && session.miniApp"));
- assert.ok(app.includes("server-verified"));
+ assert.ok(app.includes("const miniAppSession = Boolean(safeW?.initData && session.miniApp);"));
 });
 
 test("unauthenticated first paint keeps the login portal visible and hides dashboard navigation",()=>{
