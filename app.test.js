@@ -23,7 +23,7 @@ test("unsupported registration email domains show a modal only after the email-c
  const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
  assert.equal(panel.includes("请使用平台支持的邮箱域名注册。"),false);
  assert.ok(html.includes('id="unsupportedEmailDialog"'));
- assert.ok(html.includes("当前仅支持使用：谷歌、微软、腾讯、网易、苹果、雅虎、新浪、搜狐或EDU教育邮箱等公共邮箱注册账户。"));
+ assert.ok(html.includes("当前支持谷歌、微软、腾讯、网易、苹果、雅虎、新浪、搜狐等公共邮箱，以及 lynli.me 自有域名邮箱注册账户。"));
  assert.ok(html.includes('id="closeUnsupportedEmailDialog"'));
  assert.ok(html.includes('id="confirmUnsupportedEmailDialog"'));
  assert.ok(app.includes('apiRequest("/api/v1/auth/email/code"'));
