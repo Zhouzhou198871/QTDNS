@@ -38,7 +38,8 @@
 
     sudo install -d -o root -g root -m 0750 /opt/qtdns-webhook
     sudo install -d -o root -g root -m 0700 /etc/qtdns-webhook
-    sudo install -d -o root -g root -m 0700 /var/lib/qtdns-webhook/queue
+    sudo useradd --system --no-create-home --shell /usr/sbin/nologin qtdns-hook
+    sudo install -d -o qtdns-hook -g qtdns-hook -m 0700 /var/lib/qtdns-webhook/queue
     sudo install -d -o root -g root -m 0700 /var/lib/qtdns-webhook/work
     sudo install -d -o root -g root -m 0700 /var/backups/qtdns-deploy
 
@@ -160,13 +161,8 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
                         f.write(json.dumps(p, sort_keys=True, separators=(",", ":")).encode())
                         f.flush()
                         os.fsync(f.fileno())
-                    result = subprocess.run(
-                        ["/usr/bin/systemctl", "start", "--no-block", "qtdns-webhook-deploy.service"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False
-                    )
-                    if result.returncode:
-                        pending.unlink(missing_ok=True)
-                        raise RuntimeError("local worker start failed")
+                    # qtdns-webhook-deploy.path watches this queue; the unprivileged
+                    # receiver has no systemctl or sudo privilege.
                     self.send_response(202)
                     self.end_headers()
                     self.wfile.write(b'{"accepted":true}\n')
@@ -413,8 +409,8 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
 
     [Service]
     Type=simple
-    User=root
-    Group=root
+    User=qtdns-hook
+    Group=qtdns-hook
     EnvironmentFile=/etc/qtdns-webhook/webhook.env
     ExecStart=/usr/bin/python3 /opt/qtdns-webhook/qtdns_webhook.py serve
     Restart=on-failure
@@ -458,20 +454,34 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
     [Install]
     WantedBy=multi-user.target
 
-说明：接收器和 worker 使用 root，是因为 worker 需要写应用目录并控制唯一指定的 systemd 服务；权限边界由固定代码、固定目录、固定服务名、严格输入校验和 HMAC 共同限制。接收器不能执行请求携带的命令。上线前必须在当前系统版本上验证 systemd 沙箱配置和 systemctl D-Bus 通信。
+创建 /etc/systemd/system/qtdns-webhook-deploy.path：
+
+    [Unit]
+    Description=Watch QTDNS authenticated deployment queue
+
+    [Path]
+    PathExistsGlob=/var/lib/qtdns-webhook/queue/*.json
+    Unit=qtdns-webhook-deploy.service
+
+    [Install]
+    WantedBy=multi-user.target
+
+接收器以无登录系统账户 qtdns-hook 运行，只能写入自己的队列目录；它不调用 systemctl、不拥有 sudo 权限。systemd path unit 负责监视队列并启动固定 worker。worker 以 root 运行，是因为它需要更新应用文件和重启唯一指定的服务；请求数据不能改变 worker 命令、路径或服务名。
 
 安装和启动（人工操作）：
 
-    sudo chown root:root /opt/qtdns-webhook/qtdns_webhook.py
+    sudo chown root:qtdns-hook /opt/qtdns-webhook/qtdns_webhook.py
     sudo chmod 0750 /opt/qtdns-webhook/qtdns_webhook.py
+    sudo chown qtdns-hook:qtdns-hook /var/lib/qtdns-webhook/queue
+    sudo chmod 0700 /var/lib/qtdns-webhook/queue
     sudo chown root:root /etc/qtdns-webhook/*.env
     sudo chmod 0600 /etc/qtdns-webhook/*.env
     sudo systemctl daemon-reload
-    sudo systemd-analyze verify /etc/systemd/system/qtdns-webhook.service /etc/systemd/system/qtdns-webhook-deploy.service
-    sudo systemctl enable --now qtdns-webhook.service
+    sudo systemd-analyze verify /etc/systemd/system/qtdns-webhook.service /etc/systemd/system/qtdns-webhook-deploy.service /etc/systemd/system/qtdns-webhook-deploy.path
+    sudo systemctl enable --now qtdns-webhook.service qtdns-webhook-deploy.path
     sudo systemctl status qtdns-webhook.service --no-pager
 
-不安装 Runner，不创建 Runner 标签，不配置 sudoers 或 visudo。
+不安装 Runner，不创建 Runner 标签，不配置 sudoers 或 visudo。Webhook 接收进程不是 root，也没有 sudo 权限；只有由 systemd path unit 启动的固定 worker 以 root 执行部署。
 
 ## 6. HTTPS 反向代理配置
 
