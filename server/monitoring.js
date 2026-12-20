@@ -313,7 +313,7 @@ function createMonitorManager({
       }
     });
     if (reasons.length) await openAlert(userId, item, [...new Set(reasons)], stamp);
-    else await resolveAlert(userId, item, stamp);
+    else if (result.ok) await resolveAlert(userId, item, stamp);
     return sample;
   }
   async function report(userId, id) {
