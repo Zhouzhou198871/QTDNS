@@ -1,8 +1,9 @@
 {
-  "ignoreCommand": "echo 'GitHub Actions handles builds and deployments.' && exit 0",
+  "ignoreCommand": "exit 1",
   "git": {
     "deploymentEnabled": {
-      "*": false
+      "*": false,
+      "feat/login-portal-mobile-polish-20261220": true
     }
   }
 }
