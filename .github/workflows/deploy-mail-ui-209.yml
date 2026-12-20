@@ -1,0 +1,89 @@
+name: Deploy mail UI to 209
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    if: contains(github.event.head_commit.message, '[mail-ui-209]')
+    runs-on: [self-hosted, linux, qtdns-server]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy only the three shared website assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          CADDYFILE=""
+          for candidate in /etc/caddy/Caddyfile /usr/local/etc/caddy/Caddyfile "$GITHUB_WORKSPACE/Caddyfile"; do
+            if sudo test -f "$candidate"; then CADDYFILE="$candidate"; break; fi
+          done
+          if [ -z "$CADDYFILE" ]; then echo "::error::Caddy configuration not found; no files changed."; exit 1; fi
+          sudo caddy adapt --config "$CADDYFILE" --adapter caddyfile --pretty > "$RUNNER_TEMP/qtdns-caddy.json"
+          ROOT="$(sudo python3 - "$RUNNER_TEMP/qtdns-caddy.json" <<'PY'
+          import json, os, pathlib, sys
+          data=json.load(open(sys.argv[1], encoding="utf-8"))
+          roots=set()
+          def walk(value):
+              if isinstance(value, dict):
+                  if value.get("handler") == "vars" and isinstance(value.get("root"), str):
+                      roots.add(os.path.realpath(value["root"]))
+                  for child in value.values(): walk(child)
+              elif isinstance(value, list):
+                  for child in value: walk(child)
+          walk(data.get("apps", {}).get("http", {}).get("servers", {}))
+          candidates=[]
+          for root in sorted(roots):
+              folder=pathlib.Path(root)
+              names=("index.html","app.js","styles.css")
+              if not all((folder/name).is_file() for name in names): continue
+              app=(folder/"app.js").read_text(encoding="utf-8",errors="ignore")[:512]
+              page=(folder/"index.html").read_text(encoding="utf-8",errors="ignore")[:2048]
+              if "2026.12.20-mail-r9" in app and "晴天域礼" in page:
+                  candidates.append(root)
+          if len(candidates) != 1:
+              print("Matching production roots:", candidates)
+              raise SystemExit("Refusing to overwrite an unknown or ambiguous static root.")
+          print(candidates[0])
+          PY
+          )"
+          printf 'Detected production static root: %s\n' "$ROOT"
+          BACKUP="/var/backups/qtdns-mail-ui/$GITHUB_SHA"
+          sudo install -d -m 0750 "$BACKUP"
+          for file in index.html app.js styles.css; do sudo cp -a "$ROOT/$file" "$BACKUP/$file"; done
+          for file in index.html app.js styles.css; do
+            temp="$ROOT/.$file.$GITHUB_SHA.tmp"
+            sudo install -m 0644 "$GITHUB_WORKSPACE/$file" "$temp"
+            sudo mv "$temp" "$ROOT/$file"
+          done
+          for file in index.html app.js styles.css; do
+            source_sha="$(sha256sum "$GITHUB_WORKSPACE/$file" | awk '{print $1}')"
+            target_sha="$(sudo sha256sum "$ROOT/$file" | awk '{print $1}')"
+            test "$source_sha" = "$target_sha"
+            printf '%s %s\n' "$file" "$target_sha"
+          done
+          resolve=(--resolve dns.lynli.me:443:127.0.0.1)
+          for path in / /mail/ /app.js?v=86 /styles.css?v=69 /health /mail/health; do
+            code="$(curl -k -sS "\${resolve[@]}" -o /dev/null -w '%{http_code}' "https://dns.lynli.me$path")"
+            printf 'HTTP %s %s\n' "$code" "$path"
+            test "$code" = "200"
+          done
+          health="$(curl -kfsS "\${resolve[@]}" https://dns.lynli.me/health)"
+          python3 -c 'import json,sys; assert json.loads(sys.argv[1]) == {"status":"ok"}' "$health"
+          mail_health="$(curl -kfsS "\${resolve[@]}" https://dns.lynli.me/mail/health)"
+          python3 -c 'import json,sys; assert json.loads(sys.argv[1]).get("status") == "ok"' "$mail_health"
+          curl -kfsS "\${resolve[@]}" https://dns.lynli.me/ -o "$RUNNER_TEMP/qtdns-live-index.html"
+          curl -kfsS "\${resolve[@]}" 'https://dns.lynli.me/app.js?v=86' -o "$RUNNER_TEMP/qtdns-live-app.js"
+          curl -kfsS "\${resolve[@]}" 'https://dns.lynli.me/styles.css?v=69' -o "$RUNNER_TEMP/qtdns-live-styles.css"
+          cmp "$GITHUB_WORKSPACE/index.html" "$RUNNER_TEMP/qtdns-live-index.html"
+          cmp "$GITHUB_WORKSPACE/app.js" "$RUNNER_TEMP/qtdns-live-app.js"
+          cmp "$GITHUB_WORKSPACE/styles.css" "$RUNNER_TEMP/qtdns-live-styles.css"
+          curl -kfsS "\${resolve[@]}" https://dns.lynli.me/mail/ -o "$RUNNER_TEMP/qtdns-live-mail.html"
+          grep -q '晴天域礼邮箱' "$RUNNER_TEMP/qtdns-live-mail.html"
+          grep -q '使用晴天域礼账户登录' "$RUNNER_TEMP/qtdns-live-mail.html"
+          if grep -Eq 'QT DNS · MAIL|SafeW 一键登录' "$RUNNER_TEMP/qtdns-live-mail.html"; then
+            echo "::error::Forbidden legacy login copy remains."
+            exit 1
+          fi
+          grep -q '2026.12.20-mail-r11' "$RUNNER_TEMP/qtdns-live-app.js"
+          grep -q '2026.12.20-mail-r11' "$RUNNER_TEMP/qtdns-live-index.html"
+          echo "209 static assets match the checked-out main commit; no service restart or .env change was performed."
