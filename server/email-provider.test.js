@@ -239,3 +239,28 @@ test('Worker sending DNS checks use the channel bounce records and do not requir
  const p=new EmailProvider({MAIL_PUBLIC_IP:'192.0.2.1'},fetch, null, lookup);const d=await p.verifySendingDomainDns('example.test');
  assert.equal(d.verified,true);assert.equal(d.mx,true);assert.equal(d.spf,true);assert.equal(d.dkim,true);assert.equal(d.dmarc,true);assert.equal(d.a,false);assert.equal(d.ptr,true);assert.equal(d.aRequired,false);assert.equal(d.ptrRequired,false);
 });
+
+test('Resend transactional transport requires a verified sender domain and returns the provider message ID',async()=>{
+ const calls=[];
+ const p=new EmailProvider({RESEND_API_KEY:'test-resend-key',RESEND_SENDING_DOMAIN:'lynli.me'},async(url,opts={})=>{
+  calls.push({url,opts});
+  if(String(url).endsWith('/domains'))return {ok:true,json:async()=>({data:[{name:'lynli.me',status:'verified'}]})};
+  if(String(url).endsWith('/emails'))return {ok:true,json:async()=>({id:'resend-message-1'})};
+  throw new Error('unexpected request');
+ });
+ const result=await p.sendResend({from:'Boss@lynli.me',to:'external@example.net',subject:'Test',text:'Plain text',html:'<p>HTML</p>'});
+ assert.equal(result.accepted,true);assert.equal(result.queueId,'resend-message-1');
+ assert.equal(calls.length,2);assert.equal(calls[1].opts.method,'POST');
+ assert.equal(JSON.parse(calls[1].opts.body).from,'Boss@lynli.me');
+ assert.equal(calls[1].opts.headers.authorization,'Bearer test-resend-key');
+});
+test('Resend transactional transport refuses an unverified domain and never attempts a send',async()=>{
+ let sends=0;
+ const p=new EmailProvider({RESEND_API_KEY:'test-resend-key',RESEND_SENDING_DOMAIN:'lynli.me'},async(url)=>String(url).endsWith('/domains')?{ok:true,json:async()=>({data:[{name:'lynli.me',status:'pending'}]})}:{ok:true,json:async()=>{sends++;return {id:'unexpected'};}});
+ await assert.rejects(()=>p.sendResend({from:'Boss@lynli.me',to:'external@example.net',subject:'Test',text:'x'}),e=>e.message==='RESEND_SENDING_DOMAIN_NOT_VERIFIED');
+ assert.equal(sends,0);
+});
+test('Resend transactional transport rejects sender addresses outside the verified domain',async()=>{
+ const p=new EmailProvider({RESEND_API_KEY:'test-resend-key',RESEND_SENDING_DOMAIN:'lynli.me'},async(url)=>({ok:true,json:async()=>({data:[{name:'lynli.me',status:'verified'}]})}));
+ await assert.rejects(()=>p.sendResend({from:'Boss@other.example',to:'external@example.net',subject:'Test',text:'x'}),e=>e.message==='MAIL_SENDER_DOMAIN_NOT_ALLOWED');
+});

@@ -16,12 +16,42 @@ class EmailProvider {
     this.dnsWriteEnabled=String(env.ENABLE_REAL_DNS_WRITE||'false')==='true';
     this.routingEnabled=String(env.CLOUDFLARE_EMAIL_ROUTING_ENABLED||'false')==='true';
     this.mock=this.mode==='mock'; this.dns=new CloudDns(env,fetchImpl); this.dnshe=new DnsheDns(env,fetchImpl); this.verified=false; this.lastProbeAt=0; this.attachmentsReady=false;
-    this.workerMode=this.mode==='cloudflare_worker_mail';this.routingVerified=false;
+    this.workerMode=this.mode==='cloudflare_worker_mail';this.routingVerified=false;this.resendApiKey=String(env.RESEND_API_KEY||'');this.resendDomain=String(env.RESEND_SENDING_DOMAIN||env.EMAIL_FROM_DOMAIN||'lynli.me').trim().toLowerCase();this.resendVerified=false;this.lastResendProbeAt=0;
     this.ready=this.mock || (['http_mail_api','cloudflare_worker_mail'].includes(this.mode) && Boolean(this.apiBase&&this.apiKey)) || (this.mode==='cloudflare_email_routing' && Boolean(env.CLOUDFLARE_API_TOKEN&&this.routingEnabled));
     this.mailboxes=new Map(); this.aliases=new Map();
   }
   getStatus(){const mailboxEnabled=this.mock||(['http_mail_api','cloudflare_worker_mail'].includes(this.mode)&&this.ready&&this.verified&&this.provisionEnabled);const aliasEnabled=this.mock||(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)&&this.routingEnabled&&this.routingVerified);return {configured:this.ready,verified:this.mock||this.verified,mode:this.mock?'mock':this.ready?this.mode:'unconfigured',mailProvisionEnabled:this.mock||this.provisionEnabled,mailboxEnabled,aliasEnabled,dnsConfigured:Boolean(this.env.CLOUDFLARE_API_TOKEN),routingEnabled:this.routingEnabled,attachmentsReady:this.mock||this.attachmentsReady,webmailReady:Boolean(this.ready&&this.webmailUrl&&this.ssoSecret),externalBindingEnabled:false,notice:this.mock?'测试模式，仅用于自动化验证':this.verified?'基础服务配置已通过检查，实际收发仍需端到端验证':'完整收发暂未启用，服务配置与探测通过前不会创建账号或显示成功。'};}
   async probe(force=false){if(this.mock){this.verified=true;return {verified:true,mock:true};}if(!this.ready&&!(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)&&this.routingEnabled)){this.verified=false;this.routingVerified=false;return {verified:false};}if(!force&&Date.now()-this.lastProbeAt<30000)return {verified:this.verified,cached:true};this.lastProbeAt=Date.now();try{this.routingVerified=this.routingEnabled?await this.dns.verifyRoutingAccess():false;if(['http_mail_api','cloudflare_worker_mail'].includes(this.mode)&&this.ready){const r=await this.fetch(this.apiBase+'/health',{headers:{authorization:'Bearer '+this.apiKey,'user-agent':MAIL_CLIENT_UA},signal:AbortSignal.timeout(4000)});const d=await r.json().catch(()=>({}));this.attachmentsReady=Boolean(d.attachmentsReady===true);this.verified=r.ok&&d.status==='ok'&&d.mailStoreReady===true&&d.sendReady===true&&d.receiveReady===true;}else if(this.mode==='cloudflare_email_routing'){this.verified=this.routingVerified;}else this.verified=false;}catch{this.verified=false;}return {verified:this.verified};}
+  async probeResend(force=false){
+    if(!this.resendApiKey||!this.resendDomain)return {configured:false,verified:false,domain:this.resendDomain};
+    if(!force&&Date.now()-this.lastResendProbeAt<30000)return {configured:true,verified:this.resendVerified,domain:this.resendDomain,cached:true};
+    this.lastResendProbeAt=Date.now();
+    try{
+      const r=await this.fetch('https://api.resend.com/domains',{headers:{authorization:'Bearer '+this.resendApiKey,'user-agent':MAIL_CLIENT_UA},signal:AbortSignal.timeout(8000)});
+      const data=await r.json().catch(()=>({}));
+      const domain=(Array.isArray(data.data)?data.data:[]).find(x=>String(x.name||'').toLowerCase()===this.resendDomain);
+      this.resendVerified=Boolean(r.ok&&domain&&String(domain.status||'').toLowerCase()==='verified');
+    }catch{this.resendVerified=false;}
+    return {configured:true,verified:this.resendVerified,domain:this.resendDomain};
+  }
+  async sendTransactional(message={}){
+    if(String(this.env.TRANSACTIONAL_MAIL_PROVIDER||'').toLowerCase()==='resend')return this.sendResend(message);
+    const result=await this.request('/send','POST',message);
+    if(result.success!==true)throw Object.assign(new Error('MAIL_SEND_NOT_CONFIRMED'),{status:502});
+    return {queueId:result.messageId||null,accepted:true,rejected:[]};
+  }
+  async sendResend(message={}){
+    if(!this.resendApiKey)throw Object.assign(new Error('RESEND_API_KEY_NOT_CONFIGURED'),{status:503});
+    const status=await this.probeResend();
+    if(!status.verified)throw Object.assign(new Error('RESEND_SENDING_DOMAIN_NOT_VERIFIED'),{status:503});
+    const from=String(message.from||'').trim(),domain=(from.match(/@([A-Za-z0-9.-]+)>?$/)||[])[1]||'';
+    if(!domain||domain.toLowerCase()!==this.resendDomain)throw Object.assign(new Error('MAIL_SENDER_DOMAIN_NOT_ALLOWED'),{status:400});
+    const payload={from,to:message.to,subject:message.subject,text:message.text,html:message.html};
+    const r=await this.fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+this.resendApiKey,'content-type':'application/json','user-agent':MAIL_CLIENT_UA},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok||!data.id)throw Object.assign(new Error('RESEND_SEND_NOT_CONFIRMED'),{status:r.status||502,code:String(data.name||data.error?.name||'RESEND_SEND_NOT_CONFIRMED')});
+    return {queueId:String(data.id),accepted:true,rejected:[]};
+  }
   async getQuota(userRef){if(!this.apiBase||!this.apiKey)return null;try{const r=await this.fetch(this.apiBase+'/quota?userRef='+encodeURIComponent(String(userRef)),{headers:{authorization:'Bearer '+this.apiKey,'x-qtdns-mail-api-key':this.apiKey,'user-agent':MAIL_CLIENT_UA},signal:AbortSignal.timeout(5000)});if(!r.ok)return null;const d=await r.json().catch(()=>null);return d&&Number.isFinite(Number(d.usedBytes))?d:null;}catch{return null;}}
   async request(path, method='GET', body) { if(!this.ready||this.mock) throw Object.assign(new Error('EMAIL_PROVIDER_NOT_READY'),{status:503}); const r=await this.fetch(this.apiBase+path,{method,headers:{authorization:'Bearer '+this.apiKey,'x-qtdns-mail-api-key':this.apiKey,'content-type':'application/json','user-agent':MAIL_CLIENT_UA},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)}); const data=await r.json().catch(()=>({})); if(!r.ok)throw Object.assign(new Error('EMAIL_PROVIDER_REQUEST_FAILED'),{status:r.status,data}); return data; }
   validate(domain,prefix){if(!/^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i.test(domain)||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(prefix)||prefix.includes('..')||RESERVED.has(prefix))throw Object.assign(new Error('INVALID_MAILBOX'),{status:400});}

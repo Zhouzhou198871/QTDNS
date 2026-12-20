@@ -49,7 +49,9 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   const secureCookie = String(env.QTDNS_AUTH_COOKIE_SECURE || (isProduction ? "true" : "false")) !== "false";
   const cookieSecure = secureCookie ? "; Secure" : "";
   const emailFrom = BRAND.from;
-  const emailReady = Boolean(authSecretReady && emailProvider && emailProvider.ready && !emailProvider.mock && normalizedEmail(emailFrom));
+  const resendMode = String(env.TRANSACTIONAL_MAIL_PROVIDER || "").toLowerCase() === "resend";
+  const transactionalProviderReady = resendMode ? Boolean(emailProvider && emailProvider.resendApiKey) : Boolean(emailProvider && emailProvider.ready);
+  const emailReady = Boolean(authSecretReady && emailProvider && transactionalProviderReady && !emailProvider.mock && normalizedEmail(emailFrom));
   const githubReady = Boolean(authSecretReady && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_CALLBACK_URL);
 
   function setCookie(res, name, value, maxAge) {
@@ -185,14 +187,17 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
         : "该验证码 10 分钟内有效，请勿泄露给他人。"
     });
     try {
-      const result = await emailProvider.request("/send", "POST", {
+      const message = {
         from: emailFrom,
         to: email,
         subject: isReset ? "晴天域礼密码重置验证码" : "晴天域礼注册验证码",
         text,
         html
-      });
-      if (result.success !== true) throw new Error("EMAIL_DELIVERY_NOT_CONFIRMED");
+      };
+      const result = typeof emailProvider.sendTransactional === "function"
+        ? await emailProvider.sendTransactional(message)
+        : await emailProvider.request("/send", "POST", message);
+      if (result.accepted !== true && result.success !== true) throw new Error("EMAIL_DELIVERY_NOT_CONFIRMED");
     } catch {
       await mutate(state => { delete state.authOtpCodes?.[challengeKey]; });
       return json(res, 503, { code: "EMAIL_DELIVERY_UNAVAILABLE", message: "验证码邮件未能确认发送，请稍后重试。" });
