@@ -1,41 +1,378 @@
 "use strict";
-const fs=require("node:fs/promises");
-const path=require("node:path");
-const crypto=require("node:crypto");
-const dns=require("node:dns/promises");
-const tls=require("node:tls");
-const net=require("node:net");
-function registrableDomain(host){const parts=String(host||"").toLowerCase().split(".").filter(Boolean);if(parts.length<=2)return parts.join(".");const suffix2=parts.slice(-2).join("."),twoLevel=new Set(["co.uk","org.uk","ac.uk","com.au","net.au","org.au","co.nz","com.cn","net.cn","org.cn","com.hk","com.sg","com.tw","co.jp","com.br","com.in","co.in","co.za"]);return parts.slice(twoLevel.has(suffix2)?-3:-2).join(".");}
-function privateIp(ip){if(net.isIP(ip)===4){const a=ip.split('.').map(Number);return a[0]===10||a[0]===127||a[0]===0||a[0]===169&&a[1]===254||a[0]===172&&a[1]>=16&&a[1]<=31||a[0]===192&&a[1]===168||a[0]>=224;}if(net.isIP(ip)===6)return ip==='::1'||ip==='::'||/^f[cd]/i.test(ip)||/^fe[89ab]/i.test(ip)||ip.toLowerCase().startsWith('::ffff:127.');return true;}
-function normalizeTarget(value){let u;try{u=new URL(String(value||''));}catch{throw Error('MONITOR_URL_INVALID');}if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port&&u.port!=='80'&&u.port!=='443'||u.hostname==='localhost'||u.hostname.endsWith('.local')||net.isIP(u.hostname)&&privateIp(u.hostname))throw Error('MONITOR_URL_INVALID');u.hash='';return u;}
-async function lookupPublic(host){const rows=await dns.lookup(host,{all:true,verbatim:true});if(!rows.length||rows.some(x=>privateIp(x.address)))throw Error('MONITOR_TARGET_BLOCKED');return rows;}
-async function resolveOptional(method,host){try{return await dns[method](host);}catch(e){if(['ENODATA','ENOTFOUND','ESERVFAIL','EREFUSED','ETIMEOUT'].includes(e.code))return [];throw e;}}
-function connectTls(host){return new Promise((resolve,reject)=>{const socket=tls.connect({host,port:443,servername:host,rejectUnauthorized:false,timeout:8000},()=>{const cert=socket.getPeerCertificate();const out=cert&&cert.valid_to?{validTo:new Date(cert.valid_to).toISOString(),daysRemaining:Math.ceil((Date.parse(cert.valid_to)-Date.now())/86400000),authorized:socket.authorized===true}:null;socket.end();resolve(out);});socket.once('error',reject);socket.once('timeout',()=>{socket.destroy();reject(Error('TLS_TIMEOUT'));});});}
-function createMonitorManager({stateFile='/var/lib/qtdns/qtdns-monitor-state.json',fetchImpl=fetch,notify=async()=>({sent:false,reason:'NOT_CONFIGURED'})}={}){
- let state=null,chain=Promise.resolve();async function load(){if(state)return;try{state=JSON.parse(await fs.readFile(stateFile,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;state={monitors:{},samples:[],alerts:[]};}state.monitors||={};state.samples||=[];state.alerts||=[];}
- async function persist(){await fs.mkdir(path.dirname(stateFile),{recursive:true});const tmp=stateFile+'.'+crypto.randomUUID()+'.tmp';await fs.writeFile(tmp,JSON.stringify(state),{mode:0o600});await fs.rename(tmp,stateFile);}
- async function mutate(fn){const task=chain.then(async()=>{await load();const v=await fn(state);await persist();return v;});chain=task.catch(()=>{});return task;}
- async function create(userId,{url,name,intervalMinutes=5,monitorType='http',alertChannel='safew',enabled=true}){const target=normalizeTarget(url),interval=Number(intervalMinutes);if(!Number.isInteger(interval)||![5,10,30,60].includes(interval))throw Error('MONITOR_INTERVAL_INVALID');const resolved=await lookupPublic(target.hostname);if(!['http','ssl','dns','domain'].includes(monitorType)||!['safew','none'].includes(alertChannel))throw Error('MONITOR_CONFIG_INVALID');const now=new Date().toISOString(),item={id:crypto.randomBytes(9).toString('hex'),userId:String(userId),url:target.toString(),hostname:target.hostname,name:String(name||target.hostname).trim().slice(0,80)||target.hostname,intervalMinutes:interval,monitorType,alertChannel,enabled:enabled!==false,status:'pending',createdAt:now,updatedAt:now,lastCheckedAt:null,lastResult:null,previousNs:null,previousDns:null};await mutate(s=>{s.monitors[item.id]=item;});return {...item,resolvedAddresses:resolved.map(x=>x.address)};}
- async function get(userId,id){await load();const x=state.monitors[id];return x&&x.userId===String(userId)?x:null;}
- async function list(userId){await load();const items=Object.values(state.monitors).filter(x=>x.userId===String(userId)).sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));const alerts=state.alerts.filter(x=>x.userId===String(userId));return {items,alerts:alerts.slice(-50).reverse(),total:items.length};}
- async function check(userId,id){const item=await get(userId,id);if(!item)throw Error('MONITOR_NOT_FOUND');const target=normalizeTarget(item.url),started=Date.now(),stamp=new Date().toISOString();let result={httpStatus:null,responseMs:null,ok:false,error:null,tls:null,dns:{A:[],AAAA:[],CNAME:[],MX:[],TXT:[],NS:[]},domainExpiresAt:null,nsChanged:false};
-  try{await lookupPublic(target.hostname);const response=await fetchImpl(target.toString(),{method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(12000),headers:{'user-agent':'QTDNS-Monitor/1.0'}});result.httpStatus=response.status;result.responseMs=Date.now()-started;result.ok=response.status>=200&&response.status<400;try{await response.body?.cancel();}catch{}}catch(e){result.error=String(e&&e.name==='TimeoutError'?'HTTP_TIMEOUT':e&&e.message==='MONITOR_TARGET_BLOCKED'?'TARGET_BLOCKED':'HTTP_PROBE_FAILED');result.responseMs=Date.now()-started;}
-  const h=target.hostname,zone=registrableDomain(h);const [a,aaaa,cname,mx,txt,ns]=await Promise.all([resolveOptional('resolve4',h),resolveOptional('resolve6',h),resolveOptional('resolveCname',h),resolveOptional('resolveMx',zone),resolveOptional('resolveTxt',zone),resolveOptional('resolveNs',zone)]);result.dns={A:a,AAAA:aaaa,CNAME:cname,MX:mx.map(x=>({exchange:x.exchange,priority:x.priority})),TXT:txt.map(x=>x.join('')),NS:ns};
-  if(target.protocol==='https:'){try{result.tls=await connectTls(h);}catch{result.tls={error:'TLS_PROBE_FAILED'};}}
-  if(item.previousDns){const changed=[];for(const k of ["A","AAAA","CNAME","MX","TXT","NS"]){const old=JSON.stringify([...(item.previousDns[k]||[])].map(x=>typeof x==="object"?JSON.stringify(x):String(x)).sort()),now=JSON.stringify([...(result.dns[k]||[])].map(x=>typeof x==="object"?JSON.stringify(x):String(x)).sort());if(old!==now)changed.push(k);}result.dnsChangedTypes=changed;result.nsChanged=changed.includes("NS");}else result.dnsChangedTypes=[];
-  try{const rdap=await fetchImpl('https://rdap.org/domain/'+encodeURIComponent(zone),{signal:AbortSignal.timeout(6000),headers:{accept:'application/rdap+json'}});if(rdap.ok){const data=await rdap.json();const ev=(data.events||[]).find(x=>/expiration/i.test(String(x.eventAction||'')));if(ev&&ev.eventDate)result.domainExpiresAt=ev.eventDate;}}catch{}
-  const alertReasons=[];if(!result.ok)alertReasons.push(result.error||'HTTP_STATUS');if(result.httpStatus!==null&&(result.httpStatus<200||result.httpStatus>=400))alertReasons.push('HTTP_STATUS');if(result.tls&&result.tls.error)alertReasons.push('TLS_PROBE_FAILED');if(result.tls&&result.tls.authorized===false)alertReasons.push('TLS_INVALID');if(result.tls&&result.tls.daysRemaining!==undefined&&result.tls.daysRemaining<=7)alertReasons.push('TLS_EXPIRING');if(result.nsChanged)alertReasons.push('NS_CHANGED');if(result.dnsChangedTypes.length)alertReasons.push('DNS_CHANGED');if(result.domainExpiresAt&&Date.parse(result.domainExpiresAt)-Date.now()<=30*86400000)alertReasons.push('DOMAIN_EXPIRING');
-  const sample={id:crypto.randomUUID(),monitorId:id,userId:String(userId),checkedAt:stamp,...result,alertReasons};
-  await mutate(s=>{s.samples.push(sample);s.samples=s.samples.slice(-5000);const x=s.monitors[id];if(x){x.status=result.ok&&!(result.tls&&result.tls.daysRemaining<=0)?'active':'failed';x.lastCheckedAt=stamp;x.lastResult={httpStatus:result.httpStatus,responseMs:result.responseMs,ok:result.ok,error:result.error,tls:result.tls,alertReasons,dnsChangedTypes:result.dnsChangedTypes||[]};x.updatedAt=stamp;x.previousNs=ns;x.previousDns=result.dns;}});
-  if(alertReasons.length){const prior=(await list(userId)).alerts.find(x=>x.monitorId===id&&x.status==='open');if(!prior){let delivery={sent:false,reason:item.alertChannel==='none'?'CHANNEL_DISABLED':'NOT_CONFIGURED'};if(item.alertChannel!=='none'){try{delivery=await notify(userId,{title:'监控异常提醒',text:`${item.name} 检测到异常：${alertReasons.join('、')}。`});}catch{delivery={sent:false,reason:'DELIVERY_FAILED'};}}await mutate(s=>{s.alerts.push({id:crypto.randomUUID(),userId:String(userId),monitorId:id,checkedAt:stamp,reasons:alertReasons,status:'open',deliveryStatus:delivery.sent?'sent':'failed',deliveryReason:delivery.reason||null});});}}
-  else{await mutate(s=>{for(const a of s.alerts)if(a.userId===String(userId)&&a.monitorId===id&&a.status==='open'){a.status='resolved';a.resolvedAt=stamp;}});}
-  return sample;
- }
- async function report(userId,id){const item=await get(userId,id);if(!item)return null;await load();const samples=state.samples.filter(x=>x.userId===String(userId)&&x.monitorId===id).slice(-200);const alerts=state.alerts.filter(x=>x.userId===String(userId)&&x.monitorId===id).slice(-100);return {monitor:item,samples,alerts,total:samples.length};}
- async function update(userId,id,b){const item=await get(userId,id);if(!item)throw Error("MONITOR_NOT_FOUND");const target=normalizeTarget(b.url||item.url),interval=Number(b.intervalMinutes??item.intervalMinutes);if(!Number.isInteger(interval)||![5,10,30,60].includes(interval))throw Error("MONITOR_INTERVAL_INVALID");if(b.monitorType!==undefined&&!['http','ssl','dns','domain'].includes(b.monitorType))throw Error('MONITOR_CONFIG_INVALID');if(b.alertChannel!==undefined&&!['safew','none'].includes(b.alertChannel))throw Error('MONITOR_CONFIG_INVALID');await lookupPublic(target.hostname);await mutate(s=>{const x=s.monitors[id];x.url=target.toString();x.hostname=target.hostname;x.name=String(b.name||x.name).trim().slice(0,80)||target.hostname;x.intervalMinutes=interval;if(b.enabled!==undefined)x.enabled=b.enabled===true;if(b.monitorType!==undefined)x.monitorType=b.monitorType;if(b.alertChannel!==undefined)x.alertChannel=b.alertChannel;x.updatedAt=new Date().toISOString();});return get(userId,id);}
- async function remove(userId,id){const item=await get(userId,id);if(!item)return false;await mutate(s=>{delete s.monitors[id];s.samples=s.samples.filter(x=>x.monitorId!==id||x.userId!==String(userId));s.alerts=s.alerts.filter(x=>x.monitorId!==id||x.userId!==String(userId));});return true;}
- async function runDue(){await load();const now=Date.now(),items=Object.values(state.monitors).filter(x=>x.enabled!==false&&(!x.lastCheckedAt||now-Date.parse(x.lastCheckedAt)>=x.intervalMinutes*60000));for(const x of items){try{await check(x.userId,x.id);}catch{}}}
- async function all(userId){await load();return Object.values(state.monitors).filter(x=>!userId||x.userId===String(userId));}
- return {create,get,list,check,report,remove,update,runDue,all};
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const dns = require("node:dns/promises");
+const tls = require("node:tls");
+const net = require("node:net");
+const http = require("node:http");
+const https = require("node:https");
+
+const INTERVALS = new Set([5, 10, 30, 60]);
+const TYPES = new Set(["http", "ssl", "dns", "domain"]);
+const CHANNELS = new Set(["safew", "none"]);
+const DNS_KEYS = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"];
+const MAX_SAMPLES = 5000;
+const MAX_ALERTS = 2000;
+
+function registrableDomain(host) {
+  const parts = String(host || "").toLowerCase().split(".").filter(Boolean);
+  if (parts.length <= 2) return parts.join(".");
+  const suffix2 = parts.slice(-2).join(".");
+  const twoLevel = new Set(["co.uk", "org.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.cn", "net.cn", "org.cn", "com.hk", "com.sg", "com.tw", "co.jp", "com.br", "com.in", "co.in", "co.za"]);
+  return parts.slice(twoLevel.has(suffix2) ? -3 : -2).join(".");
 }
-module.exports={createMonitorManager,normalizeTarget,privateIp,registrableDomain};
+function privateIp(ip) {
+  if (net.isIP(ip) === 4) {
+    const a = ip.split(".").map(Number);
+    return a[0] === 10 || a[0] === 127 || a[0] === 0 || a[0] === 169 && a[1] === 254 || a[0] === 172 && a[1] >= 16 && a[1] <= 31 || a[0] === 192 && a[1] === 168 || a[0] >= 224;
+  }
+  if (net.isIP(ip) === 6) {
+    const v = ip.toLowerCase();
+    return v === "::1" || v === "::" || /^f[cd]/i.test(v) || /^fe[89ab]/i.test(v) || v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168.");
+  }
+  return true;
+}
+function normalizeTarget(value) {
+  let u;
+  try { u = new URL(String(value || "")); } catch { throw Error("MONITOR_URL_INVALID"); }
+  if (!["http:", "https:"].includes(u.protocol) || u.username || u.password ||
+      (u.port && u.port !== "80" && u.port !== "443") || u.hostname === "localhost" ||
+      u.hostname.endsWith(".local") || net.isIP(u.hostname) && privateIp(u.hostname)) throw Error("MONITOR_URL_INVALID");
+  u.hash = "";
+  return u;
+}
+async function lookupPublic(host) {
+  const rows = await dns.lookup(host, { all: true, verbatim: true });
+  if (!rows.length || rows.some(x => privateIp(x.address))) throw Error("MONITOR_TARGET_BLOCKED");
+  return rows;
+}
+async function resolveOptional(method, host) {
+  try { return await dns[method](host); }
+  catch (e) {
+    if (["ENODATA", "ENOTFOUND", "ESERVFAIL", "EREFUSED", "ETIMEOUT", "ENOTIMP"].includes(e.code)) return [];
+    throw e;
+  }
+}
+function requestPinned(target, addresses, timeoutMs = 12000) {
+  const transport = target.protocol === "https:" ? https : http;
+  const address = addresses[0];
+  return new Promise((resolve, reject) => {
+    const req = transport.request({
+      protocol: target.protocol, hostname: target.hostname, port: target.port || (target.protocol === "https:" ? 443 : 80),
+      path: target.pathname + target.search, method: "GET", agent: false, timeout: timeoutMs,
+      headers: { "user-agent": "QTDNS-Monitor/2.0", accept: "*/*" },
+      lookup: (_host, _opts, cb) => cb(null, address.address, address.family)
+    }, res => {
+      const status = res.statusCode || 0;
+      res.resume();
+      res.on("end", () => resolve({ status }));
+    });
+    req.on("timeout", () => req.destroy(Error("HTTP_TIMEOUT")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+function connectTls(host, address, port = 443) {
+  return new Promise((resolve, reject) => {
+    const socket = tls.connect({
+      host: address.address, port, servername: host, rejectUnauthorized: false, timeout: 8000,
+      family: address.family
+    }, () => {
+      const cert = socket.getPeerCertificate();
+      const out = cert && cert.valid_to ? {
+        validTo: new Date(cert.valid_to).toISOString(),
+        daysRemaining: Math.ceil((Date.parse(cert.valid_to) - Date.now()) / 86400000),
+        authorized: socket.authorized === true,
+        authorizationError: socket.authorizationError || null
+      } : null;
+      socket.end();
+      resolve(out);
+    });
+    socket.once("error", reject);
+    socket.once("timeout", () => { socket.destroy(); reject(Error("TLS_TIMEOUT")); });
+  });
+}
+async function lookupDomainExpiry(zone, fetchImpl) {
+  const response = await fetchImpl("https://rdap.org/domain/" + encodeURIComponent(zone), {
+    signal: AbortSignal.timeout(6000), headers: { accept: "application/rdap+json" }, redirect: "error"
+  });
+  if (!response.ok) return { available: false, expiresAt: null };
+  const data = await response.json();
+  const event = (data.events || []).find(x => /expiration/i.test(String(x.eventAction || "")));
+  return { available: true, expiresAt: event && event.eventDate ? event.eventDate : null };
+}
+function normalizedDns(rows) {
+  return {
+    A: rows.A || [], AAAA: rows.AAAA || [], CNAME: rows.CNAME || [],
+    MX: (rows.MX || []).map(x => ({ exchange: x.exchange, priority: x.priority })),
+    TXT: (rows.TXT || []).map(x => Array.isArray(x) ? x.join("") : String(x)), NS: rows.NS || []
+  };
+}
+function changedDns(previous, current) {
+  if (!previous) return [];
+  return DNS_KEYS.filter(k => {
+    const norm = v => JSON.stringify((v || []).map(x => typeof x === "object" ? JSON.stringify(x) : String(x)).sort());
+    return norm(previous[k]) !== norm(current[k]);
+  });
+}
+function backoffMs(attempts) { return Math.min(60 * 60 * 1000, 60 * 1000 * (2 ** Math.max(0, attempts - 1))); }
+
+function createMonitorManager({
+  stateFile = "/var/lib/qtdns/qtdns-monitor-state.json", fetchImpl = fetch,
+  notify = async () => ({ sent: false, reason: "NOT_CONFIGURED" }),
+  lookup = lookupPublic, resolve = resolveOptional, httpProbe = requestPinned,
+  tlsProbe = connectTls, domainLookup = lookupDomainExpiry
+} = {}) {
+  let state = null, chain = Promise.resolve(), running = false;
+  async function load() {
+    if (state) return;
+    try { state = JSON.parse(await fs.readFile(stateFile, "utf8")); }
+    catch (e) { if (e.code !== "ENOENT") throw e; state = { monitors: {}, samples: [], alerts: [] }; }
+    state.monitors ||= {}; state.samples ||= []; state.alerts ||= [];
+    for (const a of state.alerts) {
+      a.deliveryAttempts = Number(a.deliveryAttempts || 0);
+      if (a.deliveryStatus === "failed" && !a.nextAttemptAt) a.nextAttemptAt = new Date(Date.now() + backoffMs(a.deliveryAttempts)).toISOString();
+    }
+  }
+  async function persist() {
+    await fs.mkdir(path.dirname(stateFile), { recursive: true });
+    const tmp = stateFile + "." + crypto.randomUUID() + ".tmp";
+    await fs.writeFile(tmp, JSON.stringify(state), { mode: 0o600 });
+    await fs.rename(tmp, stateFile);
+  }
+  async function mutate(fn) {
+    const task = chain.then(async () => { await load(); const value = await fn(state); await persist(); return value; });
+    chain = task.catch(() => {});
+    return task;
+  }
+  async function get(userId, id) {
+    await load(); const item = state.monitors[id];
+    return item && item.userId === String(userId) ? item : null;
+  }
+  async function list(userId) {
+    await load();
+    const items = Object.values(state.monitors).filter(x => x.userId === String(userId))
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const alerts = state.alerts.filter(x => x.userId === String(userId));
+    return { items, alerts: alerts.slice(-100).reverse(), total: items.length };
+  }
+  async function create(userId, { url, name, intervalMinutes = 5, monitorType = "http", alertChannel = "safew", enabled = true } = {}) {
+    const target = normalizeTarget(url), interval = Number(intervalMinutes);
+    if (!Number.isInteger(interval) || !INTERVALS.has(interval)) throw Error("MONITOR_INTERVAL_INVALID");
+    if (!TYPES.has(monitorType) || !CHANNELS.has(alertChannel)) throw Error("MONITOR_CONFIG_INVALID");
+    if (monitorType === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
+    const resolved = await lookup(target.hostname);
+    const now = new Date().toISOString();
+    const item = {
+      id: crypto.randomBytes(9).toString("hex"), userId: String(userId), url: target.toString(), hostname: target.hostname,
+      name: String(name || target.hostname).trim().slice(0, 80) || target.hostname, intervalMinutes: interval,
+      monitorType, alertChannel, enabled: enabled !== false, status: enabled === false ? "paused" : "pending",
+      createdAt: now, updatedAt: now, lastCheckedAt: null, lastResult: null, previousDns: null,
+      consecutiveFailures: 0
+    };
+    await mutate(s => { s.monitors[item.id] = item; });
+    return { ...item, resolvedAddresses: resolved.map(x => x.address) };
+  }
+  async function deliverAlert(alertId, force = false) {
+    const alert = await (async () => { await load(); return state.alerts.find(x => x.id === alertId) || null; })();
+    if (!alert || alert.deliveryStatus === "sent" || alert.status === "resolved" && alert.eventType !== "resolved") return false;
+    if (!force && alert.nextAttemptAt && Date.parse(alert.nextAttemptAt) > Date.now()) return false;
+    let delivery = { sent: false, reason: "CHANNEL_DISABLED" };
+    const monitor = await get(alert.userId, alert.monitorId);
+    if (monitor && monitor.alertChannel !== "none") {
+      try { delivery = await notify(alert.userId, { title: alert.eventType === "resolved" ? "监控恢复通知" : "监控异常提醒", text: alert.text, eventType: alert.eventType, alertId: alert.id }); }
+      catch { delivery = { sent: false, reason: "DELIVERY_FAILED" }; }
+    }
+    await mutate(s => {
+      const current = s.alerts.find(x => x.id === alertId);
+      if (!current || current.deliveryStatus === "sent") return;
+      current.deliveryAttempts = Number(current.deliveryAttempts || 0) + 1;
+      current.lastAttemptAt = new Date().toISOString();
+      current.deliveryStatus = delivery.sent ? "sent" : "failed";
+      current.deliveryReason = delivery.sent ? null : String(delivery.reason || "DELIVERY_FAILED").slice(0, 64);
+      current.nextAttemptAt = delivery.sent || current.deliveryAttempts >= 5 ? null : new Date(Date.now() + backoffMs(current.deliveryAttempts)).toISOString();
+    });
+    return delivery.sent === true;
+  }
+  async function openAlert(userId, item, reasons, stamp) {
+    const existing = (await list(userId)).alerts.find(a => a.monitorId === item.id && a.status !== "resolved" && a.eventType !== "resolved");
+    if (existing) return existing;
+    const alert = {
+      id: crypto.randomUUID(), userId: String(userId), monitorId: item.id, monitorName: item.name,
+      eventType: "triggered", checkedAt: stamp, reasons, status: "open",
+      text: item.name + " 检测到异常：" + reasons.join("、") + "。", deliveryStatus: item.alertChannel === "none" ? "disabled" : "pending",
+      deliveryAttempts: 0, deliveryReason: null, nextAttemptAt: null
+    };
+    await mutate(s => { s.alerts.push(alert); s.alerts = s.alerts.slice(-MAX_ALERTS); });
+    await deliverAlert(alert.id, true);
+    return alert;
+  }
+  async function resolveAlert(userId, item, stamp) {
+    const current = (await list(userId)).alerts.find(a => a.monitorId === item.id && a.status !== "resolved" && a.eventType !== "resolved");
+    if (!current) return null;
+    await mutate(s => {
+      const a = s.alerts.find(x => x.id === current.id);
+      if (a) { a.status = "resolved"; a.resolvedAt = stamp; a.resolution = "检测恢复正常"; }
+    });
+    const recovery = {
+      id: crypto.randomUUID(), userId: String(userId), monitorId: item.id, monitorName: item.name,
+      eventType: "resolved", checkedAt: stamp, resolvedAt: stamp, reasons: current.reasons || [],
+      status: "resolved", text: item.name + " 已恢复正常。", deliveryStatus: item.alertChannel === "none" ? "disabled" : "pending",
+      deliveryAttempts: 0, deliveryReason: null, nextAttemptAt: null
+    };
+    await mutate(s => { s.alerts.push(recovery); s.alerts = s.alerts.slice(-MAX_ALERTS); });
+    await deliverAlert(recovery.id, true);
+    return recovery;
+  }
+  async function check(userId, id) {
+    const item = await get(userId, id);
+    if (!item) throw Error("MONITOR_NOT_FOUND");
+    if (item.enabled === false) throw Error("MONITOR_PAUSED");
+    const target = normalizeTarget(item.url), started = Date.now(), stamp = new Date().toISOString();
+    const result = {
+      monitorType: item.monitorType, httpStatus: null, responseMs: null, ok: false, error: null, tls: null,
+      dns: normalizedDns({}), domainExpiresAt: null, dnsChangedTypes: [], nsChanged: false
+    };
+    let addresses;
+    try { addresses = await lookup(target.hostname); }
+    catch (e) { result.error = e.message === "MONITOR_TARGET_BLOCKED" ? "TARGET_BLOCKED" : "DNS_LOOKUP_FAILED"; }
+    if (addresses) {
+      if (item.monitorType === "http") {
+        try {
+          const response = await httpProbe(target, addresses, 12000);
+          result.httpStatus = response.status;
+          result.responseMs = Date.now() - started;
+          result.ok = response.status >= 200 && response.status < 400;
+          if (!result.ok) result.error = "HTTP_STATUS";
+        } catch (e) {
+          result.responseMs = Date.now() - started;
+          result.error = e.message === "HTTP_TIMEOUT" ? "HTTP_TIMEOUT" : "HTTP_PROBE_FAILED";
+        }
+      } else if (item.monitorType === "ssl") {
+        try {
+          result.tls = await tlsProbe(target.hostname, addresses[0], Number(target.port || 443));
+          result.responseMs = Date.now() - started;
+          result.ok = !!result.tls && result.tls.authorized === true && result.tls.daysRemaining > 0;
+          if (!result.tls) result.error = "TLS_CERTIFICATE_MISSING";
+          else if (!result.tls.authorized) result.error = "TLS_INVALID";
+          else if (result.tls.daysRemaining <= 0) result.error = "TLS_EXPIRED";
+        } catch (e) { result.responseMs = Date.now() - started; result.error = e.message === "TLS_TIMEOUT" ? "TLS_TIMEOUT" : "TLS_PROBE_FAILED"; }
+      } else if (item.monitorType === "dns") {
+        try {
+          const h = target.hostname, zone = registrableDomain(h);
+          const [A, AAAA, CNAME, MX, TXT, NS] = await Promise.all([
+            resolve("resolve4", h), resolve("resolve6", h), resolve("resolveCname", h),
+            resolve("resolveMx", zone), resolve("resolveTxt", zone), resolve("resolveNs", zone)
+          ]);
+          result.dns = normalizedDns({ A, AAAA, CNAME, MX, TXT, NS });
+          result.dnsChangedTypes = changedDns(item.previousDns, result.dns);
+          result.nsChanged = result.dnsChangedTypes.includes("NS");
+          result.responseMs = Date.now() - started;
+          result.ok = Boolean(A.length || AAAA.length || CNAME.length || NS.length);
+          if (!result.ok) result.error = "DNS_RECORDS_NOT_FOUND";
+        } catch { result.responseMs = Date.now() - started; result.error = "DNS_QUERY_FAILED"; }
+      } else if (item.monitorType === "domain") {
+        try {
+          const expiry = await domainLookup(registrableDomain(target.hostname), fetchImpl);
+          result.domainExpiresAt = expiry.expiresAt || null;
+          result.responseMs = Date.now() - started;
+          result.ok = expiry.available === true;
+          if (!result.ok) result.error = "DOMAIN_LOOKUP_UNAVAILABLE";
+        } catch { result.responseMs = Date.now() - started; result.error = "DOMAIN_LOOKUP_FAILED"; }
+      }
+    }
+    const reasons = [];
+    if (!result.ok) reasons.push(result.error || "CHECK_FAILED");
+    if (item.monitorType === "ssl" && result.tls?.daysRemaining <= 7 && result.tls.daysRemaining > 0) reasons.push("TLS_EXPIRING");
+    if (item.monitorType === "dns" && result.dnsChangedTypes.length) reasons.push("DNS_CHANGED");
+    if (item.monitorType === "domain" && result.domainExpiresAt && Date.parse(result.domainExpiresAt) - Date.now() <= 30 * 86400000) reasons.push("DOMAIN_EXPIRING");
+    const sample = { id: crypto.randomUUID(), monitorId: id, userId: String(userId), checkedAt: stamp, ...result, alertReasons: [...new Set(reasons)] };
+    await mutate(s => {
+      s.samples.push(sample); s.samples = s.samples.slice(-MAX_SAMPLES);
+      const x = s.monitors[id];
+      if (x) {
+        x.status = result.ok ? "active" : "failed";
+        x.lastCheckedAt = stamp;
+        x.lastResult = { monitorType: item.monitorType, httpStatus: result.httpStatus, responseMs: result.responseMs, ok: result.ok, error: result.error, tls: result.tls, domainExpiresAt: result.domainExpiresAt, dnsChangedTypes: result.dnsChangedTypes, alertReasons: sample.alertReasons };
+        x.updatedAt = stamp;
+        x.consecutiveFailures = result.ok ? 0 : Number(x.consecutiveFailures || 0) + 1;
+        if (item.monitorType === "dns" && result.ok) x.previousDns = result.dns;
+      }
+    });
+    if (reasons.length) await openAlert(userId, item, [...new Set(reasons)], stamp);
+    else await resolveAlert(userId, item, stamp);
+    return sample;
+  }
+  async function report(userId, id) {
+    const item = await get(userId, id); if (!item) return null;
+    await load();
+    const samples = state.samples.filter(x => x.userId === String(userId) && x.monitorId === id).slice(-200);
+    const alerts = state.alerts.filter(x => x.userId === String(userId) && x.monitorId === id).slice(-100);
+    return { monitor: item, samples, alerts, total: samples.length };
+  }
+  async function update(userId, id, b = {}) {
+    const item = await get(userId, id); if (!item) throw Error("MONITOR_NOT_FOUND");
+    const target = normalizeTarget(b.url || item.url), interval = Number(b.intervalMinutes ?? item.intervalMinutes);
+    const type = b.monitorType ?? item.monitorType, channel = b.alertChannel ?? item.alertChannel;
+    if (!Number.isInteger(interval) || !INTERVALS.has(interval)) throw Error("MONITOR_INTERVAL_INVALID");
+    if (!TYPES.has(type) || !CHANNELS.has(channel)) throw Error("MONITOR_CONFIG_INVALID");
+    if (type === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
+    await lookup(target.hostname);
+    const changed = target.toString() !== item.url || type !== item.monitorType;
+    await mutate(s => {
+      const x = s.monitors[id]; x.url = target.toString(); x.hostname = target.hostname;
+      x.name = String(b.name || x.name).trim().slice(0, 80) || target.hostname;
+      x.intervalMinutes = interval; x.monitorType = type; x.alertChannel = channel;
+      if (b.enabled !== undefined) x.enabled = b.enabled === true;
+      if (changed) { x.lastCheckedAt = null; x.lastResult = null; x.previousDns = null; x.consecutiveFailures = 0; }
+      x.status = x.enabled === false ? "paused" : changed || !x.lastCheckedAt ? "pending" : x.status;
+      x.updatedAt = new Date().toISOString();
+    });
+    return get(userId, id);
+  }
+  async function remove(userId, id) {
+    const item = await get(userId, id); if (!item) return false;
+    await mutate(s => { delete s.monitors[id]; s.samples = s.samples.filter(x => x.monitorId !== id || x.userId !== String(userId)); s.alerts = s.alerts.filter(x => x.monitorId !== id || x.userId !== String(userId)); });
+    return true;
+  }
+  async function acknowledge(userId, alertId) {
+    let found = false;
+    await mutate(s => {
+      const a = s.alerts.find(x => x.id === alertId && x.userId === String(userId));
+      if (!a) return;
+      found = true;
+      if (a.status === "open") { a.status = "acknowledged"; a.acknowledgedAt = new Date().toISOString(); a.acknowledgedBy = String(userId); }
+    });
+    return found ? (await list(userId)).alerts.find(x => x.id === alertId) || null : null;
+  }
+  async function retryAlert(userId, alertId) {
+    await load();
+    const a = state.alerts.find(x => x.id === alertId && x.userId === String(userId));
+    if (!a) return null;
+    if (a.deliveryStatus === "sent") return a;
+    await mutate(s => { const x = s.alerts.find(v => v.id === alertId && v.userId === String(userId)); if (x) { x.deliveryStatus = "pending"; x.deliveryReason = null; x.nextAttemptAt = null; x.deliveryAttempts = 0; } });
+    await deliverAlert(alertId, true);
+    return (await list(userId)).alerts.find(x => x.id === alertId) || null;
+  }
+  async function runDue() {
+    if (running) return { skipped: true };
+    running = true;
+    try {
+      await load();
+      const dueAlerts = state.alerts.filter(a => a.deliveryStatus === "pending" || a.deliveryStatus === "failed" && a.deliveryAttempts < 5 && (!a.nextAttemptAt || Date.parse(a.nextAttemptAt) <= Date.now())).map(a => a.id);
+      for (const id of dueAlerts) { try { await deliverAlert(id); } catch {} }
+      await load();
+      const now = Date.now();
+      const items = Object.values(state.monitors).filter(x => x.enabled !== false && (!x.lastCheckedAt || now - Date.parse(x.lastCheckedAt) >= x.intervalMinutes * 60000));
+      for (const x of items) { try { await check(x.userId, x.id); } catch {} }
+      return { checked: items.length, deliveryRetries: dueAlerts.length };
+    } finally { running = false; }
+  }
+  async function all(userId) {
+    await load();
+    return Object.values(state.monitors).filter(x => !userId || x.userId === String(userId));
+  }
+  return { create, get, list, check, report, remove, update, runDue, all, acknowledge, retryAlert };
+}
+module.exports = { createMonitorManager, normalizeTarget, privateIp, registrableDomain, changedDns, backoffMs };
