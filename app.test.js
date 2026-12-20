@@ -868,3 +868,39 @@ test("domain dashboard filters respond to actual input and select events",()=>{
  assert.equal(list.children.at(-1).children[0].textContent,"没有匹配的域名");
  assert.equal(count.textContent,"显示 0 / 3 个域名");
 });
+
+test("server dashboard plan and instance filters respond to actual input and select events",()=>{
+ const start=app.indexOf("    const renderPlans=()=>{");
+ const end=app.indexOf("    const load=async()=>{",start);
+ assert.ok(start>=0&&end>start,"server filter renderers must exist");
+ const handlers=app.slice(start,end)+[
+  '    planSearch.addEventListener("input",renderPlans);',
+  '    instanceSearch.addEventListener("input",renderInstances);',
+  '    instanceStatus.addEventListener("change",renderInstances);',
+ ].join("\\n");
+ function node(){return {value:"",textContent:"",title:"",disabled:false,children:[],listeners:{},
+  addEventListener(type,fn){this.listeners[type]=fn;},dispatch(type){this.listeners[type]?.();},
+  append(...items){this.children.push(...items);},classList:{toggle(){},add(){},remove(){}}};}
+ const planSearch=node(),instanceSearch=node(),instanceStatus=node(),plansRoot=node(),instancesRoot=node();
+ const context={
+  planSearch,instanceSearch,instanceStatus,plansRoot,instancesRoot,
+  plans:[{id:"p1",name:"Tokyo Small",region:"Tokyo",capacity:"1C/2G"},{id:"p2",name:"Singapore Large",region:"Singapore",capacity:"4C/8G"}],
+  items:[{id:"i1",name:"Tokyo active",region:"Tokyo",status:"active"},{id:"i2",name:"Singapore frozen",region:"Singapore",status:"expired_frozen"}],
+  features:{catalogReady:true},stateLabels:{active:"运行中",expired_frozen:"已冻结"},
+  resourceCard:(title,description,meta)=>Object.assign(node(),{title,textContent:[title,description,meta].filter(Boolean).join(" ")}),
+  serviceNode:(tag,attrs,label)=>Object.assign(node(),{textContent:label}),
+  appendFacts(){},formatValue:value=>typeof value==="object"?JSON.stringify(value):String(value),
+  apiRequest:async()=>({}),toast(){},load(){},
+ };
+ vm.runInNewContext(handlers,context);
+ planSearch.value="tokyo";planSearch.dispatch("input");
+ assert.deepEqual(plansRoot.children.map(card=>card.title),["Tokyo Small"]);
+ planSearch.value="missing";planSearch.dispatch("input");
+ assert.equal(plansRoot.children[0].title,"没有匹配的规格");
+ instanceSearch.value="singapore";instanceSearch.dispatch("input");
+ assert.deepEqual(instancesRoot.children.map(card=>card.title),["Singapore frozen"]);
+ instanceSearch.value="";instanceStatus.value="active";instanceStatus.dispatch("change");
+ assert.deepEqual(instancesRoot.children.map(card=>card.title),["Tokyo active"]);
+ instanceSearch.value="missing";instanceSearch.dispatch("input");
+ assert.equal(instancesRoot.children[0].title,"没有匹配的实例");
+});
