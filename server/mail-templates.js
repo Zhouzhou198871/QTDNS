@@ -15,7 +15,7 @@ const BRAND = Object.freeze({
 });
 
 const VARIANTS = Object.freeze({
-  register: { title: "注册验证码", subtitle: "欢迎加入晴天域礼", icon: "<img src="https://dns.lynli.me/public/assets/qtdns-bot-avatar.svg" alt="晴天域礼机器人" width="48" height="48" style="display:block;width:48px;height:48px;border-radius:14px;background:#fff;object-fit:cover;border:1px solid #dce8f7;">", button: "访问官网" },
+  register: { title: "注册验证码", subtitle: "欢迎加入晴天域礼", icon: '<img src="https://dns.lynli.me/public/assets/qtdns-bot-avatar.svg" alt="晴天域礼机器人" width="48" height="48" style="display:block;width:48px;height:48px;border-radius:14px;background:#fff;object-fit:cover;border:1px solid #dce8f7;">', button: "访问官网" },
   reset: { title: "重置密码", subtitle: "保护您的账户安全", icon: "🔒", button: "立即重置密码" },
   purchase: { title: "购买成功", subtitle: "感谢您的支持！", icon: "🛒", button: "前往管理中心" },
   expiry: { title: "到期提醒", subtitle: "请及时续费，避免停用", icon: "⏰", button: "立即续费" },
