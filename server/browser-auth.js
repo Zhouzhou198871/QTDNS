@@ -390,7 +390,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
       return json(res, 400, { code: "EMAIL_DOMAIN_NOT_SUPPORTED", message: "当前邮箱域名暂不支持注册，请更换邮箱地址。" });
     }
     if (inviteCode && !/^\d{4,20}$/.test(inviteCode)) return json(res, 400, { code: "INVITE_CODE_INVALID", message: "邀请码格式不正确，请检查后重试。" });
-    const emailKey = hash(email);
+    const emailKey = otpKey("register", email);
     const salt = crypto.randomBytes(16).toString("hex");
     const digest = await passwordHash(password, salt);
     const result = await mutate(state => {
