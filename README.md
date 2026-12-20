@@ -1,6 +1,6 @@
 # 晴天域礼 QTDNS
 
-SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个社群成员校验；数据写入 /var/lib/qtdns/state.json。
+SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个社群成员校验；数据写入 /var/lib/qtdns/state.json。普通浏览器使用邮箱验证码或 GitHub OAuth 建立独立网页账户。
 
 ## 环境配置
 
@@ -8,6 +8,9 @@ SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个�
 - QTDNS_BOT_TOKEN、SAFEW_API_BASE
 - QTDNS_ALLOWED_ORIGINS、QTDNS_FREE_DOMAIN_SUFFIXES、QTDNS_CLAIM_LIMIT_PER_USER
 - QTDNS_STATE_FILE
+- QTDNS_AUTH_SECRET、QTDNS_AUTH_COOKIE_SECURE、QTDNS_WEB_BASE_URL
+- GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、GITHUB_CALLBACK_URL
+- QTDNS_AUTH_EMAIL_FROM
 - SPACESHIP_API_KEY、SPACESHIP_API_SECRET、SPACESHIP_API_BASE
 - ENABLE_REAL_PURCHASE=false、ENABLE_REAL_DNS_WRITE=false
 
@@ -18,6 +21,7 @@ SafeW WebApp 域名服务。API 使用服务端 SafeW initData 校验和两个�
 ## 主要 API
 
 - POST /api/safew/auth：SafeW initData 和两个社群资格验证。
+- GET /api/v1/auth/session、POST /api/v1/auth/email/code、POST /api/v1/auth/email/verify、GET /api/v1/auth/code-host、GET /api/v1/auth/code-host/callback、POST /api/v1/auth/logout：浏览器账户会话、邮箱验证码和 OAuth 登录。
 - POST /api/v1/domains/availability、GET /api/v1/domains：域名可用性及账户列表。
 - POST /api/v1/orders/quote：报价。
 - POST /api/v1/orders：幂等创建订单。
@@ -54,6 +58,10 @@ SafeW/Telegram 菜单入口 URL：https://dns.lynli.me/
 通用邮件服务适配约定：`GET /health` 返回 `{ "status": "ok" }`；`POST /mailboxes` 创建邮箱；`DELETE /mailboxes/{id}` 删除；`POST /mailboxes/{id}/suspend`、`resume`、`reset-password` 管理账号；`POST /aliases`、`PATCH /aliases/{id}`、`DELETE /aliases/{id}` 管理转发规则；`POST /health/delivery-test` 返回真实投递探测结果。邮箱登录地址应配置为本平台同源反向代理路径，接收 120 秒有效的 HMAC SSO token。服务 API 的返回对象需包含邮箱 `id`、`address` 和 `status`。
 
 真实邮箱创建要求 API 健康探测通过并显式开启 `ENABLE_REAL_MAIL_PROVISION=true`；真实 DNS 写入仍独立受 `ENABLE_REAL_DNS_WRITE` 控制。DNS 计划先查重，保留相同记录并跳过同名冲突，不覆盖已有非本平台记录。DNSHE 托管域名只提供公开解析检测和手动记录指引。外部邮箱绑定入口当前关闭；AES-256-GCM 加密工具已预留，不接收明文邮箱密码。
+
+## 网页账户登录
+
+网页登录需要在服务端配置至少 32 字节的随机 `QTDNS_AUTH_SECRET`。OAuth 应用回调地址需精确设置为 `GITHUB_CALLBACK_URL`（`https://dns.lynli.me/api/v1/auth/code-host/callback`），并仅将 OAuth 凭据保存在服务端环境变量中。生产环境保持 `QTDNS_AUTH_COOKIE_SECURE=true`；网页会话使用 HttpOnly、SameSite=Lax Cookie，并由服务端状态文件保存可撤销的会话记录。部署在可信反向代理后时，配置 `QTDNS_AUTH_TRUST_PROXY=true` 以正确执行客户端 IP 限流。邮箱验证码通过已配置的邮件 API 发送，需设置 `QTDNS_AUTH_EMAIL_FROM`；服务不可用时页面会明确提示，不会创建登录会话。首次验证邮箱会自动注册账户。网页账户与 SafeW 群成员身份相互独立，领取、签到、积分兑换等群成员权益仍要求通过机器人入口核验。
 
 ## 积分商城商品配置
 

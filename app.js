@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.20-mail-r11 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
+/* QT DNS asset build: 2026.12.20-browser-auth-r1 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.20-browser-auth-r1";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -14,7 +14,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
   const legalContent = {
     terms:{title:"用户服务协议",sections:[
       ["服务说明","QT DNS（晴天域礼）为用户提供域名查询、二级域名领取、DNS 解析管理、积分邀请权益与域名邮箱转发服务。"],
-      ["账号与身份","用户通过 QT DNS 小程序或机器人进入，需遵守平台账号与社群规则；权益操作可能需要完成群成员与身份核验。"],
+      ["账号与身份","用户可通过 QT DNS 小程序、机器人或网页登录进入，需遵守平台账号与社群规则；权益操作可能需要完成群成员与身份核验。"],
       ["二级域名","免费二级域名由平台提供基础池，用户选择前缀领取；域名所有权归平台所有，用户享有约定期限内的使用权。平台不承诺免费域名永久有效。"],
       ["使用规范","禁止将域名、解析或邮件服务用于钓鱼、诈骗、赌博、色情、侵权、恶意软件、攻击及垃圾邮件等违法违规用途。违规可立即冻结、停止解析或回收。"],
       ["期限与回收","首次领取初始 30 天；按规则满足条件可自动升级至 60 天、90 天；积分可兑换 90 天、180 天。退出任一受监控交流群将立即冻结，24 小时内未恢复将自动回收并释放前缀。"],
@@ -22,8 +22,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
       ["责任限制","因用户提供错误信息、违规使用、主动泄露账号或不可抗力造成的损失，平台在法律法规允许范围内不承担责任。"]
     ]},
     privacy:{title:"隐私政策",sections:[
-      ["我们收集的信息","QT DNS 小程序或机器人用户标识、昵称/用户名、群成员状态、签到与积分记录、二级域名领取与解析记录、订单与申请记录、邀请关系，以及用于反刷号风控的 IP、设备标识与异常行为日志。"],
-      ["信息用途","身份与群成员核验、发放与回收权益、域名与解析管理、订单处理、反欺诈与安全风控、客服支持与服务改进。"],
+      ["我们收集的信息","QT DNS 小程序或机器人用户标识、网页登录邮箱或第三方授权服务返回的公开账号编号/用户名/头像、群成员状态、签到与积分记录、二级域名领取与解析记录、订单与申请记录、邀请关系，以及用于反刷号风控的 IP、设备标识与异常行为日志。"],
+      ["信息用途","账号登录、身份与群成员核验、发放与回收权益、域名与解析管理、订单处理、反欺诈与安全风控、客服支持与服务改进。"],
       ["信息共享","除完成域名解析、基础设施申请或法律法规要求外，不向无关第三方出售或提供你的个人信息；合作服务仅作为后端技术处理，不在前端展示。"],
       ["信息存储与保护","数据保存在服务端受控环境，敏感配置不进入公开代码库；我们采取权限控制、日志审计与最小化访问措施。"],
       ["用户权利","你可在“我的”中查看资产、积分、邀请与申请记录；如需更正或注销账号数据，可通过官方客服 平台客服入口 联系处理。"],
@@ -93,6 +93,8 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
   const backButton = safeW && safeW.BackButton;
   const apiBase = String(window.QTDNS_API_BASE || "").replace(/\/+$/, "");
   let safeUser = null;
+  let browserUser = null;
+  if (safeW) document.body.classList.add("safew-container");
   let clientDeviceId = "";
   try {
     clientDeviceId = window.localStorage.getItem("qtdns-device-id") || window.crypto.randomUUID();
@@ -108,6 +110,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
     if (safeW && safeW.initData) headers["X-SafeW-Init-Data"] = safeW.initData;
     const response = await fetch(`${apiBase}${path}`, {
       ...options,
+      credentials: "include",
       headers: { ...headers, ...options.headers },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
@@ -123,6 +126,99 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
     if (!response.ok) { const raw=String(data.message||""); if(response.status>=500) throw new Error("查询服务暂不可用，请稍后重试。"); throw new Error(raw||"操作暂时无法完成，请稍后重试。"); }
     return data;
   }
+
+  function setBrowserAuthStatus(message, state = "") {
+    const status = $("#browserAuthStatus");
+    if (!status) return;
+    status.textContent = message;
+    if (state) status.dataset.state = state;
+    else delete status.dataset.state;
+  }
+  const browserAuthProvider = $("#browserAuthProvider");
+  const browserEmailInput = $("#browserEmail");
+  const browserEmailCode = $("#browserEmailCode");
+  const sendBrowserEmailCode = $("#sendBrowserEmailCode");
+  const browserEmailSubmit = $("#browserEmailSubmit");
+  const browserEmailForm = $("#browserEmailForm");
+  const emailLooksValid = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(browserEmailInput?.value.trim() || "");
+  const browserSessionPromise = safeW
+    ? Promise.resolve(null)
+    : apiRequest("/api/v1/auth/session").catch(() => null);
+
+  function browserAuthPromiseStatus() {
+    if (safeW) return;
+    if (new URLSearchParams(location.search).has("auth")) setBrowserAuthStatus("授权未完成，请重新尝试登录。", "error");
+    browserSessionPromise.then(session => {
+      if (session?.authenticated) return;
+      if (!session) {
+        setBrowserAuthStatus("登录服务暂时无法连接，请稍后刷新重试。", "error");
+        return;
+      }
+      if (browserAuthProvider) browserAuthProvider.disabled = !session.providers?.codeHost;
+      if (sendBrowserEmailCode) {
+        sendBrowserEmailCode.dataset.ready = String(Boolean(session.providers?.email));
+        sendBrowserEmailCode.disabled = !session.providers?.email;
+      }
+      if (browserEmailSubmit) browserEmailSubmit.disabled = !session.providers?.email;
+      const providersReady = Boolean(session.providers?.email || session.providers?.codeHost);
+      setBrowserAuthStatus(providersReady ? "选择一种方式继续；邮箱首次验证会自动注册。" : "登录服务暂未配置，请联系平台管理员。", providersReady ? "" : "error");
+    });
+  }
+  browserAuthPromiseStatus();
+  browserAuthProvider?.addEventListener("click", () => {
+    if (!browserAuthProvider.disabled) location.assign(`${apiBase}/api/v1/auth/code-host`);
+  });
+  browserEmailInput?.addEventListener("input", () => {
+    if (sendBrowserEmailCode) sendBrowserEmailCode.disabled = !emailLooksValid() || sendBrowserEmailCode.dataset.cooldown === "true" || sendBrowserEmailCode.dataset.ready === "false";
+  });
+  sendBrowserEmailCode?.addEventListener("click", async () => {
+    if (!emailLooksValid()) {
+      setBrowserAuthStatus("请先输入有效的邮箱地址。", "error");
+      browserEmailInput?.focus();
+      return;
+    }
+    sendBrowserEmailCode.disabled = true;
+    setBrowserAuthStatus("正在发送验证码…");
+    try {
+      const result = await apiRequest("/api/v1/auth/email/code", { method: "POST", body: { email: browserEmailInput.value.trim() } });
+      setBrowserAuthStatus(result.message || "验证码已发送，请查收邮件。", "success");
+      let remaining = 60;
+      sendBrowserEmailCode.dataset.cooldown = "true";
+      sendBrowserEmailCode.textContent = `重新发送 ${remaining}s`;
+      const timer = window.setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          window.clearInterval(timer);
+          delete sendBrowserEmailCode.dataset.cooldown;
+          sendBrowserEmailCode.textContent = "重新发送";
+          sendBrowserEmailCode.disabled = !emailLooksValid() || sendBrowserEmailCode.dataset.ready === "false";
+        } else sendBrowserEmailCode.textContent = `重新发送 ${remaining}s`;
+      }, 1000);
+    } catch (error) {
+      setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error");
+      sendBrowserEmailCode.disabled = false;
+    }
+  });
+  browserEmailForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!emailLooksValid() || !/^\d{6}$/.test(browserEmailCode?.value.trim() || "")) {
+      setBrowserAuthStatus("请检查邮箱地址和 6 位验证码。", "error");
+      return;
+    }
+    browserEmailSubmit.disabled = true;
+    setBrowserAuthStatus("正在验证并安全登录…");
+    try {
+      await apiRequest("/api/v1/auth/email/verify", {
+        method: "POST",
+        body: { email: browserEmailInput.value.trim(), code: browserEmailCode.value.trim() }
+      });
+      setBrowserAuthStatus("登录成功，正在打开账户…", "success");
+      location.reload();
+    } catch (error) {
+      setBrowserAuthStatus(error.message || "验证码验证失败，请重试。", "error");
+      browserEmailSubmit.disabled = false;
+    }
+  });
 
   if (safeW) {
     safely("initialization", () => {
@@ -176,9 +272,38 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
     $("#homeMiniappState").textContent = ready ? "已认证" : "正常";
   }
 
+  const hasAccountSession = () => Boolean((safeW && safeW.initData) || browserUser);
+  function activateBrowserUser(user) {
+    if (!user) return;
+    browserUser = user;
+    document.body.classList.add("browser-authenticated");
+    const name = String(user.name || user.username || user.email || "网页登录用户");
+    $("#welcomeName").textContent = name;
+    $("#homeUserNickname").textContent = name;
+    $("#homeUserUsername").textContent = user.email || (user.username ? "@" + user.username : "网页登录账户");
+    $("#homeUserId").textContent = String(user.id || "已验证");
+    $("#profileName").textContent = name;
+    $("#profileId").textContent = "安全登录账户";
+    $("#homeMiniappState").textContent = "网页登录";
+    $("#boundState").textContent = "已登录";
+    $("#accountSecurityText").textContent = "网页账户与机器人身份相互独立；权益操作仍需机器人入口核验。";
+    $("#copyUserId").disabled = !user.id;
+    for (const selector of ["#redeem90", "#redeem180", "#copyInviteCode", "#bindInvite"]) {
+      const control = $(selector);
+      if (control) control.disabled = true;
+    }
+    const avatar = String(user.avatarUrl || "");
+    if (/^https:\/\/avatars\.githubusercontent\.com\//.test(avatar)) {
+      $("#homeUserAvatar").src = avatar;
+      $("#profileAvatar").src = avatar;
+    }
+    const logout = $("#logoutBrowserAccount");
+    if (logout) logout.hidden = false;
+  }
+
   async function loadAccountBalance() {
     const balance=$("#balance"), state=$("#accountState");
-    if(!safeW||!safeW.initData){balance.textContent="登录后可查看";state.textContent="登录后即可查看账户信息";return;}
+    if(!hasAccountSession()){balance.textContent="登录后可查看";state.textContent="登录后即可查看账户信息";return;}
     state.textContent="正在加载账户信息…";
     try {
       const data=await apiRequest("/api/v1/account/balance");
@@ -190,9 +315,9 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
   }
   let inviteCode="";
   async function loadBenefits() {
-    const status=$("#benefitsStatus");if(!safeW||!safeW.initData){status.textContent="登录后读取积分、领取资格和邀请奖励。";return;}
+    const status=$("#benefitsStatus");if(!hasAccountSession()){status.textContent="登录后读取积分、领取资格和邀请奖励。";return;}
     status.textContent="正在加载权益信息…";
-    try {const [account,invites]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/v1/invites")]);$("#myPoints").textContent=String(account.points||0);$("#myClaimCredits").textContent=String(account.claimCredits||0)+" 次";$("#myInviteCount").textContent=String(invites.qualified||0)+" 人";inviteCode=String(invites.code||"");$("#myInviteProgress").textContent="有效邀请 "+Number(invites.qualified||0)+" 人；5 人解锁下线消费 5% 返现，10 / 15 / 20 人分别额外奖励 2 / 4 / 6 次领取资格。";status.textContent="权益信息已更新。";}catch(error){status.textContent=error.message||"权益信息暂不可用，可点击刷新重试。";}
+    try {const [account,invites]=await Promise.all([apiRequest("/api/v1/account/overview"),apiRequest("/api/v1/invites")]);$("#myPoints").textContent=String(account.points||0);$("#myClaimCredits").textContent=String(account.claimCredits||0)+" 次";$("#myInviteCount").textContent=String(invites.qualified||0)+" 人";inviteCode=String(invites.code||"");$("#myInviteProgress").textContent="有效邀请 "+Number(invites.qualified||0)+" 人；5 人解锁下线消费 5% 返现，10 / 15 / 20 人分别额外奖励 2 / 4 / 6 次领取资格。";status.textContent=browserUser?"群成员权益需通过机器人入口核验。":"权益信息已更新。";}catch(error){status.textContent=error.message||"权益信息暂不可用，可点击刷新重试。";}
   }
   $("#refreshBenefits")?.addEventListener("click",loadBenefits);
   async function redeemPoints(days,button){button.disabled=true;const old=button.textContent;button.textContent="兑换中…";$("#benefitsStatus").textContent="正在提交积分兑换…";try{const result=await apiRequest("/api/v1/points/redeem",{method:"POST",headers:{"Idempotency-Key":window.crypto.randomUUID()},body:{days}});$("#benefitsStatus").textContent="兑换成功，已增加 1 次 "+days+" 天领取资格。";toast("积分兑换成功");await loadBenefits();await loadAccountBalance();}catch(error){$("#benefitsStatus").textContent=error.message||"兑换未完成";}finally{button.disabled=false;button.textContent=old;}}
@@ -204,6 +329,11 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
   
   $("#bindInvite")?.addEventListener("click",async()=>{const button=$("#bindInvite"),code=$("#inviteBindCode").value.trim();if(!/^\d{4,20}$/.test(code)){$("#benefitsStatus").textContent="邀请编号需为 4–20 位数字。";return;}button.disabled=true;button.textContent="绑定中…";try{const result=await apiRequest("/api/v1/invites/bind",{method:"POST",body:{code}});$("#benefitsStatus").textContent=result.binding?.status==="risk_review"?"邀请关系已记录，因风控规则进入人工复核。":"邀请关系已永久绑定；完成群内签到后计入有效邀请。";$("#inviteBindCode").value="";}catch(error){$("#benefitsStatus").textContent=error.message||"邀请绑定失败。";}finally{button.disabled=false;button.textContent="绑定邀请关系";}});
   async function runMembershipCheck() {
+    if (browserUser) {
+      $("#membershipCheckMessage").textContent = "网页登录已完成；群成员权益需通过机器人入口核验。";
+      $("#boundState").textContent = "已登录";
+      return;
+    }
     if (!safeW || !safeW.initData) {
       $("#membershipCheckMessage").textContent = "请登录后查看账户信息。";
       return;
@@ -256,16 +386,25 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-mail-r11";
 
   $("#refreshHomeNotices")?.click();
   $("#copyUserId").addEventListener("click", async () => {
-    if (!safeUser || safeUser.id === undefined || safeUser.id === null) return;
+    const userId = safeUser?.id ?? browserUser?.id;
+    if (userId === undefined || userId === null) return;
     try {
       if (!navigator.clipboard || !navigator.clipboard.writeText) {
         throw new Error("当前环境暂不支持复制");
       }
-      await navigator.clipboard.writeText(String(safeUser.id));
+      await navigator.clipboard.writeText(String(userId));
       toast("账号编号已复制");
     } catch (error) {
       console.warn("Copying the 聊天账号编号 failed", error);
       toast("当前环境暂不支持复制账号编号");
+    }
+  });
+  $("#logoutBrowserAccount")?.addEventListener("click", async () => {
+    try {
+      await apiRequest("/api/v1/auth/logout", { method: "POST" });
+      location.reload();
+    } catch (error) {
+      toast(error.message || "退出登录失败，请稍后重试。");
     }
   });
 
@@ -1740,5 +1879,15 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
   const transferButton=document.getElementById("openTransferForm");
   if(transferButton)transferButton.addEventListener("click",()=>openService("transfer"));
   if (initialPage === "me") { /* panels are initialized above */ }
+  browserSessionPromise.then(session => {
+    if (!session?.authenticated || safeW) return;
+    activateBrowserUser(session.user);
+    loadAccountBalance();
+    loadBenefits();
+    runMembershipCheck();
+    if (initialPage === "domains" || initialPage === "home") loadDomains();
+    if (initialPage === "orders" || initialPage === "home") loadOrders();
+    $("#refreshHomeNotices")?.click();
+  });
   // SafeW identity and group membership are verified together at initial launch.
 })();

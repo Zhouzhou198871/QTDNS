@@ -1,17 +1,33 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta name="qtdns-build" content="2026.12.20-mail-r11">
+<meta name="qtdns-build" content="2026.12.20-browser-auth-r1">
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=69">
+<link rel="stylesheet" href="./styles.css?v=70">
 <link rel="stylesheet" href="./cloud-console.css?v=12"><link rel="stylesheet" href="./ssl-console.css?v=1">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
 <body>
 <div hidden aria-hidden="true"><button id="retryMembershipCheck" type="button">重新核验</button><span id="membershipCheckMessage"></span><b id="overlayMemberLoveSoState"></b><b id="overlayMemberQingtianState"></b></div>
+<section class="browser-auth" id="browserAuth" aria-labelledby="browserAuthTitle">
+<div class="browser-auth-card">
+<div class="browser-auth-brand"><img src="./assets/qingtian-user-avatar.webp" alt=""><span>晴天域礼<small>安全登录</small></span></div>
+<div class="browser-auth-heading"><span class="browser-auth-eyebrow">WELCOME BACK</span><h1 id="browserAuthTitle">登录你的账户</h1><p>登录后管理域名、解析与服务订单</p></div>
+<button class="browser-auth-provider" id="browserAuthProvider" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.1c-3.1.67-3.76-1.32-3.76-1.32-.5-1.28-1.23-1.62-1.23-1.62-1.01-.7.08-.69.08-.69 1.12.08 1.71 1.15 1.71 1.15 1 .1.76 2.4 3.08 1.7.1-.73.39-1.23.7-1.52-2.48-.28-5.09-1.24-5.09-5.52 0-1.22.44-2.22 1.15-3-.12-.28-.5-1.42.11-2.96 0 0 .94-.3 3.06 1.15a10.7 10.7 0 0 1 5.57 0c2.12-1.45 3.06-1.15 3.06-1.15.61 1.54.23 2.68.11 2.96.72.78 1.15 1.78 1.15 3 0 4.29-2.61 5.23-5.1 5.5.4.35.75 1.03.75 2.08v3.08c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z"/></svg><span>使用代码托管账户继续</span><span class="browser-auth-arrow" aria-hidden="true">→</span></button>
+<div class="browser-auth-divider"><span>或使用邮箱验证码</span></div>
+<form id="browserEmailForm" novalidate>
+<label for="browserEmail">邮箱地址</label><input id="browserEmail" name="email" type="email" autocomplete="email" maxlength="254" placeholder="name@example.com" required>
+<div class="browser-auth-code-row"><label for="browserEmailCode">验证码</label><button id="sendBrowserEmailCode" type="button" disabled>获取验证码</button></div>
+<input id="browserEmailCode" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="输入 6 位验证码" pattern="[0-9]{6}" required>
+<button class="browser-auth-submit" type="submit" id="browserEmailSubmit" disabled>登录 / 注册</button>
+</form>
+<p class="browser-auth-status" id="browserAuthStatus" role="status" aria-live="polite">正在检查登录服务…</p>
+<p class="browser-auth-terms">新邮箱首次验证将自动创建账户。继续即表示你同意 <button type="button" data-legal="terms">服务协议</button> 与 <button type="button" data-legal="privacy">隐私政策</button>。</p>
+</div>
+</section>
 <header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
 <main>
 <section class="page active" id="page-home" aria-hidden="false">
@@ -119,7 +135,7 @@
 <div class="page-title"><span>个人中心</span><h1>我的账户</h1><p>查看身份状态与账户服务入口</p></div>
 <div class="profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="晴天域礼头像"><div><small class="profile-kicker">安全账号</small><b id="profileName">正在识别 聊天账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
 <section class="home-status" id="benefitsPanel" aria-label="积分与邀请权益"><div class="home-status-heading"><h2>积分与邀请权益</h2><button class="text-button" type="button" id="refreshBenefits">刷新</button></div><div class="home-status-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div><p id="myInviteProgress" role="status">邀请与奖励信息</p><div class="record-actions"><button type="button" id="redeem90">300 积分兑换 90 天</button><button type="button" id="redeem180">500 积分兑换 180 天</button><button type="button" id="copyInviteCode">复制邀请编号</button></div><div class="record-toolbar"><input id="inviteBindCode" type="text" inputmode="numeric" maxlength="20" placeholder="填写邀请人的数字编号"><button type="button" id="bindInvite">绑定邀请关系</button></div><div class="record-actions"><button class="points-primary points-group-link" type="button" id="officialCheckinLink">进入官方交流群签到</button></div><p class="points-checkin-note">每日限一次 · +10 积分</p><p id="benefitsStatus" role="status" aria-live="polite">权益信息状态</p><p class="scene-note">请通过真实用户参与，异常账号与刷量行为将取消奖励。</p></section>
-<div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">账户信息仅用于安全登录与服务管理。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button></div>
+<div class="account-tools"><div><b>账号安全</b><p id="accountSecurityText">账户信息仅用于安全登录与服务管理。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button><button type="button" id="logoutBrowserAccount" hidden>退出网页登录</button></div>
 
 <div class="section-title"><h2>账户服务</h2><span>订单与权益</span></div>
 <div class="menu-list">
@@ -155,6 +171,6 @@
 <script src="./config.js?v=9"></script>
 <script src="./cloud-console.js?v=12"></script>
 <script src="./static-sites-dashboard.js?v=6"></script>
-<script src="./app.js?v=86"></script>
+<script src="./app.js?v=87"></script>
 <script src="./ssl-console.js?v=4"></script>
 </body></html>

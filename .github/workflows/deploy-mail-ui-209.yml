@@ -37,6 +37,7 @@ jobs:
           node --check cloud-console.js
           node --check ssl-console.js
           node --check server/index.js
+          node --check server/browser-auth.js
           node --check server/static-sites.js
           node --check server/monitoring.js
           node --check server/ai-service.js
@@ -121,8 +122,8 @@ jobs:
           mail_health="$(curl -kfsS "\${resolve[@]}" https://dns.lynli.me/mail/health)"
           python3 -c 'import json,sys; assert json.loads(sys.argv[1]).get("status") == "ok"' "$mail_health"
           curl -kfsS "\${resolve[@]}" https://dns.lynli.me/ -o "$RUNNER_TEMP/qtdns-live-index.html"
-          curl -kfsS "\${resolve[@]}" 'https://dns.lynli.me/app.js?v=86' -o "$RUNNER_TEMP/qtdns-live-app.js"
-          curl -kfsS "\${resolve[@]}" 'https://dns.lynli.me/styles.css?v=69' -o "$RUNNER_TEMP/qtdns-live-styles.css"
+          curl -kfsS "\${resolve[@]}" 'https://dns.lynli.me/app.js?v=87' -o "$RUNNER_TEMP/qtdns-live-app.js"
+          curl -kfsS "\${resolve[@]}" 'https://dns.lynli.me/styles.css?v=70' -o "$RUNNER_TEMP/qtdns-live-styles.css"
           cmp "$GITHUB_WORKSPACE/index.html" "$RUNNER_TEMP/qtdns-live-index.html"
           cmp "$GITHUB_WORKSPACE/app.js" "$RUNNER_TEMP/qtdns-live-app.js"
           cmp "$GITHUB_WORKSPACE/styles.css" "$RUNNER_TEMP/qtdns-live-styles.css"
@@ -133,6 +134,6 @@ jobs:
             echo "::error::Forbidden legacy login copy remains."
             exit 1
           fi
-          grep -q '2026.12.20-mail-r11' "$RUNNER_TEMP/qtdns-live-app.js"
-          grep -q '2026.12.20-mail-r11' "$RUNNER_TEMP/qtdns-live-index.html"
+          grep -q '2026.12.20-browser-auth-r1' "$RUNNER_TEMP/qtdns-live-app.js"
+          grep -q '2026.12.20-browser-auth-r1' "$RUNNER_TEMP/qtdns-live-index.html"
           echo "209 static assets match the checked-out main commit; no service restart or .env change was performed."

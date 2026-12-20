@@ -1147,3 +1147,39 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .storage-console{gap:16px}.storage-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.storage-metric{display:grid;gap:7px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}.storage-metric small{color:var(--muted);font-size:11px}.storage-metric b{font-size:17px;color:var(--ink);overflow-wrap:anywhere}.storage-space-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}.storage-progress{height:8px;overflow:hidden;border-radius:20px;background:#e9eef5}.storage-progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#3979dc,#43b8a2)}.storage-file-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;align-items:center}.storage-file-toolbar input[type=search]{min-width:0;height:42px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit}.storage-upload-label{display:inline-flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer}.storage-file-list{display:grid;gap:7px}.storage-file-row{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto auto;gap:7px;align-items:center;padding:9px;border:1px solid var(--line);border-radius:11px;background:#fff}.storage-file-name{min-width:0;overflow-wrap:anywhere;font-size:12px;font-weight:650;color:var(--ink)}.storage-file-row small{color:var(--muted);font-size:10px}.storage-file-row .resource-action{min-height:38px;padding:7px 9px}.storage-rules{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}.storage-rules summary{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 15px;font-size:13px;font-weight:750;cursor:pointer;list-style:none}.storage-rules summary::-webkit-details-marker{display:none}.storage-rules summary:after{content:"＋";color:var(--brand);font-size:18px}.storage-rules[open] summary:after{content:"−"}.storage-rules-body{padding:0 15px 12px;border-top:1px solid var(--line)}.storage-rules-body p{margin:10px 0;color:var(--muted);font-size:12px;line-height:1.7}@media(max-width:420px){.storage-file-toolbar{grid-template-columns:minmax(0,1fr) auto}.storage-upload-label{grid-column:1/-1}.storage-file-row{grid-template-columns:24px minmax(0,1fr) auto auto}.storage-file-row .resource-action{min-height:44px}.storage-file-row small{grid-column:1/-1}}
 
 .storage-upload-label.is-dragging{border-color:#3979dc;background:#edf4ff;color:#245ba8}.storage-file-row input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}.storage-file-row code{min-width:0;overflow-wrap:anywhere;font-size:10px;color:var(--muted)}
+
+.browser-auth{display:none;min-height:100svh;place-items:center;padding:24px 18px calc(24px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 0%,#e8efff 0,transparent 48%),linear-gradient(180deg,#f7f9fd,#f2f5fa)}
+body:not(.safew-container):not(.browser-authenticated){padding:0}
+body:not(.safew-container):not(.browser-authenticated) .browser-auth{display:grid}
+body:not(.safew-container):not(.browser-authenticated) .app-head,body:not(.safew-container):not(.browser-authenticated) main,body:not(.safew-container):not(.browser-authenticated) .tabbar{display:none!important}
+.browser-auth-card{width:min(100%,440px);padding:clamp(24px,6vw,42px);border:1px solid rgb(222 229 240 / 85%);border-radius:24px;background:rgb(255 255 255 / 96%);box-shadow:0 24px 80px rgb(34 54 92 / 11%)}
+.browser-auth-brand{display:flex;align-items:center;gap:11px;color:#121a2b;font-size:15px;font-weight:800;letter-spacing:.01em}
+.browser-auth-brand img{width:39px;height:39px;border-radius:12px;object-fit:cover}
+.browser-auth-brand small{display:block;margin-top:1px;color:#737f92;font-size:10px;font-weight:650}
+.browser-auth-heading{margin:34px 0 24px}
+.browser-auth-eyebrow{color:#5278c9;font-size:10px;font-weight:800;letter-spacing:.17em}
+.browser-auth-heading h1{margin:7px 0 5px;color:#172033;font-size:clamp(27px,7vw,34px);font-weight:800;letter-spacing:-.04em}
+.browser-auth-heading p{margin:0;color:#788396;font-size:13px}
+.browser-auth-provider,.browser-auth-submit{display:flex;min-height:50px;width:100%;align-items:center;justify-content:center;gap:10px;border:0;border-radius:12px;font-weight:750;transition:transform .16s ease,filter .16s ease}
+.browser-auth-provider{position:relative;border:1px solid #dfe4ec;background:#fff;color:#202633}
+.browser-auth-provider svg{width:19px;height:19px;fill:currentColor}
+.browser-auth-arrow{position:absolute;right:17px;color:#7a8494;font-size:19px}
+.browser-auth-provider:not(:disabled),.browser-auth-submit:not(:disabled){cursor:pointer}
+.browser-auth-provider:not(:disabled):hover,.browser-auth-submit:not(:disabled):hover{filter:brightness(.97);transform:translateY(-1px)}
+.browser-auth-provider:disabled,.browser-auth-submit:disabled,#sendBrowserEmailCode:disabled{cursor:not-allowed;opacity:.5}
+.browser-auth-divider{display:flex;align-items:center;gap:12px;margin:22px 0;color:#929bad;font-size:11px}
+.browser-auth-divider:before,.browser-auth-divider:after{height:1px;flex:1;background:#e9edf3;content:""}
+#browserEmailForm{display:grid;gap:9px}
+#browserEmailForm>label,.browser-auth-code-row label{color:#30394a;font-size:12px;font-weight:750}
+#browserEmailForm input{width:100%;min-height:48px;padding:0 13px;border:1px solid #dfe5ee;border-radius:11px;outline:none;background:#fff;color:#192234;font:inherit;font-size:14px;transition:border-color .15s,box-shadow .15s}
+#browserEmailForm input:focus{border-color:#6b8ee4;box-shadow:0 0 0 3px rgb(75 120 220 / 12%)}
+.browser-auth-code-row{display:flex;align-items:center;justify-content:space-between;margin-top:5px}
+#sendBrowserEmailCode{padding:5px 0;border:0;background:none;color:#376bd1;font-size:12px;font-weight:750}
+.browser-auth-submit{margin-top:7px;background:linear-gradient(135deg,#3468d9,#4a82e8);color:#fff}
+.browser-auth-status{min-height:20px;margin:12px 0 0;color:#67758b;font-size:12px;text-align:center}
+.browser-auth-status[data-state="error"]{color:#b83d4b}
+.browser-auth-status[data-state="success"]{color:#218565}
+.browser-auth-terms{margin:13px 0 0;color:#9099a8;font-size:10px;line-height:1.75;text-align:center}
+.browser-auth-terms button{padding:0;border:0;background:none;color:#506d9f;font:inherit;cursor:pointer}
+@media(max-width:380px){.browser-auth{padding-right:13px;padding-left:13px}.browser-auth-card{padding:23px 19px;border-radius:20px}}
+@media(prefers-reduced-motion:reduce){.browser-auth-provider,.browser-auth-submit,#browserEmailForm input{transition:none}}
