@@ -331,7 +331,7 @@ function createMonitorManager({
     if (![1, 2, 3, 5].includes(failureThreshold)) throw Error("MONITOR_FAILURE_THRESHOLD_INVALID");
     if (type === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
     await lookup(target.hostname);
-    const changed = target.toString() !== item.url || type !== item.monitorType;
+    const changed = target.toString() !== item.url || type !== item.monitorType || failureThreshold !== Number(item.failureThreshold || 2);
     await mutate(s => {
       const x = s.monitors[id]; x.url = target.toString(); x.hostname = target.hostname;
       x.name = String(b.name || x.name).trim().slice(0, 80) || target.hostname;
