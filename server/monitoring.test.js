@@ -20,10 +20,10 @@ test("monitor manager persists real samples, DNS/TLS evidence, alerts and user i
 
 test("monitor rules persist type and channel and pause scheduled checks until re-enabled",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-pause-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));let calls=0,notices=0;
- const manager=createMonitorManager({stateFile:path.join(dir,"state.json"),fetchImpl:async(url)=>{if(String(url).startsWith("https://rdap.org/"))return new Response("{}",{status:404});calls++;return new Response("ok",{status:200});},notify:async()=>{notices++;return {sent:true};}});
+ const manager=createMonitorManager({stateFile:path.join(dir,"state.json"),fetchImpl:async(url)=>{if(String(url).startsWith("https://rdap.org/"))return new Response("{}",{status:404});calls++;return new Response("ok",{status:200});},notify:async()=>{notices++;return {sent:true};},tlsProbe:async()=>({validTo:"2027-01-20T00:00:00.000Z",daysRemaining:30,authorized:true})});
  const item=await manager.create("u1",{url:"https://dns.lynli.me/health",monitorType:"ssl",alertChannel:"none",intervalMinutes:5});assert.equal(item.monitorType,"ssl");assert.equal(item.alertChannel,"none");
  await manager.update("u1",item.id,{enabled:false});await manager.runDue();assert.equal((await manager.report("u1",item.id)).samples.length,0);
- await manager.update("u1",item.id,{enabled:true,monitorType:"dns",alertChannel:"none"});await manager.runDue();assert.equal((await manager.report("u1",item.id)).samples.length,1);assert.equal(notices,0);assert.equal(calls,1);
+ await manager.update("u1",item.id,{enabled:true,monitorType:"dns",alertChannel:"none"});await manager.runDue();assert.equal((await manager.report("u1",item.id)).samples.length,1);assert.equal(notices,0);assert.equal(calls,0);
 });
 
 test("monitor alerts support owner-only acknowledgement and retry failed delivery",async t=>{
@@ -52,4 +52,13 @@ test("monitoring failure threshold opens an incident only after consecutive fail
  assert.equal((await manager.list("u1")).alerts.length,0);
  const second=await manager.check("u1",item.id);assert.equal(second.alertReasons.includes("HTTP_STATUS"),true);
  assert.equal((await manager.list("u1")).alerts.length,1);
+});
+
+
+test("selected DNS monitor performs DNS checks without issuing HTTP requests",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-dns-type-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));let httpCalls=0;
+ const manager=createMonitorManager({stateFile:path.join(dir,"state.json"),fetchImpl:async()=>{httpCalls++;return new Response("ok",{status:200});}});
+ const item=await manager.create("u1",{url:"https://dns.lynli.me/health",monitorType:"dns",alertChannel:"none"});
+ const sample=await manager.check("u1",item.id);
+ assert.equal(httpCalls,0);assert.equal(sample.ok,true);assert.ok(Array.isArray(sample.dns.NS));
 });
