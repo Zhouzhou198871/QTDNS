@@ -523,11 +523,15 @@ function createApiServer(options = {}) {
     const candidates=await read(st=>{
       const rows=[];
       for(const [domain,item] of Object.entries(st.claims||{}))if(item&&item.userId&&item.expiresAt)rows.push({kind:"claim",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt,emailReminders:item.emailReminders||{}});
-      for(const [domain,item] of Object.entries(st.managedDomains||{}))if(item&&item.userId&&item.expiresAt)rows.push({kind:"managed",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt,emailReminders:item.emailReminders||{}});
+      for(const [domain,item] of Object.entries(st.managedDomains||{}))if(item&&item.userId&&(!item.expiresAt||!item.expiresAtCheckedAt||now-Date.parse(item.expiresAtCheckedAt)>86400000))rows.push({kind:"managed",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt||null,expiresAtCheckedAt:item.expiresAtCheckedAt||null,emailReminders:item.emailReminders||{}});
       return rows;
     });
     for(const item of candidates){
-      const raw=Number(item.expiresAt),expiryMs=Number.isFinite(raw)&&raw>0?(raw<1000000000000?raw*1000:raw):Date.parse(item.expiresAt);
+      let expiryValue=item.expiresAt;
+      if(item.kind==="managed"&&provider.mode==="REAL"&&typeof provider.getDomainInfo==="function"&&(!item.expiresAtCheckedAt||now-Date.parse(item.expiresAtCheckedAt)>86400000)){
+        try{const info=(await provider.getDomainInfo(item.domain)).data||{},actual=info.expiresAt||info.expirationDate||info.expires||null;await mutate(st=>{const current=st.managedDomains?.[item.key];if(current){current.expiresAtCheckedAt=new Date(now).toISOString();if(actual)current.expiresAt=actual;}});if(actual)expiryValue=actual;}catch{continue;}
+      }
+      const raw=Number(expiryValue),expiryMs=Number.isFinite(raw)&&raw>0?(raw<1000000000000?raw*1000:raw):Date.parse(expiryValue);
       if(!Number.isFinite(expiryMs))continue;
       const remaining=expiryMs-now;if(remaining<=0)continue;
       const stage=remaining<=day?"1d":remaining<=7*day?"7d":null;
