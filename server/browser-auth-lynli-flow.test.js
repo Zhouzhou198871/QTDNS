@@ -25,12 +25,12 @@ function fixture() {
       NODE_ENV: "test"
     },
     fetchImpl: async () => { throw new Error("not used"); },
-    emailProvider: {
-      ready: true,
-      mock: false,
-      request: async (_path, _method, payload) => {
+    mailService: {
+      status: async () => ({ ready: true }),
+      send: async (_userId, payload, options) => {
         delivered = payload;
-        return { success: true };
+        assert.match(options.idempotencyKey, /^[a-f0-9]{64}$/);
+        return { record: { accepted: true, queueId: "QAUTH-LYNLI-FLOW" } };
       }
     },
     read: fn => fn(state),
