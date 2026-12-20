@@ -1617,3 +1617,32 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
   .recovery-dialog{width:calc(100vw - 28px);max-height:84dvh}
   .recovery-dialog .legal-dialog-panel{max-height:84dvh;padding:18px}
 }
+
+
+/* Global appearance preferences */
+:root{color-scheme:light;--page:#fff;--surface:#fff;--surface-subtle:#f7f9fc;--ink:#111827;--muted:#475569;--line:#e5eaf1;--brand:#3168e8;--brand-soft:#edf3ff;--shadow:0 12px 32px rgb(27 45 78 / 6%)}
+.app-head{justify-content:space-between;gap:10px;background:rgb(255 255 255 / 94%)}
+.head-preferences{display:flex;align-items:center;gap:7px;flex:none}
+.head-preference{display:inline-flex;min-width:58px;min-height:36px;align-items:center;justify-content:center;gap:5px;padding:0 9px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:11px;font-weight:750;cursor:pointer;touch-action:manipulation}
+.head-preference:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.preference-icon{font-size:14px;line-height:1}
+html[data-theme="dark"]{color-scheme:dark;--page:#0b1220;--surface:#121d2e;--surface-subtle:#172438;--ink:#edf3fc;--muted:#b2c0d2;--line:#29384d;--brand:#82adff;--brand-soft:#1a3154;--shadow:0 12px 32px rgb(0 0 0 / 22%)}
+html[data-theme="dark"] body,html[data-theme="dark"] main{background:var(--page);color:var(--ink)}
+html[data-theme="dark"] .app-head{border-bottom-color:var(--line);background:rgb(11 18 32 / 94%)}
+html[data-theme="dark"] .head-preference{border-color:var(--line);background:var(--surface);color:var(--ink)}
+html[data-theme="dark"] .home-hero{border-color:#263b59;background:radial-gradient(ellipse at 84% 18%,rgba(72,125,218,.18),transparent 38%),linear-gradient(125deg,#14243a 0%,#101b2c 52%,#172943 100%)}
+html[data-theme="dark"] .home-hero h1,html[data-theme="dark"] .home-hero-copy>p,html[data-theme="dark"] .home-hero-points{color:var(--ink)}
+html[data-theme="dark"] .home-hero-kicker,html[data-theme="dark"] .home-hero h1 em{color:#9dc1ff}
+html[data-theme="dark"] .home-hero-secondary,html[data-theme="dark"] .hero-float{border-color:var(--line);background:#1a2a40;color:#c5d9f8}
+html[data-theme="dark"] .balance-card,html[data-theme="dark"] .asset-strip,html[data-theme="dark"] .search-panel,html[data-theme="dark"] .commerce-section,html[data-theme="dark"] .commerce-card,html[data-theme="dark"] .record-card,html[data-theme="dark"] .gift-domain-section,html[data-theme="dark"] .gift-records,html[data-theme="dark"] .gift-rules,html[data-theme="dark"] .gift-form,html[data-theme="dark"] .transfer-card,html[data-theme="dark"] .transfer-records,html[data-theme="dark"] .mail-panel,html[data-theme="dark"] .mail-record-card,html[data-theme="dark"] .points-product-card{border-color:var(--line);background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea,html[data-theme="dark"] .gift-domain-section>input,html[data-theme="dark"] .gift-record-tools input,html[data-theme="dark"] .gift-record-tools select,html[data-theme="dark"] .gift-form input,html[data-theme="dark"] .gift-form select,html[data-theme="dark"] .gift-form textarea{border-color:var(--line);background:#0e1929;color:var(--ink)}
+html[data-theme="dark"] .tabbar{border-color:var(--line);background:rgba(15,25,41,.97)}
+html[data-theme="dark"] .tab{color:#aebed2}
+html[data-theme="dark"] .tab.active{color:#9dc1ff}
+html[data-theme="dark"] .gift-domain-card,html[data-theme="dark"] .gift-record-card,html[data-theme="dark"] .gift-tabs,html[data-theme="dark"] .gift-tabs button.active,html[data-theme="dark"] .gift-recipient-preview,html[data-theme="dark"] .gift-preview,html[data-theme="dark"] .gift-transfer-readiness,html[data-theme="dark"] .transfer-rules summary,html[data-theme="dark"] .transfer-condition-details>summary,html[data-theme="dark"] .transfer-record-detail>summary,html[data-theme="dark"] .transfer-rules details>div,html[data-theme="dark"] .transfer-condition-details>div,html[data-theme="dark"] .transfer-record-detail-body{border-color:var(--line);background:var(--surface-subtle);color:var(--ink)}
+html[data-theme="dark"] .browser-auth-card,html[data-theme="dark"] .dialog,html[data-theme="dark"] dialog{border-color:var(--line);background:var(--surface);color:var(--ink)}
+html[data-theme="dark"] .browser-auth-oauth,html[data-theme="dark"] .browser-recovery-panel #passwordRecoveryForm input{border-color:var(--line);background:#0e1929;color:var(--ink)}
+html[data-theme="dark"] .launch{background:radial-gradient(ellipse at 50% 40%,rgb(49 104 232 / 12%),transparent 48%),#0b1220}
+html[data-theme="dark"] .launch h1,html[data-theme="dark"] .launch p,html[data-theme="dark"] .launch-caption{color:var(--ink)}
+html[data-theme="dark"] .legal-dialog,html[data-theme="dark"] .gift-confirm-dialog{border-color:var(--line);background:var(--surface);color:var(--ink)}
+@media(max-width:380px){.head-preferences{gap:5px}.head-preference{min-width:52px;min-height:34px;padding:0 7px;font-size:10px}.head-brand{gap:7px}}

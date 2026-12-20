@@ -11,6 +11,98 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     window.__toastTimer = setTimeout(() => element.classList.remove("show"), 2400);
   };
 
+  // Persisted global language and appearance preferences. No account data is touched.
+  const preferenceStorage = window.localStorage;
+  const translations = {
+    "域名与云端服务平台":"Domains & Cloud Services",
+    "域名与云端服务平台":"Domains & Cloud Services",
+    "查询并购买域名":"Search & Buy Domains",
+    "免费领取域名":"Claim a Free Domain",
+    "智能域名查询":"Smart Domain Search",
+    "在线 DNS 管理":"Online DNS Management",
+    "多服务统一入口":"One Place for Every Service",
+    "首页":"Home","域名":"Domains","订单":"Orders","解析":"DNS","我的":"Me",
+    "我的域名":"My Domains","我的订单":"My Orders","域名解析":"DNS Records",
+    "账户中心":"Account","登录":"Sign in","注册":"Sign up","退出登录":"Sign out",
+    "刷新":"Refresh","保存":"Save","取消":"Cancel","确认":"Confirm","返回":"Back",
+    "搜索":"Search","提交":"Submit","处理中":"Processing","已完成":"Completed",
+    "切换语言":"Switch language","切换背景":"Switch appearance"
+  };
+  const originalTextNodes = new WeakMap();
+  function translateTextNode(node, language) {
+    if (!node || node.nodeType !== Node.TEXT_NODE) return;
+    let state = originalTextNodes.get(node);
+    if (!state) {
+      state = { original: node.nodeValue, rendered: null };
+      originalTextNodes.set(node, state);
+    } else if (state.rendered !== null && node.nodeValue !== state.rendered) {
+      // The application replaced this text after the previous translation.
+      state.original = node.nodeValue;
+      state.rendered = null;
+    }
+    const original = state.original;
+    const key = original.trim();
+    if (!key) return;
+    const translated = language === "en" ? (translations[key] || original) : original;
+    const nextValue = language === "en" && translated !== original ? original.replace(key, translated) : original;
+    if (node.nodeValue !== nextValue) {
+      state.rendered = nextValue;
+      node.nodeValue = nextValue;
+    } else {
+      state.rendered = nextValue;
+    }
+  }
+  function applyLanguage(language) {
+    const selected = language === "en" ? "en" : "zh";
+    document.documentElement.lang = selected === "en" ? "en" : "zh-CN";
+    document.documentElement.dataset.language = selected;
+    document.querySelectorAll("body *").forEach(element => {
+      for (const node of element.childNodes) if (node.nodeType === Node.TEXT_NODE) translateTextNode(node, selected);
+      if (element.hasAttribute("placeholder")) {
+        if (!element.dataset.originalPlaceholder) element.dataset.originalPlaceholder = element.getAttribute("placeholder");
+        const original = element.dataset.originalPlaceholder;
+        element.setAttribute("placeholder", selected === "en" ? (translations[original] || original) : original);
+      }
+      if (element.hasAttribute("aria-label")) {
+        if (!element.dataset.originalAriaLabel) element.dataset.originalAriaLabel = element.getAttribute("aria-label");
+        const original = element.dataset.originalAriaLabel;
+        element.setAttribute("aria-label", selected === "en" ? (translations[original] || original) : original);
+      }
+    });
+    const label = $("#languageToggleLabel"); if (label) label.textContent = selected === "en" ? "English" : "中文";
+    const subtitle = document.querySelector('[data-i18n="brandSubtitle"]'); if (subtitle) subtitle.textContent = selected === "en" ? "Domains & Cloud Services" : "域名与云端服务平台";
+    preferenceStorage.setItem("qtdns-language", selected);
+  }
+  function applyTheme(theme) {
+    const selected = theme === "dark" ? "dark" : "light";
+    document.documentElement.dataset.theme = selected;
+    const label = $("#themeToggleLabel"), icon = $("#themeToggleIcon");
+    if (label) label.textContent = selected === "dark" ? "浅色" : "深色";
+    if (icon) icon.textContent = selected === "dark" ? "☀" : "☾";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", selected === "dark" ? "#0b1220" : "#ffffff");
+    preferenceStorage.setItem("qtdns-theme", selected);
+  }
+  applyLanguage(preferenceStorage.getItem("qtdns-language") || "zh");
+  applyTheme(preferenceStorage.getItem("qtdns-theme") || "light");
+  $("#languageToggle")?.addEventListener("click", () => applyLanguage(document.documentElement.dataset.language === "en" ? "zh" : "en"));
+  $("#themeToggle")?.addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  const languageObserver = new MutationObserver(records => {
+    const language = document.documentElement.dataset.language || "zh";
+    for (const record of records) {
+      if (record.type === "characterData") translateTextNode(record.target, language);
+      for (const node of record.addedNodes || []) {
+        if (node.nodeType === Node.TEXT_NODE) translateTextNode(node, language);
+        else if (node.nodeType === Node.ELEMENT_NODE) {
+          node.querySelectorAll("*").forEach(element => {
+            for (const child of element.childNodes) if (child.nodeType === Node.TEXT_NODE) translateTextNode(child, language);
+          });
+          for (const child of node.childNodes) if (child.nodeType === Node.TEXT_NODE) translateTextNode(child, language);
+        }
+      }
+    }
+  });
+  languageObserver.observe(document.body, {subtree:true,childList:true,characterData:true});
   const legalContent = {
     terms:{title:"服务条款",sections:[
       ["服务说明","QT DNS（晴天域礼）为用户提供域名查询、二级域名领取、DNS 解析管理、积分邀请权益与域名邮箱转发服务。"],
