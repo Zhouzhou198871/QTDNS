@@ -264,7 +264,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   }
 
   async function githubStart(res) {
-    if (!githubReady) return json(res, 503, { code: "OAUTH_NOT_CONFIGURED", message: "第三方授权登录暂未配置。" });
+    if (!githubReady) return redirect(res, safeWebOrigin() + "/?auth=unavailable");
     const state = crypto.randomBytes(32).toString("base64url");
     setCookie(res, OAUTH_STATE_COOKIE, state, 600);
     const url = new URL("https://github.com/login/oauth/authorize");
@@ -278,7 +278,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   async function githubCallback(req, res, url) {
     const state = cookieValue(req, OAUTH_STATE_COOKIE);
     clearCookie(res, OAUTH_STATE_COOKIE);
-    if (!githubReady) return json(res, 503, { code: "OAUTH_NOT_CONFIGURED", message: "第三方授权登录暂未配置。" });
+    if (!githubReady) return redirect(res, safeWebOrigin() + "/?auth=unavailable");
     if (!state || !url.searchParams.get("state") || !secureEqual(state, url.searchParams.get("state"))) {
       return redirect(res, safeWebOrigin() + "/?auth=expired");
     }
