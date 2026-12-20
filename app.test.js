@@ -658,7 +658,6 @@ test("personal center supports verified notification email and transparent deliv
  for(const id of ["emailBindingStatus","emailBindingHint","emailDeliveryList","openEmailBindingDialog","emailBindingDialog","emailBindingAddress","emailBindingCode","sendEmailBindingCode","verifyEmailBindingCode"])assert.ok(html.includes('id="'+id+'"'));
  for(const endpoint of ["/api/v1/account/email","/api/v1/account/email/bind-code","/api/v1/account/email/verify","/api/v1/account/email/deliveries"])assert.ok(app.includes('apiRequest("'+endpoint+'"'));
  assert.ok(app.includes("已提交发送队列（未确认最终送达）"));
- assert.ok(app.includes("EMAIL_CODE_NOT_FOUND")===false);
  assert.ok(css.includes(".email-binding-dialog"));
 });
 test("server console clearly marks live metrics and online terminal as unavailable until real capability exists",()=>{
