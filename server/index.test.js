@@ -1398,3 +1398,15 @@ test("monitor alert action routes acknowledge events and retry notification deli
  const other=await request(`/api/v1/monitoring/${item.id}/alerts/${alert.id}/ack`,json("POST",{note:"不应越权"},{"x-test-user":"user-2"}));
  assert.equal(other.status,404);
 });
+
+
+test("monitor rule validation returns actionable client errors",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-monitor-validation-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const {request}=await setup(t,{env:{QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor.json")}});
+ const invalid=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",failureThreshold:9}));
+ assert.equal(invalid.status,400);assert.equal((await invalid.json()).code,"MONITOR_THRESHOLD_INVALID");
+ const created=await request("/api/v1/monitoring",json("POST",{url:"https://dns.lynli.me/health",failureThreshold:2}));
+ assert.equal(created.status,201);const item=(await created.json()).item;
+ const invalidUpdate=await request(`/api/v1/monitoring/${item.id}`,json("PATCH",{failureThreshold:0}));
+ assert.equal(invalidUpdate.status,400);assert.equal((await invalidUpdate.json()).code,"MONITOR_THRESHOLD_INVALID");
+});
