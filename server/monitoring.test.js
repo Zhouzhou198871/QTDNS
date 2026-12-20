@@ -42,7 +42,7 @@ test("HTTP monitor records samples, opens an alert, supports delivery retry, ack
     httpProbe: async () => ({ status: ++probe === 1 ? 503 : 200 }),
     notify: async () => (++deliveries === 1 ? { sent: false, reason: "DELIVERY_FAILED" } : { sent: true })
   });
-  const item = await manager.create("u1", { url: "https://example.com/health", intervalMinutes: 5 });
+  const item = await manager.create("u1", { url: "https://example.com/health", intervalMinutes: 5, failureThreshold: 1 });
   const failed = await manager.check("u1", item.id);
   assert.equal(failed.ok, false);
   assert.deepEqual(failed.alertReasons, ["HTTP_STATUS"]);
@@ -103,4 +103,24 @@ test("paused monitors do not run and changing target resets the next-check state
   await manager.runDue();
   assert.equal(calls, 1);
   assert.equal((await manager.report("u1", item.id)).samples.length, 1);
+});
+
+test("default alert threshold waits for consecutive failures and clears on a successful probe", async t => {
+  let probe = 0;
+  const manager = await managerFor(t, { httpProbe: async () => ({ status: ++probe <= 2 ? 503 : 200 }) });
+  const item = await manager.create("u1", { url: "https://example.com/health" });
+  assert.equal(item.failureThreshold, 2);
+  const first = await manager.check("u1", item.id);
+  assert.equal(first.ok, false);
+  assert.equal(first.consecutiveFailures, 1);
+  assert.deepEqual(first.alertReasons, []);
+  assert.equal((await manager.list("u1")).alerts.length, 0);
+  const second = await manager.check("u1", item.id);
+  assert.equal(second.consecutiveFailures, 2);
+  assert.deepEqual(second.alertReasons, ["HTTP_STATUS"]);
+  assert.equal((await manager.list("u1")).alerts.filter(x => x.eventType !== "resolved").length, 1);
+  const third = await manager.check("u1", item.id);
+  assert.equal(third.ok, true);
+  assert.equal(third.consecutiveFailures, 0);
+  assert.ok((await manager.list("u1")).alerts.some(x => x.eventType === "resolved"));
 });
