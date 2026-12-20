@@ -1197,6 +1197,10 @@ function createApiServer(options = {}) {
       if(req.method==="GET"&&p==="/api/v1/email/webmail/sso"){
         const user=await auth(req,{}),id=String(u.searchParams.get("mailbox")||""),item=await read(st=>st.managed?.mailboxes?.[id]||null);if(!item||item.userId!==user.id||item.status!=="active")return send(res,404,{code:"MAILBOX_NOT_AVAILABLE"});const url=await emailProvider.getWebmailSsoUrl(item.address);if(!url)return send(res,503,{code:"WEBMAIL_NOT_CONFIGURED",message:"邮箱入口暂未启用。"});return send(res,200,{url});
       }
+      if(req.method==="GET"&&p==="/api/v1/email/sending-dns"){
+        const user=await auth(req,{}),domain=String(u.searchParams.get("domain")||"").toLowerCase(),asset=await read(st=>domainAsset(st,user.id,domain));if(!asset)return send(res,404,{code:"DOMAIN_NOT_FOUND"});
+        try{return send(res,200,await emailProvider.verifySendingDomainDns(domain));}catch{return send(res,200,{domain,verified:false,mx:false,spf:false,dkim:false,dmarc:false,a:false,ptr:false,notice:"当前暂时无法完成检测。"});}
+      }
       if(req.method==="GET"&&p==="/api/v1/email/dns"){
         const user=await auth(req,{}),domain=String(u.searchParams.get("domain")||"").toLowerCase(),asset=await read(st=>domainAsset(st,user.id,domain));if(!asset)return send(res,404,{code:"DOMAIN_NOT_FOUND"});
         try{const result=await emailProvider.verifyDns(domain);if(result.verified){const pending=await read(st=>Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id&&x.domain===domain&&x.providerId&&x.status==="pending_verification"));for(const item of pending){try{const rule=await emailProvider.verifyAlias(item.providerId,{domain,address:item.address});if(rule.verified)await mutate(st=>{const x=st.managed?.mailRoutes?.[item.id];if(x&&x.userId===user.id){x.status="active";x.dnsStatus="verified";x.mailServiceReady=true;x.updatedAt=new Date().toISOString();}});}catch{}}}return send(res,200,{...result,control:await emailProvider.detectDnsControl(domain)});}catch{return send(res,200,{domain,verified:false,status:"pending_verification",checks:{mx:false,spf:false,dkim:false,dmarc:false}});}
