@@ -658,7 +658,7 @@ test("object storage catalog shows verified products without inventing prices or
  assert.ok(app.includes('id="storageProductList"'));
  assert.ok(app.includes("暂无已核实的可售商品"));
  assert.ok(app.includes("价格待核实"));
- assert.ok(app.includes("STORAGE_CATALOG_NOT_CONFIGURED"));
+ assert.ok(app.includes("catalog.reason==="));
  assert.ok(app.includes("Number(x.quotaBytes||0)"));
  assert.ok(storageCss.includes(".storage-product-card"));
  assert.ok(storageCss.includes("background:#fff"));
