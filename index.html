@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta name="qtdns-build" content="2026.12.20-login-security-details-r5">
+<meta name="qtdns-build" content="2026.12.20-login-security-recovery-r6">
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=75">
+<link rel="stylesheet" href="./styles.css?v=76">
 <link rel="stylesheet" href="./cloud-console.css?v=12"><link rel="stylesheet" href="./ssl-console.css?v=1">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
 </head>
@@ -21,8 +21,9 @@
 <form id="browserPasswordForm" novalidate>
 <label for="browserLoginEmail">邮箱地址</label><input id="browserLoginEmail" name="email" type="email" autocomplete="username" maxlength="254" placeholder="请输入邮箱地址" required>
 <label for="browserLoginPassword">账户密码</label><input id="browserLoginPassword" name="password" type="password" autocomplete="current-password" maxlength="128" placeholder="请输入账户密码" required>
-<div class="browser-auth-options"><label class="remember-password" for="rememberBrowserPassword"><input id="rememberBrowserPassword" type="checkbox" checked><span>记住密码</span></label><button class="browser-auth-text-link" type="button" data-legal="passwordRecovery">忘记密码？</button></div>
-<div class="browser-login-challenge" aria-label="临时数字校验"><div class="browser-login-challenge-head"><label for="browserLoginChallengeAnswer">临时数字校验</label><span>仅前端基础校验，服务端防刷待接入</span></div><div class="browser-login-challenge-row"><strong id="browserLoginChallengeQuestion" aria-live="polite">请计算 2 + 3</strong><input id="browserLoginChallengeAnswer" type="text" inputmode="numeric" autocomplete="off" maxlength="2" placeholder="答案" aria-label="数字校验答案"><button id="refreshBrowserLoginChallenge" type="button" aria-label="更换数字题">换一题</button></div></div>
+<div class="browser-auth-options"><label class="remember-password" for="rememberBrowserPassword"><input id="rememberBrowserPassword" type="checkbox" checked><span>记住密码</span></label><button class="browser-auth-text-link" type="button" id="openPasswordRecovery">忘记密码？</button></div>
+<div class="browser-login-challenge" aria-label="安全验证"><div class="browser-login-challenge-head"><label for="browserLoginChallengeAnswer">安全验证</label><span>请输入图片中的字符</span></div><div class="browser-login-challenge-row"><img id="browserLoginCaptchaImage" alt="安全验证码" width="150" height="52"><input id="browserLoginChallengeAnswer" type="text" inputmode="text" autocomplete="off" maxlength="5" placeholder="输入验证码" aria-label="安全验证码"><button id="refreshBrowserLoginChallenge" type="button" aria-label="刷新验证码">刷新</button></div></div>
+<a class="browser-auth-oauth" id="browserCodeHostLogin" href="/api/v1/auth/code-host" hidden>使用代码托管账号一键登录</a>
 <button class="browser-auth-submit" type="submit" id="browserPasswordSubmit" disabled>登录</button>
 <button class="browser-auth-register-link" type="button" data-auth-tab="register">还没有账号？立即注册</button>
 </form>
@@ -180,11 +181,12 @@
 <button class="tab" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>我的</span></button>
 </nav>
 
+<dialog class="legal-dialog recovery-dialog" id="passwordRecoveryDialog" aria-labelledby="passwordRecoveryTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="passwordRecoveryTitle">找回账户密码</h2><button type="button" class="dialog-close" id="closePasswordRecovery" aria-label="关闭">×</button></div><div class="legal-dialog-body recovery-dialog-body" tabindex="0"><p class="recovery-intro">验证注册邮箱后即可设置新密码。</p><form id="passwordRecoveryForm" novalidate><label for="recoveryEmail">注册邮箱</label><input id="recoveryEmail" type="email" autocomplete="email" maxlength="254" placeholder="请输入注册邮箱" required><div class="recovery-code-row"><label for="recoveryCode">邮箱验证码</label><button type="button" id="sendRecoveryCode" disabled>发送验证码</button></div><input id="recoveryCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="输入 6 位验证码" required><label for="recoveryPassword">设置新密码</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" placeholder="至少 10 位，最多 128 位" required><label for="recoveryPasswordConfirm">确认新密码</label><input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="10" maxlength="128" placeholder="请再次输入新密码" required><p id="passwordRecoveryStatus" class="recovery-status" role="status" aria-live="polite"></p><button type="submit" id="submitPasswordRecovery" class="browser-auth-submit" disabled>确认重置密码</button></form></div></div></dialog>
 <dialog class="legal-dialog" id="legalDialog" aria-labelledby="legalDialogTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="legalDialogTitle">用户服务协议</h2><button type="button" class="dialog-close" id="closeLegalDialog" aria-label="关闭">×</button></div><div class="legal-dialog-body" id="legalDialogBody" tabindex="0"></div><div class="legal-dialog-actions"><button type="button" id="confirmLegalDialog">我知道了</button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
 <script src="./config.js?v=9"></script>
 <script src="./cloud-console.js?v=12"></script>
 <script src="./static-sites-dashboard.js?v=6"></script>
-<script src="./app.js?v=92"></script>
+<script src="./app.js?v=93"></script>
 <script src="./ssl-console.js?v=4"></script>
 </body></html>
