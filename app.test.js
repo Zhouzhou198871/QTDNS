@@ -697,30 +697,30 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  assert.ok(html.includes("styles.css?v=81"));assert.ok(html.includes("app.js?v=103"));assert.ok(app.includes("2026.12.21-site-experience-release7"));
 });
 
-test("login portal uses a server-issued image challenge, a real recovery dialog and a gated one-click account entry",()=>{
+test("login portal provides password recovery and one-click account entry without image captcha",()=>{
  assert.ok(html.includes('id="rememberBrowserPassword"'));
  assert.ok(html.includes('id="openPasswordRecovery"'));
  assert.ok(html.includes('id="passwordRecoveryDialog"'));
  for(const id of ["recoveryEmail","recoveryCode","recoveryPassword","recoveryPasswordConfirm","sendRecoveryCode","submitPasswordRecovery"])assert.ok(html.includes('id="'+id+'"'));
- assert.ok(html.includes('id="browserLoginCaptchaImage"'));
-  assert.match(html, /id="browserRegisterPassword"[^>]*minlength="8" maxlength="128" placeholder="至少8位，最多128位"/);
-  assert.ok(app.includes("password.length < 8 || password.length > 128"));
-  assert.ok(app.includes("密码长度（8–128 位）"));
+ assert.equal(html.includes('id="browserLoginCaptchaImage"'),false);
+ assert.equal(html.includes('id="browserLoginChallengeAnswer"'),false);
+ assert.match(html, /id="browserRegisterPassword"[^>]*minlength="8" maxlength="128" placeholder="至少8位，最多128位"/);
+ assert.ok(app.includes("password.length < 8 || password.length > 128"));
+ assert.ok(app.includes("密码长度（8–128 位）"));
  assert.ok(html.includes('id="browserCodeHostLogin"'));
  assert.equal(html.includes("服务端防刷待接入"),false);
  assert.equal(html.includes("请计算 2 + 3"),false);
  assert.ok(html.includes('data-auth-tab="register">还没有账号？立即注册</button>'));
  assert.ok(app.includes('localStorage.setItem("qtdns-remember-password", String(rememberBrowserPassword.checked))'));
- assert.ok(app.includes('apiRequest("/api/v1/auth/challenge")'));
+ assert.equal(app.includes('apiRequest("/api/v1/auth/challenge")'),false);
  assert.ok(app.includes('apiRequest("/api/v1/auth/password/reset/code"'));
  assert.ok(app.includes('apiRequest("/api/v1/auth/password/reset"'));
-  assert.match(html, /id="recoveryPassword"[^>]*minlength="8" maxlength="128"/);
-  assert.match(html, /id="recoveryPasswordConfirm"[^>]*minlength="8" maxlength="128"/);
-  assert.ok(app.includes("length<8") && app.includes("length>128"));
+ assert.match(html, /id="recoveryPassword"[^>]*minlength="8" maxlength="128"/);
+ assert.match(html, /id="recoveryPasswordConfirm"[^>]*minlength="8" maxlength="128"/);
+ assert.ok(app.includes("length<8") && app.includes("length>128"));
  assert.ok(html.includes('href="/api/v1/auth/code-host"'));
  assert.equal(app.includes('localStorage.setItem("password"'),false);
  assert.equal(app.includes('localStorage.setItem("qtdns-password"'),false);
- assert.ok(css.includes(".browser-login-challenge-row button{min-height:48px"));
 });
 
 test("login portal legal links open white-label privacy, terms and safety disclosures in a scrollable dialog",()=>{
