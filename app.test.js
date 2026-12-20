@@ -565,7 +565,7 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(html.includes('data-service="mail"')&&html.includes('data-service="sending"'));
  assert.ok(html.includes("登录邮箱、管理多邮箱、别名转发与发信认证"));
  assert.ok(worker.includes("晴天域礼邮箱"));
- assert.ok(worker.includes('id="heroLineDark">让沟通'));
+ assert.ok(worker.includes('id="heroLineDark">一个账户，'));
  assert.ok(worker.includes('id="heroLineBlue">管理多个邮箱。'));
  for(const phrase of ["一个账户","管理多个邮箱。","让沟通","简单一点","邮件有序","查找更方便"])assert.ok(worker.includes(phrase),phrase);
  assert.ok(worker.includes("const slides=[['一个账户，','管理多个邮箱。'],['让沟通','简单一点'],['邮件有序','查找更方便']]"));
