@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './index.js';
 import { createHmac } from 'node:crypto';
@@ -35,7 +34,7 @@ test('unknown inbound mailbox is rejected rather than silently dropped',async()=
 
 test('login page and password login endpoint are served on the same-origin mailbox path',async()=>{
  const page=await worker.fetch(new Request('https://mail.example.test/'),{});
- assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="heroLineDark">让沟通/);assert.match(html,/id="heroLineBlue">简单一点/);assert.match(html,/邮件有序/);assert.match(html,/查找更方便/);assert.match(html,/一个账户/);assert.match(html,/管理多个邮箱/);assert.match(html,/使用晴天域礼账户登录/);
+ assert.equal(page.status,200);const html=await page.text();assert.match(html,/id="heroLineDark">一个账户/);assert.match(html,/id="heroLineBlue">管理多个邮箱。/);assert.ok(html.includes("const slides=[['一个账户，','管理多个邮箱。'],['邮件有序','查找更方便'],['让沟通','简单一点']]"));assert.match(html,/使用晴天域礼账户登录/);
  const denied=await worker.fetch(new Request('https://mail.example.test/login',{method:'POST',body:new URLSearchParams({email:'a@example.com',password:'wrong'})}),{MAIL_DB:{prepare(){return {bind(){return {first:async()=>null};}}}}});
  assert.equal(denied.status,401);
 });
