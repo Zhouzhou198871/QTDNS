@@ -195,3 +195,6 @@
 #sitesContent .site-flow-empty h2{margin:0 0 7px;color:#222;font-size:15px}
 #sitesContent .site-flow-empty p{margin:0;color:#888;font-size:11px;line-height:1.6}
 @media(max-width:520px){#sitesContent .site-flow-card-head{flex-wrap:wrap}#sitesContent .site-flow-switch{width:100%;justify-content:flex-end}#sitesContent .site-project-select{max-width:100%;flex:1}}
+
+.cloud-alert-main{display:grid;gap:6px;min-width:0}.cloud-alert-row .cloud-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.cloud-alert-row .cloud-actions button{min-height:34px}.cloud-alert-row{align-items:start}
+@media(max-width:680px){.cloud-alert-row .cloud-actions{display:grid;grid-template-columns:1fr}.cloud-alert-row .cloud-actions button{width:100%}}
