@@ -1165,6 +1165,7 @@ function createApiServer(options = {}) {
         const next=current.filter(x=>x!==target);
         await mutate(s=>{s.dns[domain]=next;});
         await queueNotice(user.id,"DNS 解析记录已删除："+domain);
+        if(provider.mode==="REAL"){const changeHash=crypto.createHash("sha256").update(JSON.stringify(next)).digest("hex").slice(0,16);await transactionalMail.sendTemplate(user.id,{variant:"domainUpdate",title:"DNS 更新通知",subtitle:"域名解析记录已变更",subject:"晴天域礼 DNS 更新通知",intro:["您名下域名的一条解析记录已成功删除。"],rows:[{label:"域名",value:domain},{label:"记录类型",value:String(target.type||"")},{label:"记录名称",value:String(target.name||"")},{label:"更新时间",value:new Date().toISOString()}],buttonLabel:"查看域名管理",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"dns-delete:"+domain+":"+recordId+":"+changeHash});}
         return send(res,200,{domain,items:next});
       }
       if (req.method==="GET" && p==="/api/v1/subdomains/token") {
