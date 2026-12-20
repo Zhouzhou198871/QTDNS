@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in index.html styles.css app.js config.js cloud-console.js cloud-console.css ssl-console.js ssl-console.css static-sites-dashboard.js server/static-sites.js server/monitoring.js server/ai-service.js server/acme-provider.js server/acme-staging.js public/assets/qtdns-icon.svg public/assets/qtdns-bot-avatar.svg; do
+          for file in index.html styles.css app.js config.js cloud-console.js cloud-console.css ssl-console.js ssl-console.css storage-console.css static-sites-dashboard.js server/static-sites.js server/monitoring.js server/ai-service.js server/acme-provider.js server/acme-staging.js public/assets/qtdns-icon.svg public/assets/qtdns-bot-avatar.svg; do
             test -s "$file"
           done
           node --check app.js
@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _site
-          cp index.html styles.css app.js config.js cloud-console.js cloud-console.css ssl-console.js ssl-console.css static-sites-dashboard.js _site/
+          cp index.html styles.css app.js config.js cloud-console.js cloud-console.css ssl-console.js ssl-console.css storage-console.css static-sites-dashboard.js _site/
           cp -R assets public _site/
           test -s _site/index.html
           test -s _site/static-sites-dashboard.js
