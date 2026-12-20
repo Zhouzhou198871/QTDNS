@@ -111,3 +111,58 @@ test("branded mail template is used and falls back to Boss@lynli.me sender", asy
   assert.match(delivered.html, /客服：qingtian_boss/);
   assert.match(delivered.text, /\d{6}/);
 });
+
+
+test("password reset verifies email code, changes credentials, and revokes existing sessions", async () => {
+  const f = fixture();
+  const email = "reset-person@gmail.com";
+  const originalPassword = "original-password-123";
+  const nextPassword = "new-password-456";
+
+  const registerCodeResponse = await f.call("POST", "/api/v1/auth/email/code", { email });
+  assert.equal(registerCodeResponse.status, 202);
+  const registerCode = f.getDelivered().text.match(/是 (\d{6})/)[1];
+  const registered = await f.call("POST", "/api/v1/auth/email/register", {
+    email, code: registerCode, password: originalPassword
+  });
+  assert.equal(registered.status, 201);
+  const oldCookie = String(registered.headers["set-cookie"]).split(";")[0];
+  assert.match(oldCookie, /^qtdns_web_session=/);
+
+  const resetCodeResponse = await f.call("POST", "/api/v1/auth/password/reset/code", { email });
+  assert.equal(resetCodeResponse.status, 202);
+  assert.match(JSON.parse(resetCodeResponse.body).message, /如该邮箱已注册/);
+  assert.match(f.getDelivered().subject, /密码重置验证码/);
+  const resetCode = f.getDelivered().text.match(/是 (\d{6})/)[1];
+
+  const mismatch = await f.call("POST", "/api/v1/auth/password/reset", {
+    email, code: resetCode, password: nextPassword, confirmPassword: "different-password"
+  });
+  assert.equal(mismatch.status, 400);
+  assert.equal(JSON.parse(mismatch.body).code, "PASSWORD_RESET_INPUT_INVALID");
+
+  const reset = await f.call("POST", "/api/v1/auth/password/reset", {
+    email, code: resetCode, password: nextPassword, confirmPassword: nextPassword
+  });
+  assert.equal(reset.status, 200);
+  assert.equal(JSON.parse(reset.body).reset, true);
+
+  const oldSession = await f.call("GET", "/api/v1/auth/session", {}, oldCookie);
+  assert.equal(JSON.parse(oldSession.body).authenticated, false);
+
+  const oldLogin = await f.call("POST", "/api/v1/auth/password/login", {
+    email, password: originalPassword
+  });
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await f.call("POST", "/api/v1/auth/password/login", {
+    email, password: nextPassword
+  });
+  assert.equal(newLogin.status, 200);
+  assert.equal(JSON.parse(newLogin.body).authenticated, true);
+
+  const replay = await f.call("POST", "/api/v1/auth/password/reset", {
+    email, code: resetCode, password: "another-password-789", confirmPassword: "another-password-789"
+  });
+  assert.equal(replay.status, 400);
+});
