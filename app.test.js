@@ -46,7 +46,7 @@ test("registration panel keeps required field order and legal consent without ma
  assert.ok(panel.includes('data-legal="domainTerms"'));
  assert.ok(app.includes('domainTerms:{title:"域名使用服务条款"'));
  assert.ok(!panel.includes("请使用平台支持的邮箱域名注册。"));
- assert.ok(panel.includes("至少8位，最多128位"));
+ assert.ok(panel.includes("设置密码（8–128位）"));
  assert.ok(app.includes('apiRequest("/api/v1/auth/email/code"'));
  assert.ok(app.includes('apiRequest("/api/v1/auth/email/register"'));
  assert.ok(app.includes("inviteCode: String(browserInviteCode?.value || \"\").trim()"));
