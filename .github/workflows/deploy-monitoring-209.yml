@@ -29,7 +29,8 @@ jobs:
           set -euo pipefail
           node --check server/index.js
           node --check server/monitoring.js
-          node --test server/monitoring.test.js server/index.test.js
+          node --check server/transactional-mail.js
+          node --test server/monitoring.test.js server/transactional-mail.test.js server/index.test.js
           echo "Monitoring backend validation passed."
 
       - name: Deploy monitoring backend with backup and rollback
