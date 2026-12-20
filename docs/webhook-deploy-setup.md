@@ -161,7 +161,7 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
                         f.flush()
                         os.fsync(f.fileno())
                     result = subprocess.run(
-                        ["/usr/bin/systemctl", "start", "qtdns-webhook-deploy.service"],
+                        ["/usr/bin/systemctl", "start", "--no-block", "qtdns-webhook-deploy.service"],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False
                     )
                     if result.returncode:
@@ -388,9 +388,15 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
         with open("/run/lock/qtdns-webhook-deploy.lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             for item in sorted(queue.glob("*.json")):
-                p = payload_check(json.loads(item.read_text()))
-                deploy_one(p)
-                item.rename(item.with_suffix(".done"))
+                try:
+                    p = payload_check(json.loads(item.read_text()))
+                    deploy_one(p)
+                    item.rename(item.with_suffix(".done"))
+                except Exception as exc:
+                    # Quarantine the failed item so it cannot block later commits.
+                    item.rename(item.with_suffix(".failed"))
+                    print("DEPLOY_FAILED", item.name, type(exc).__name__, str(exc), flush=True)
+                    raise
 
     if __name__ == "__main__":
         if len(sys.argv) != 2 or sys.argv[1] not in ("serve", "deploy"):
