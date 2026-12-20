@@ -76,3 +76,14 @@ test("paid storage activation refuses incomplete catalog specifications",async t
  const service=createStorageService({env:{},stateFile,provider:{enabled:true,bucket:"private"}});
  await assert.rejects(()=>service.activatePaidOrder("order1",{status:"paid",currency:"USD",amount:"2.50"}),e=>e.status===409&&e.message==="STORAGE_PLAN_SPECS_INCOMPLETE");
 });
+
+test("storage writes remain blocked when no real quota is recorded",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-no-quota-")),stateFile=path.join(dir,"state.json");
+ t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ await fs.writeFile(stateFile,JSON.stringify({version:1,spaces:{s1:{id:"s1",userId:"u1",name:"unknown quota",prefix:"users/u1/s/s1/",quotaBytes:0,usedBytes:0,status:"active",writeDisabled:false}}}));
+ const provider={enabled:true,bucket:"private",supportsUploadSizeLimit:true,presignUrl:async()=>({url:"https://storage.example.invalid/signed",expiresAt:new Date(Date.now()+60000).toISOString()})};
+ const service=createStorageService({env:{ENABLE_OBJECT_STORAGE:"true",ENABLE_STORAGE_UPLOADS:"true"},stateFile,provider});
+ const unavailable=e=>e.status===503&&e.message==="STORAGE_QUOTA_UNAVAILABLE";
+ await assert.rejects(()=>service.reserveUpload("u1","s1",{bytes:1,idempotencyKey:"reserve-no-quota-0001"}),unavailable);
+ await assert.rejects(()=>service.issueTicket("u1","s1",{method:"PUT",objectKey:"file.txt",idempotencyKey:"ticket-no-quota-0001"}),unavailable);
+});
