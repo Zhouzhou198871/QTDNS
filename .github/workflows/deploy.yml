@@ -80,7 +80,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: package
     concurrency:
-      group: qtdns-production-${{ github.ref }}
+      group: qtdns-static-production-${{ github.ref }}
       cancel-in-progress: false
     runs-on: [self-hosted, linux, qtdns-server]
     timeout-minutes: 20
