@@ -144,6 +144,21 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
   const browserRegisterPassword = $("#browserRegisterPassword");
   const browserInviteCode = $("#browserInviteCode");
   const sendBrowserEmailCode = $("#sendBrowserEmailCode");
+  const unsupportedEmailDialog = $("#unsupportedEmailDialog");
+  const closeUnsupportedEmailDialog = () => {
+    if (unsupportedEmailDialog?.open) unsupportedEmailDialog.close();
+  };
+  $("#closeUnsupportedEmailDialog")?.addEventListener("click", closeUnsupportedEmailDialog);
+  $("#confirmUnsupportedEmailDialog")?.addEventListener("click", closeUnsupportedEmailDialog);
+  unsupportedEmailDialog?.addEventListener("click", event => {
+    if (event.target === unsupportedEmailDialog) closeUnsupportedEmailDialog();
+  });
+  function isUnsupportedRegistrationEmailError(error) {
+    const message = String(error?.message || "");
+    const code = String(error?.code || "");
+    return code === "EMAIL_DOMAIN_NOT_SUPPORTED" ||
+      /邮箱域名.{0,12}(?:不支持|不在支持范围|暂不支持)|(?:不支持|暂不支持).{0,12}邮箱域名|仅支持.{0,30}(?:公共邮箱|教育邮箱)/i.test(message);
+  }
   const browserEmailSubmit = $("#browserEmailSubmit");
   const browserEmailForm = $("#browserEmailForm");
   const browserRegisterAgreement = $("#browserRegisterAgreement");
@@ -293,7 +308,13 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-recovery-r6";
         } else sendBrowserEmailCode.textContent = `重新发送 ${remaining}s`;
       }, 1000);
     } catch (error) {
-      setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error");
+      if (isUnsupportedRegistrationEmailError(error)) {
+        setBrowserAuthStatus("", "");
+        if (unsupportedEmailDialog?.showModal) unsupportedEmailDialog.showModal();
+        else unsupportedEmailDialog?.setAttribute("open", "");
+      } else {
+        setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error");
+      }
       sendBrowserEmailCode.disabled = !emailLooksValid(browserEmailInput?.value) || sendBrowserEmailCode.dataset.ready === "false";
     }
   });
