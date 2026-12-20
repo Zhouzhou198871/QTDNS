@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.20-login-portal-compact-r4 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-portal-compact-r4";
+/* QT DNS asset build: 2026.12.20-login-security-details-r5 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-security-details-r5";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -12,7 +12,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-portal-compact-r4";
   };
 
   const legalContent = {
-    terms:{title:"用户服务协议",sections:[
+    terms:{title:"服务条款",sections:[
       ["服务说明","QT DNS（晴天域礼）为用户提供域名查询、二级域名领取、DNS 解析管理、积分邀请权益与域名邮箱转发服务。"],
       ["账号与身份","用户可通过 QT DNS 小程序、机器人或网页登录进入，需遵守平台账号与社群规则；权益操作可能需要完成群成员与身份核验。"],
       ["二级域名","免费二级域名由平台提供基础池，用户选择前缀领取；域名所有权归平台所有，用户享有约定期限内的使用权。平台不承诺免费域名永久有效。"],
@@ -29,13 +29,19 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-portal-compact-r4";
       ["用户权利","你可在“我的”中查看资产、积分、邀请与申请记录；如需更正或注销账号数据，可通过官方客服 平台客服入口 联系处理。"],
       ["政策更新","规则调整将在小程序内公示，继续使用视为接受更新后的政策。"]
     ]},
-    safety:{title:"使用与安全规范",sections:[
+    safety:{title:"安全提示与免责声明",sections:[
       ["仅限合法合规用途","个人主页、正常网站/应用、邮件转发与技术测试；禁止任何违法违规与滥用行为。"],
       ["公平使用","禁止批量注册小号、互刷邀请、设备伪装、攻击服务、滥用查询频率、恶意占用前缀。"],
       ["域名规范","二级域名不得用于冒充本平台、仿冒知名品牌、传播恶意内容或诱导欺诈。"],
       ["平台处置","平台有权对异常账号采取限制领取、冻结域名、撤销奖励、封禁账号等措施。"],
       ["异常反馈","发现异常请立即通过官方客服 平台客服入口 反馈。"],
-      ["安全与反诈提醒","官方客服仅为 平台客服入口，不会主动索要验证码、密码、支付密码或私钥。请勿点击陌生链接或向他人透露机器人/账号凭证；所有域名与解析变更请在QT DNS 小程序内操作。不要将二级域名或站点用于收集他人隐私、仿冒登录页或传播恶意程序。如遇冒充客服、索要钱财或异常扣费，请立即停止操作并通过官方客服核实。"]
+      ["安全与反诈提醒","官方客服不会主动索要验证码、密码、支付密码或私钥。请勿点击陌生链接或向他人透露账号凭证；所有域名与解析变更请在晴天域礼内操作。不要将域名或站点用于收集他人隐私、仿冒登录页或传播恶意程序。如遇冒充客服、索要钱财或异常扣费，请立即停止操作并通过官方客服核实。"],
+      ["免责声明","平台服务受网络环境、注册规则及用户操作影响；页面说明不构成对服务连续性、域名可用性或特定用途适配性的保证。用户应确保提交信息及使用行为合法合规。法律法规不允许排除的责任不因本提示而免除。"]
+    ]},
+    passwordRecovery:{title:"密码找回步骤",sections:[
+      ["当前状态","目前暂未开放自助密码重置入口，页面不会收集或发送你的旧密码。"],
+      ["找回步骤","请通过晴天域礼官方客服 qingtian_boss 联系人工支持，提供注册邮箱并按要求完成账户身份核验。"],
+      ["安全提醒","请勿向任何人发送原密码、登录验证码或其他账户凭证。客服核验完成后再按官方指引设置新密码。"]
     ]},
     points:{title:"积分与邀请规则",sections:[
       ["每日签到","每日在指定交流群签到 +10 积分；非指定群或异常签到不计入。"],
@@ -145,6 +151,30 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-portal-compact-r4";
   const browserLoginEmail = $("#browserLoginEmail");
   const browserLoginPassword = $("#browserLoginPassword");
   const browserPasswordSubmit = $("#browserPasswordSubmit");
+  const rememberBrowserPassword = $("#rememberBrowserPassword");
+  const loginChallengeQuestion = $("#browserLoginChallengeQuestion");
+  const loginChallengeAnswerInput = $("#browserLoginChallengeAnswer");
+  let loginChallengeAnswer = 0;
+  function refreshBrowserLoginChallenge() {
+    const left = 2 + Math.floor(Math.random() * 8);
+    const right = 1 + Math.floor(Math.random() * 9);
+    loginChallengeAnswer = left + right;
+    if (loginChallengeQuestion) loginChallengeQuestion.textContent = `请计算 ${left} + ${right}`;
+    if (loginChallengeAnswerInput) loginChallengeAnswerInput.value = "";
+    updatePasswordLoginButton();
+  }
+  try {
+    const remembered = window.localStorage.getItem("qtdns-remember-password") !== "false";
+    if (rememberBrowserPassword) rememberBrowserPassword.checked = remembered;
+    if (browserLoginPassword) browserLoginPassword.autocomplete = remembered ? "current-password" : "off";
+  } catch {}
+  rememberBrowserPassword?.addEventListener("change", () => {
+    try { window.localStorage.setItem("qtdns-remember-password", String(rememberBrowserPassword.checked)); } catch {}
+    if (browserLoginPassword) browserLoginPassword.autocomplete = rememberBrowserPassword.checked ? "current-password" : "off";
+  });
+  $("#refreshBrowserLoginChallenge")?.addEventListener("click", refreshBrowserLoginChallenge);
+  loginChallengeAnswerInput?.addEventListener("input", updatePasswordLoginButton);
+  refreshBrowserLoginChallenge();
   const emailLooksValid = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
   const browserSessionPromise = apiRequest("/api/v1/auth/session").then(async session => {
     if (safeW && safeW.initData) {
@@ -189,7 +219,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-portal-compact-r4";
   authTabs.forEach(button => button.addEventListener("click", () => selectAuthTab(button.dataset.authTab)));
 
   function updatePasswordLoginButton() {
-    if (browserPasswordSubmit) browserPasswordSubmit.disabled = !emailLooksValid(browserLoginEmail?.value) || !String(browserLoginPassword?.value || "");
+    if (browserPasswordSubmit) browserPasswordSubmit.disabled = !emailLooksValid(browserLoginEmail?.value) || !String(browserLoginPassword?.value || "") || String(loginChallengeAnswerInput?.value || "").trim() !== String(loginChallengeAnswer);
   }
   browserLoginEmail?.addEventListener("input", updatePasswordLoginButton);
   browserLoginPassword?.addEventListener("input", updatePasswordLoginButton);
@@ -199,8 +229,13 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-portal-compact-r4";
       setBrowserAuthStatus("请输入有效邮箱和账户密码。", "error");
       return;
     }
+    if (String(loginChallengeAnswerInput?.value || "").trim() !== String(loginChallengeAnswer)) {
+      setBrowserAuthStatus("数字答案不正确，请重新计算。", "error");
+      refreshBrowserLoginChallenge();
+      return;
+    }
     browserPasswordSubmit.disabled = true;
-    setBrowserAuthStatus("正在核验账户信息…");
+    setBrowserAuthStatus("数字答案正确；服务端安全校验尚待接入，正在核验账户信息…");
     try {
       await apiRequest("/api/v1/auth/password/login", {
         method: "POST",
@@ -210,6 +245,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.20-login-portal-compact-r4";
       location.reload();
     } catch (error) {
       setBrowserAuthStatus(error.message || "邮箱或密码不正确，请重试。", "error");
+      refreshBrowserLoginChallenge();
       updatePasswordLoginButton();
     }
   });
