@@ -23,7 +23,7 @@ test('verified email binding sends a one-time code, verifies it and records acce
  assert.equal(sentCode.sent,true);assert.equal(sentCode.deliveryStatus,'accepted');
  assert.equal(sent[0].from,'Boss@lynli.me');assert.equal(sent[0].to,'user@example.com');
  assert.match(sent[0].html,/123456/);
- assert.match(sent[0].html,/qtdns-bot-avatar\\.svg/);
+ assert.match(sent[0].html,/qtdns-bot-avatar\.svg/);
  await assert.rejects(()=>h.service.verifyCode('user-1','user@example.com','000000'),e=>e.code==='EMAIL_CODE_INVALID');
  const verified=await h.service.verifyCode('user-1','user@example.com','123456');
  assert.equal(verified.verified,true);assert.equal(verified.emailMasked,'us***@example.com');
