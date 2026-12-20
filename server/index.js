@@ -518,6 +518,27 @@ function createApiServer(options = {}) {
     }
     await mutate(s=>{for(const o of Object.values(s.orders)){if(o.status==="quoted"&&o.expiresAt&&Date.now()>o.expiresAt){o.status="expired";delete s.domainLocks[o.domain];}}});
   }
+  async function sweepDomainExpiryEmails(){
+    const now=Date.now(),day=86400000;
+    const candidates=await read(st=>{
+      const rows=[];
+      for(const [domain,item] of Object.entries(st.claims||{}))if(item&&item.userId&&item.expiresAt)rows.push({kind:"claim",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt,emailReminders:item.emailReminders||{}});
+      for(const [domain,item] of Object.entries(st.managedDomains||{}))if(item&&item.userId&&item.expiresAt)rows.push({kind:"managed",key:domain,domain:String(item.domain||domain),userId:String(item.userId),expiresAt:item.expiresAt,emailReminders:item.emailReminders||{}});
+      return rows;
+    });
+    for(const item of candidates){
+      const raw=Number(item.expiresAt),expiryMs=Number.isFinite(raw)&&raw>0?(raw<1000000000000?raw*1000:raw):Date.parse(item.expiresAt);
+      if(!Number.isFinite(expiryMs))continue;
+      const remaining=expiryMs-now;if(remaining<=0)continue;
+      const stage=remaining<=day?"1d":remaining<=7*day?"7d":null;
+      if(!stage||item.emailReminders[stage])continue;
+      const binding=await transactionalMail.getBinding(item.userId);if(!binding.verified)continue;
+      const result=await transactionalMail.sendTemplate(item.userId,{variant:"expiry",title:"域名到期提醒",subtitle:"请留意域名有效期限",subject:"晴天域礼域名到期提醒",intro:["您名下的域名即将到期，请及时查看并处理续期事宜。"],rows:[{label:"域名",value:item.domain},{label:"到期时间",value:new Date(expiryMs).toISOString()},{label:"剩余天数",value:String(Math.max(1,Math.ceil(remaining/day)))}],buttonLabel:"查看我的域名",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"domain-expiry:"+item.userId+":"+item.domain+":"+stage});
+      if(result.status==="accepted")await mutate(st=>{const current=(item.kind==="claim"?st.claims:st.managedDomains)?.[item.key];if(current){current.emailReminders||={};current.emailReminders[stage]=new Date().toISOString();}});
+    }
+  }
+  const domainExpiryEmailWorker=options.disableWorker?null:setInterval(()=>sweepDomainExpiryEmails().catch(()=>{}),60*60*1000);
+  if(domainExpiryEmailWorker&&domainExpiryEmailWorker.unref)domainExpiryEmailWorker.unref();
   const recoveryWorker=options.disableWorker?null:setInterval(()=>recoverPendingOrders().catch(()=>{}),10000);
   if(recoveryWorker&&recoveryWorker.unref)recoveryWorker.unref();
   const membershipWorker=options.disableWorker?null:setInterval(()=>sweepClaimMembership().catch(()=>{}),30000);
@@ -1488,8 +1509,8 @@ function createApiServer(options = {}) {
   const serverExpiryWorker=setInterval(()=>serverService.sweepExpirations().catch(()=>{}),60000);serverExpiryWorker.unref?.();
   const sslRenewWorker=setInterval(()=>{if(String(env.ENABLE_REAL_SSL_ISSUANCE||"false")==="true"&&sslProvider.ready)sslProvider.renewCertificates().catch(()=>{});},24*60*60*1000);sslRenewWorker.unref?.();
   const mailCleanupWorker=setInterval(()=>mailService.cleanup().catch(()=>{}),60*60*1000);mailCleanupWorker.unref?.();
-  server.on("close",()=>{clearInterval(mailCleanupWorker);clearInterval(serverExpiryWorker);clearInterval(storageExpiryWorker);clearInterval(sslRenewWorker);clearInterval(monitorWorker);if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(mailQuotaWorker)clearInterval(mailQuotaWorker);});
-  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepMailQuotaExpirations,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService,mailService};
+  server.on("close",()=>{clearInterval(mailCleanupWorker);clearInterval(serverExpiryWorker);clearInterval(storageExpiryWorker);clearInterval(sslRenewWorker);clearInterval(monitorWorker);if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(mailQuotaWorker)clearInterval(mailQuotaWorker);if(domainExpiryEmailWorker)clearInterval(domainExpiryEmailWorker);});
+  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepMailQuotaExpirations,sweepDomainExpiryEmails,transactionalMail,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService,mailService};
   return server;
 }
 if(require.main===module){
