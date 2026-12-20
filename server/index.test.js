@@ -235,7 +235,7 @@ test("public health response exposes no internal integration state",async t=>{
 });
 test("mailbox capacity upgrade charges only incremental points and is idempotent",async t=>{
  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
- const {request,server}=await setup(t,{emailProvider,provider:{mode:"REAL",getDomainInfo:async()=>({data:{expiresAt:new Date(Date.now()+5*86400000).toISOString()}})}});
+ const {request,server}=await setup(t,{emailProvider});
  await server.locals.mutate(st=>{st.managedDomains["upgrade.example.com"]={domain:"upgrade.example.com",userId:"user-1",status:"active"};});
  let item=null;
  for(let i=0;i<5;i++){
