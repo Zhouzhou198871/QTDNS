@@ -184,12 +184,14 @@ function createMonitorManager({
     const alert = await (async () => { await load(); return state.alerts.find(x => x.id === alertId) || null; })();
     if (!alert || alert.deliveryStatus === "sent" || alert.status === "resolved" && alert.eventType !== "resolved") return false;
     if (!force && alert.nextAttemptAt && Date.parse(alert.nextAttemptAt) > Date.now()) return false;
-    let delivery = { sent: false, reason: "CHANNEL_DISABLED" };
     const monitor = await get(alert.userId, alert.monitorId);
-    if (monitor && monitor.alertChannel !== "none") {
-      try { delivery = await notify(alert.userId, { title: alert.eventType === "resolved" ? "监控恢复通知" : "监控异常提醒", text: alert.text, eventType: alert.eventType, alertId: alert.id }); }
-      catch { delivery = { sent: false, reason: "DELIVERY_FAILED" }; }
+    if (!monitor || monitor.alertChannel === "none") {
+      await mutate(s => { const current = s.alerts.find(x => x.id === alertId); if (current) { current.deliveryStatus = "disabled"; current.deliveryReason = monitor ? "CHANNEL_DISABLED" : "MONITOR_REMOVED"; current.nextAttemptAt = null; } });
+      return false;
     }
+    let delivery;
+    try { delivery = await notify(alert.userId, { title: alert.eventType === "resolved" ? "监控恢复通知" : "监控异常提醒", text: alert.text, eventType: alert.eventType, alertId: alert.id }); }
+    catch { delivery = { sent: false, reason: "DELIVERY_FAILED" }; }
     await mutate(s => {
       const current = s.alerts.find(x => x.id === alertId);
       if (!current || current.deliveryStatus === "sent") return;
@@ -367,7 +369,7 @@ function createMonitorManager({
     running = true;
     try {
       await load();
-      const dueAlerts = state.alerts.filter(a => a.deliveryStatus === "pending" || a.deliveryStatus === "failed" && a.deliveryAttempts < 5 && (!a.nextAttemptAt || Date.parse(a.nextAttemptAt) <= Date.now())).map(a => a.id);
+      const dueAlerts = state.alerts.filter(a => (a.status !== "resolved" || a.eventType === "resolved") && (a.deliveryStatus === "pending" || a.deliveryStatus === "failed" && a.deliveryAttempts < 5 && (!a.nextAttemptAt || Date.parse(a.nextAttemptAt) <= Date.now()))).map(a => a.id);
       for (const id of dueAlerts) { try { await deliverAlert(id); } catch {} }
       await load();
       const now = Date.now();
