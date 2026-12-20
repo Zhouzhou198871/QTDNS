@@ -697,15 +697,19 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  assert.ok(html.includes("styles.css?v=82"));assert.ok(html.includes("app.js?v=103"));assert.ok(app.includes("2026.12.21-site-experience-release7"));
 });
 
-test("login portal provides password recovery and one-click account entry without image captcha",()=>{
+test("login portal provides a dedicated password recovery page and one-click account entry without image captcha",()=>{
  assert.ok(html.includes('id="rememberBrowserPassword"'));
  assert.ok(html.includes('id="openPasswordRecovery"'));
- assert.ok(html.includes('id="passwordRecoveryDialog"'));
+ assert.ok(html.includes('id="browserRecoveryPanel"'));
+  assert.ok(html.includes('id="backToBrowserLogin"'));
+  assert.ok(html.includes("auth-ui-tweaks.css"));
  for(const id of ["recoveryEmail","recoveryCode","recoveryPassword","recoveryPasswordConfirm","sendRecoveryCode","submitPasswordRecovery"])assert.ok(html.includes('id="'+id+'"'));
  assert.equal(html.includes('id="browserLoginCaptchaImage"'),false);
  assert.equal(html.includes('id="browserLoginChallengeAnswer"'),false);
  assert.match(html, /id="browserRegisterPassword"[^>]*minlength="8" maxlength="128" placeholder="设置密码（8–128位）"/);
  assert.ok(app.includes("password.length < 8 || password.length > 128"));
+  assert.ok(app.includes("showPasswordRecoveryPage"));
+  assert.ok(app.includes("showPasswordLoginPage"));
  assert.ok(app.includes("密码长度（8–128 位）"));
  assert.ok(html.includes('id="browserCodeHostLogin"'));
  assert.equal(html.includes("服务端防刷待接入"),false);
