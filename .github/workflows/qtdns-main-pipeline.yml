@@ -71,7 +71,7 @@ jobs:
           excluded_suffixes = (".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".dump", ".log", ".bak", ".swp", ".tmp")
           excluded_names = {"id_rsa", "id_ed25519", "credentials.json", "secrets.json"}
           selected = []
-          for item in raw.split(b"\\0"):
+          for item in raw.split(b"\0"):
               if not item: continue
               name = os.fsdecode(item)
               p = pathlib.PurePosixPath(name)
@@ -85,7 +85,7 @@ jobs:
               except FileNotFoundError: continue
               if stat.S_ISREG(mode): selected.append(name)
           if not selected: raise SystemExit("Refusing to package an empty release.")
-          pathlib.Path("release/files.list0").write_bytes(b"\\0".join(os.fsencode(x) for x in selected) + b"\\0")
+          pathlib.Path("release/files.list0").write_bytes(b"\0".join(os.fsencode(x) for x in selected) + b"\0")
           print(f"Selected {len(selected)} tracked regular files.")
           PY
           tar --create --gzip --file release/qtdns-source.tar.gz --null --files-from release/files.list0 --owner=0 --group=0 --numeric-owner
@@ -94,10 +94,10 @@ jobs:
           archive = pathlib.Path("release/qtdns-source.tar.gz")
           digest = hashlib.sha256(archive.read_bytes()).hexdigest()
           tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
-          count = len([x for x in pathlib.Path("release/files.list0").read_bytes().split(b"\\0") if x])
+          count = len([x for x in pathlib.Path("release/files.list0").read_bytes().split(b"\0") if x])
           manifest = {"repository":"Zhouzhou198871/QTDNS","branch":"main","commitSha":os.environ["GITHUB_SHA"],"treeSha":tree,"archiveSha256":digest,"fileCount":count,"nodeVersion":"22.19.0"}
-          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as f: f.write("archive_sha256=" + digest + "\\n")
+          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f: f.write("archive_sha256=" + digest + "\n")
           print(json.dumps(manifest))
           PY
       - name: Upload immutable artifact
