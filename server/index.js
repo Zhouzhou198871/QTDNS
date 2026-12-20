@@ -529,7 +529,7 @@ function createApiServer(options = {}) {
     for(const item of candidates){
       let expiryValue=item.expiresAt;
       if(item.kind==="managed"&&provider.mode==="REAL"&&typeof provider.getDomainInfo==="function"&&(!item.expiresAtCheckedAt||now-Date.parse(item.expiresAtCheckedAt)>86400000)){
-        try{const info=(await provider.getDomainInfo(item.domain)).data||{},actual=info.expiresAt||info.expirationDate||info.expires||null;await mutate(st=>{const current=st.managedDomains?.[item.key];if(current){current.expiresAtCheckedAt=new Date(now).toISOString();if(actual)current.expiresAt=actual;}});if(actual)expiryValue=actual;}catch{continue;}
+        try{const info=(await provider.getDomainInfo(item.domain)).data||{},actual=info.expiresAt||info.expirationDate||info.expires||null;await mutate(st=>{const current=st.managedDomains?.[item.key];if(current){current.expiresAtCheckedAt=new Date(now).toISOString();if(actual)current.expiresAt=actual;}});if(actual)expiryValue=actual;}catch{}
       }
       const raw=Number(expiryValue),expiryMs=Number.isFinite(raw)&&raw>0?(raw<1000000000000?raw*1000:raw):Date.parse(expiryValue);
       if(!Number.isFinite(expiryMs))continue;
