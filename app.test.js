@@ -568,7 +568,7 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(worker.includes('id="heroLineDark">让沟通'));
  assert.ok(worker.includes('id="heroLineBlue">简单一点'));
  for(const phrase of ["让沟通","简单一点","邮件有序","查找更方便","一个账户","管理多个邮箱。"])assert.ok(worker.includes(phrase),phrase);
- assert.ok(worker.includes("const slides=[['一个账户，','管理多个邮箱。'],['让沟通','简单一点'],['邮件有序','查找更方便']]"));
+ assert.ok(worker.includes("const slides=[['让沟通','简单一点'],['邮件有序','查找更方便'],['一个账户','管理多个邮箱。']]"));
  assert.ok(worker.includes("hero-line-dark")&&worker.includes("hero-line-blue"));
  assert.ok(worker.includes(".hero-line-dark{color:#17243b}")&&worker.includes(".hero-line-blue{color:#2864e8}"));
  assert.ok(worker.includes("setInterval(()=>showSlide(activeSlide+1),3800)"));
@@ -579,7 +579,7 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(worker.includes("aria-label=\"晴天域礼邮箱品牌图标\""));
  assert.ok(worker.includes("使用晴天域礼账户登录"));
  assert.ok(!worker.includes(" · SafeW 一键登录"));
- assert.ok(worker.includes(" · SafeW 一键登录"));
+ assert.ok(!worker.includes(" · SafeW 一键登录"));
  assert.ok(worker.includes("min-height:44px")&&worker.includes("env(safe-area-inset-bottom)"));
  assert.ok(worker.includes("去领取域名 / 注册")&&worker.includes('href="/"'));
 });
