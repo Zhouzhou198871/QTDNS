@@ -573,6 +573,29 @@ function createApiServer(options = {}) {
     const u=new URL(req.url,"http://localhost"), p=u.pathname;
     try {
       if (await browserAuth.handle(req,res,u,bodyJson)) return;
+      if(p==="/api/v1/account/email"&&req.method==="GET"){
+        const user=await auth(req,{}),binding=await transactionalMail.getBinding(user.id),deliveries=await transactionalMail.listDeliveries(user.id,20);
+        return send(res,200,{...binding,deliveries});
+      }
+      if(p==="/api/v1/account/email/bind-code"&&req.method==="POST"){
+        const body=await bodyJson(req),user=await auth(req,body);
+        try{return send(res,200,await transactionalMail.sendCode(user.id,body.email));}
+        catch(error){const code=String(error.code||error.message||"EMAIL_DELIVERY_FAILED");const message=code==="EMAIL_CODE_COOLDOWN"?"验证码发送过于频繁，请稍后重试。":code==="EMAIL_CODE_RATE_LIMIT"?"今日验证码请求次数已达上限。":code==="EMAIL_ALREADY_BOUND"?"该邮箱已绑定其他账户。":code==="INVALID_EMAIL"?"请填写有效的邮箱地址。":"验证码发送暂时失败，请稍后重试。";return send(res,Number(error.status)||503,{code,message});}
+      }
+      if(p==="/api/v1/account/email/verify"&&req.method==="POST"){
+        const body=await bodyJson(req),user=await auth(req,body);
+        try{return send(res,200,await transactionalMail.verifyCode(user.id,body.email,body.code));}
+        catch(error){const code=String(error.code||error.message||"EMAIL_CODE_INVALID");const message=code==="EMAIL_CODE_EXPIRED"?"验证码已过期，请重新获取。":code==="EMAIL_CODE_NOT_FOUND"?"请先获取邮箱验证码。":code==="EMAIL_ALREADY_BOUND"?"该邮箱已绑定其他账户。":code==="EMAIL_CODE_ATTEMPTS_EXCEEDED"?"验证次数过多，请重新获取验证码。":"验证码不正确，请检查后重试。";return send(res,Number(error.status)||400,{code,message});}
+      }
+      if(p==="/api/v1/account/email/deliveries"&&req.method==="GET"){
+        const user=await auth(req,{});return send(res,200,{items:await transactionalMail.listDeliveries(user.id,50)});
+      }
+      const emailRetryMatch=p.match(/^\/api\/v1\/account\/email\/deliveries\/([^/]+)\/retry$/);
+      if(emailRetryMatch&&req.method==="POST"){
+        const body=await bodyJson(req),user=await auth(req,body);
+        try{return send(res,200,await transactionalMail.retry(user.id,decodeURIComponent(emailRetryMatch[1])));}
+        catch(error){const code=String(error.code||error.message||"EMAIL_DELIVERY_NOT_RETRYABLE");const message=code==="EMAIL_DELIVERY_NOT_FOUND"?"没有找到这条通知记录。":code==="EMAIL_RETRY_LIMIT_REACHED"?"该通知已达到重试上限。":"当前通知暂不可重试。";return send(res,Number(error.status)||409,{code,message});}
+      }
       if(p==="/mail"||p.startsWith("/mail/"))return await proxyWorkerMail(req,res);
       if((req.method==="GET"||req.method==="HEAD")&&p.startsWith("/api/v1/public/sites/")){const tail=p.slice("/api/v1/public/sites/".length),slash=tail.indexOf("/"),id=slash<0?tail:tail.slice(0,slash);let relative="";try{relative=slash<0?"":decodeURIComponent(tail.slice(slash+1));}catch{return send(res,404,{code:"SITE_NOT_FOUND"});}const asset=await siteManager.servePublic(id,relative);if(!asset)return send(res,404,{code:"SITE_NOT_FOUND"});res.writeHead(200,{"content-type":asset.contentType,"content-length":String(asset.bytes),"cache-control":"public, max-age=60, stale-while-revalidate=300","x-content-type-options":"nosniff"});return res.end(req.method==="HEAD"?undefined:asset.body);}
       if(req.method==="GET"&&(p==="/api/v1/public/config"||p==="/config.json")){
