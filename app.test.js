@@ -18,6 +18,26 @@ test("bottom navigation contains exactly four product tabs",()=>{
  assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),false);
  for(const p of ["home","domains","orders","records","me","service"])assert.ok(html.includes('id="page-'+p+'"'));
 });
+test("registration panel uses the agreed field order and consent defaults without changing registration endpoints",()=>{
+ const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
+ const positions=["id="browserEmail"","id="sendBrowserEmailCode"","id="browserEmailCode"","id="browserRegisterPassword"","id="browserInviteCode"","id="browserMailSubscription"","id="browserRegisterAgreement"","id="browserEmailSubmit""].map(x=>panel.indexOf(x));
+ assert.ok(positions.every(x=>x>=0));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
+ assert.match(panel,/id="browserMailSubscription"[^>]*checked/);
+ assert.match(panel,/id="browserRegisterAgreement"[^>]*required/);
+ assert.match(panel,/id="browserEmailSubmit" disabled/);
+ assert.ok(panel.includes("第一时间获取最新优惠与平台动态。您可以随时取消订阅！"));
+ assert.ok(panel.includes("我已阅读并同意"));
+ assert.ok(panel.includes("域名使用服务条款"));
+ assert.ok(panel.includes("请使用平台支持的邮箱域名注册。"));
+ assert.ok(panel.includes("至少8位，最多128位"));
+ assert.ok(app.includes('apiRequest("/api/v1/auth/email/code"'));
+ assert.ok(app.includes('apiRequest("/api/v1/auth/email/register"'));
+ assert.ok(app.includes("inviteCode: String(browserInviteCode?.value || \"\").trim()"));
+ assert.ok(app.includes("!browserRegisterAgreement?.checked"));
+ assert.ok(app.includes("!browserEmailProviderReady || !browserRegisterAgreement?.checked"));
+ assert.ok(css.includes(".browser-register-consent"));
+ assert.ok(css.includes(".browser-register-legal-link"));
+});
 test("all unauthenticated root visits are gated until a server-verified browser or mini-app session exists",()=>{
  assert.ok(html.includes('id="browserAuth"'));
  assert.ok(html.includes('<header class="app-head" hidden>'));
