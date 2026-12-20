@@ -135,7 +135,7 @@ test("storage and server consoles hide prices and use dynamic capability flags",
  assert.ok(app.includes('function loadStorageConsole(root)'));
  assert.ok(app.includes('function loadServerConsole(root)'));
  assert.ok(app.includes('f.objectStorage&&f.billing&&f.catalogReady&&f.billingReady'));
- assert.ok(app.includes('f.orders&&f.catalogReady&&f.billingReady'));
+ assert.ok(app.includes('features.orders&&features.catalogReady&&features.billingReady'));
  assert.ok(app.includes('button.disabled=!caps[key]'));
  assert.equal(app.includes('formatUsd(plan.price'),false);
  assert.equal(app.includes('账单：USD'),false);
@@ -830,7 +830,7 @@ test("server console exposes searchable real inventory and state filters without
 
 test("domain dashboard filters respond to actual input and select events",()=>{
  const blockStart=app.indexOf('  const domainAssetSearch=$("#domainSearchInput")');
- const blockEnd=app.indexOf('  const recordTools=servicePanel',blockStart);
+ const blockEnd=app.indexOf('  $("#openSubdomainDialog").addEventListener',blockStart);
  assert.ok(blockStart>=0&&blockEnd>blockStart,"domain filter event handlers must exist");
  const snippet=app.slice(blockStart,blockEnd);
  function node(value=""){
