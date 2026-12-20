@@ -149,7 +149,7 @@ test("auth session reports email unavailable when mailService has no verified se
   const auth = createBrowserAuth({
     env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    mailService: { status: async () => ({ ready: false, channels: { self_host_smtp: { diagnostics: { networkReady: false } } }, hostedTransport: { domainVerified: false } }), send: async () => ({ record: { accepted: false } }) },
+    mailService: { status: async () => ({ transport: "none", ready: false, channels: { self_host_smtp: { diagnostics: { networkReady: false } } }, hostedTransport: { domainVerified: true } }), send: async () => ({ record: { accepted: false } }) },
     read: fn => fn(state),
     mutate: fn => fn(state)
   });
