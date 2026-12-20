@@ -121,7 +121,7 @@ test("password reset verifies email code, changes credentials, and revokes exist
 
   const registerCodeResponse = await f.call("POST", "/api/v1/auth/email/code", { email });
   assert.equal(registerCodeResponse.status, 202);
-  const registerCode = f.getDelivered().text.match(/是 (\\d{6})/)[1];
+  const registerCode = f.getDelivered().text.match(/是 (\d{6})/)[1];
   const registered = await f.call("POST", "/api/v1/auth/email/register", {
     email, code: registerCode, password: originalPassword
   });
@@ -133,7 +133,7 @@ test("password reset verifies email code, changes credentials, and revokes exist
   assert.equal(resetCodeResponse.status, 202);
   assert.match(JSON.parse(resetCodeResponse.body).message, /如该邮箱已注册/);
   assert.match(f.getDelivered().subject, /密码重置验证码/);
-  const resetCode = f.getDelivered().text.match(/是 (\\d{6})/)[1];
+  const resetCode = f.getDelivered().text.match(/是 (\d{6})/)[1];
 
   const mismatch = await f.call("POST", "/api/v1/auth/password/reset", {
     email, code: resetCode, password: nextPassword, confirmPassword: "different-password"
