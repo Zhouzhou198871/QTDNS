@@ -40,8 +40,8 @@
 <p class="browser-auth-terms">授权状态需通过验证后才会进入工作台。继续即表示你同意 <button type="button" data-legal="terms">服务协议</button> 与 <button type="button" data-legal="privacy">隐私政策</button>。</p>
 </div>
 </section>
-<header class="app-head"><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
-<main>
+<header class="app-head" hidden><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名服务小程序</small></div></div></header>
+<main hidden>
 <section class="page active" id="page-home" aria-hidden="false">
 <section class="welcome-panel" aria-label="用户主菜单"><div class="welcome-copy"><div class="eyebrow">晴天域礼 · 域名服务</div><h1>欢迎回来，<span id="welcomeName">朋友</span></h1><p>很高兴再次见到你，开启你的域名管理之旅。</p></div><div class="welcome-user"><img id="homeUserAvatar" src="./assets/qingtian-user-avatar.webp" alt="用户头像"><div class="welcome-user-details"><div class="user-line"><span class="user-label">昵称</span><b id="homeUserNickname">等待识别</b></div><div class="user-line"><span class="user-label">用户名</span><b id="homeUserUsername">未获取</b></div><div class="user-line"><span class="user-label">数字 ID</span><b id="homeUserId">未获取</b></div></div><span class="miniapp-state" id="homeMiniappState">未绑定</span></div></section>
 <div class="balance-card"><div><small>账户余额</small><strong id="balance">0.00</strong><span id="accountState">账户状态正常</span></div><img src="./assets/qingtian-user-avatar.webp" alt=""></div><div class="asset-strip"><div><small>积分</small><b id="homePoints">0</b></div><div><small>可领取资格</small><b id="homeCredits">0</b></div><div><small>我的域名</small><b id="homeDomainCount">0</b></div></div>
@@ -170,7 +170,7 @@
 
 </section>
 <section class="page" id="page-ai" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" id="aiBackButton" data-back="true">‹ 返回首页</button></div><div class="page-title"><span>晴天智能</span><h1>QT AI</h1><p>智能问答、算力用量与调用记录。</p></div><div id="aiContent" class="service-page-content"></div></section></main>
-<nav class="tabbar" aria-label="底部导航">
+<nav class="tabbar" hidden aria-label="底部导航">
 <button class="tab active" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>首页</span></button>
 <button class="tab" data-tab="domains"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg><span>域名</span></button>
 
