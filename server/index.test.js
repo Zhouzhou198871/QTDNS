@@ -95,6 +95,7 @@ test("password reset sends a generic response, verifies a purpose-bound code and
  const salt="fixed-salt",hash=await new Promise((resolve,reject)=>require("node:crypto").scrypt("old-password-123",salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
  await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.com"]={userId:"email:member@example.com",accountStatus:"active",email:"member@example.com",passwordSalt:salt,passwordHash:hash};});
  const sent=await request("/api/v1/auth/password/reset/code",json("POST",{email:"member@example.com"}));assert.equal(sent.status,202);assert.equal(sentTo,"member@example.com");
+ const tooShort=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"1234567",confirmPassword:"1234567"}));assert.equal(tooShort.status,400);
  const mismatch=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"different-password"}));assert.equal(mismatch.status,400);
  const reset=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"new-password-123"}));assert.equal(reset.status,200);assert.equal((await reset.json()).reset,true);
  const oldChallenge=await (await request("/api/v1/auth/challenge")).json(),oldSvg=Buffer.from(oldChallenge.image.split(",")[1],"base64").toString("utf8"),oldAnswer=oldSvg.split("</text>").slice(0,5).map(part=>part.slice(-1)).join("");
