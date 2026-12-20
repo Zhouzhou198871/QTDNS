@@ -204,21 +204,32 @@ function createTransactionalMailService({ read, mutate, transport = null, from =
 
   async function sendTemplate(userId, input, { idempotencyKey = null } = {}) {
     const user = String(userId), payload = safePayload(input), key = idempotencyKey ? String(idempotencyKey).slice(0, 180) : null;
-    const binding = await read(state => state.userEmails?.[user] || null);
-    const existing = key ? await read(state => (state.emailDeliveryLogs || []).find(item => item.userId === user && item.idempotencyKey === key) || null) : null;
-    if (existing && ['accepted', 'pending'].includes(existing.status)) return { status: existing.status, deliveryId: existing.id, queueId: existing.queueId || null, replayed: true };
-    if (existing && existing.status === 'failed' && Number(existing.attempts || 0) >= 3) return { status: 'failed', deliveryId: existing.id, reason: existing.reason, attempts: existing.attempts, retryLimitReached: true };
-    if (!binding?.email || !binding.verifiedAt) {
-      const skipped = existing || await addDelivery({ userId: user, email: '', variant: payload.variant, subject: payload.subject, status: 'skipped', reason: 'VERIFIED_EMAIL_NOT_BOUND', payload, idempotencyKey: key });
-      if (existing) await updateDelivery(existing.id, { status: 'skipped', reason: 'VERIFIED_EMAIL_NOT_BOUND', payload });
-      return { status: 'skipped', deliveryId: skipped.id, reason: 'VERIFIED_EMAIL_NOT_BOUND' };
-    }
-    const record = existing || await addDelivery({ userId: user, email: binding.email, variant: payload.variant, subject: payload.subject, status: 'pending', payload, idempotencyKey: key });
-    await updateDelivery(record.id, { recipient: maskEmail(binding.email), variant: payload.variant, subject: payload.subject, status: 'pending', reason: null, attempts: Number(record.attempts || 0) + 1, payload });
+    const reservation = await mutate(state => {
+      state.emailDeliveryLogs ||= [];
+      const binding = state.userEmails?.[user] || null;
+      const existing = key ? state.emailDeliveryLogs.find(item => item.userId === user && item.idempotencyKey === key) || null : null;
+      if (existing && ['accepted', 'pending'].includes(existing.status)) return { replayed: true, record: existing };
+      if (existing && existing.status === 'failed' && Number(existing.attempts || 0) >= 3) return { retryLimitReached: true, record: existing };
+      if (!binding?.email || !binding.verifiedAt) {
+        const record = existing || { id: crypto.randomUUID(), userId: user, recipient: '***', variant: payload.variant, subject: payload.subject, status: 'skipped', reason: 'VERIFIED_EMAIL_NOT_BOUND', queueId: null, attempts: 0, idempotencyKey: key, payload, createdAt: iso(), updatedAt: iso() };
+        Object.assign(record, { status: 'skipped', reason: 'VERIFIED_EMAIL_NOT_BOUND', payload, updatedAt: iso() });
+        if (!existing) state.emailDeliveryLogs.unshift(record);
+        return { skipped: true, record };
+      }
+      const record = existing || { id: crypto.randomUUID(), userId: user, recipient: maskEmail(binding.email), variant: payload.variant, subject: payload.subject, status: 'pending', reason: null, queueId: null, attempts: 0, idempotencyKey: key, payload, createdAt: iso(), updatedAt: iso() };
+      Object.assign(record, { recipient: maskEmail(binding.email), variant: payload.variant, subject: payload.subject, status: 'pending', reason: null, attempts: Number(record.attempts || 0) + 1, payload, updatedAt: iso() });
+      if (!existing) state.emailDeliveryLogs.unshift(record);
+      if (state.emailDeliveryLogs.length > MAX_DELIVERIES) state.emailDeliveryLogs.length = MAX_DELIVERIES;
+      return { record, email: binding.email };
+    });
+    if (reservation.replayed) return { status: reservation.record.status, deliveryId: reservation.record.id, queueId: reservation.record.queueId || null, replayed: true };
+    if (reservation.retryLimitReached) return { status: 'failed', deliveryId: reservation.record.id, reason: reservation.record.reason, attempts: reservation.record.attempts, retryLimitReached: true };
+    if (reservation.skipped) return { status: 'skipped', deliveryId: reservation.record.id, reason: 'VERIFIED_EMAIL_NOT_BOUND' };
+    const record = reservation.record;
     try {
       if (!transport || typeof transport.send !== 'function') throw fail('EMAIL_TRANSPORT_UNAVAILABLE', 503);
       const html = renderMailTemplate(payload);
-      const result = await transport.send({ from, to: binding.email, subject: payload.subject, text: plainText(payload), html });
+      const result = await transport.send({ from, to: reservation.email, subject: payload.subject, text: plainText(payload), html });
       if (result?.accepted !== true) throw fail('MAIL_SEND_NOT_CONFIRMED', 502);
       await updateDelivery(record.id, { status: 'accepted', queueId: result.queueId || null, acceptedAt: iso(), reason: null });
       return { status: 'accepted', deliveryId: record.id, queueId: result.queueId || null };
