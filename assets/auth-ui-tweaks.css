@@ -19,3 +19,11 @@
 .browser-recovery-panel .recovery-status[data-state="success"]{color:#08784e}
 .browser-recovery-panel #submitPasswordRecovery{width:100%;min-height:48px;margin-top:3px}
 @media(max-width:380px){.browser-recovery-panel .recovery-code-row{align-items:stretch;flex-direction:column}.browser-recovery-panel #sendRecoveryCode{width:100%}}
+
+
+/* Auth actions: reliable tap target and a restrained GitHub sign-in control */
+#openPasswordRecovery{position:relative;z-index:2;touch-action:manipulation;cursor:pointer}
+.browser-auth-oauth{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;margin:10px 0 2px;padding:0 14px;border:1px solid #dce3ed;border-radius:11px;background:#fff;color:#202938;text-decoration:none;font-size:13px;font-weight:700;touch-action:manipulation}
+.browser-auth-oauth svg{width:19px;height:19px;flex:0 0 19px}
+.browser-auth-oauth[hidden]{display:none!important}
+.browser-auth-oauth:focus-visible{outline:2px solid #3478e5;outline-offset:3px}
