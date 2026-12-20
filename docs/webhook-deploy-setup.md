@@ -152,7 +152,7 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
                     if done.exists() or pending.exists():
                         self.send_response(202)
                         self.end_headers()
-                        self.wfile.write(b'{"accepted":true,"duplicate":true}\\n')
+                        self.wfile.write(b'{"accepted":true,"duplicate":true}\n')
                         return
                     fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                     with os.fdopen(fd, "wb") as f:
@@ -168,11 +168,11 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
                         raise RuntimeError("local worker start failed")
                     self.send_response(202)
                     self.end_headers()
-                    self.wfile.write(b'{"accepted":true}\\n')
+                    self.wfile.write(b'{"accepted":true}\n')
                 except Exception:
                     self.send_response(401)
                     self.end_headers()
-                    self.wfile.write(b'{"accepted":false}\\n')
+                    self.wfile.write(b'{"accepted":false}\n')
 
         http.server.ThreadingHTTPServer((bind, port), Handler).serve_forever()
 
@@ -190,7 +190,7 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
         return data
 
     def safe_path(name):
-        if not name or "\\\\" in name or name.startswith("/"):
+        if not name or "\\" in name or name.startswith("/"):
             raise RuntimeError("unsafe archive path")
         p = pathlib.PurePosixPath(name)
         if any(x in ("", ".", "..") for x in p.parts):
@@ -465,7 +465,7 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
 
     sudo systemctl is-active qtdns-webhook.service
     sudo ss -lntp | grep '127.0.0.1:8787'
-    curl -sS -o /dev/null -w '%{http_code}\\n' https://dns.lynli.me/health
+    curl -sS -o /dev/null -w '%{http_code}\n' https://dns.lynli.me/health
     curl -fsS https://dns.lynli.me/version
 
 ## 8. 最终运行链路
