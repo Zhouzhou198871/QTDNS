@@ -82,6 +82,7 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
     import tempfile
     import time
     import urllib.request
+    import urllib.error
     import zipfile
 
     REPO = "Zhouzhou198871/QTDNS"
@@ -189,6 +190,33 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
             pathlib.Path(output).write_bytes(data)
         return data
 
+    def gh_download(url, token, output):
+        # Do not forward the GitHub bearer token to the signed object-storage redirect.
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+        req = urllib.request.Request(url, headers={
+            "Authorization": "Bearer " + token,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "QTDNS-local-deployer",
+        })
+        try:
+            with urllib.request.build_opener(NoRedirect).open(req, timeout=90) as response:
+                data = response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (301, 302, 303, 307, 308):
+                raise
+            location = exc.headers.get("Location")
+            if not location or not location.startswith("https://"):
+                raise RuntimeError("artifact redirect is not HTTPS")
+            # Signed URL is a one-time bearer URL; send no GitHub Authorization header.
+            with urllib.request.urlopen(urllib.request.Request(location, headers={
+                "User-Agent": "QTDNS-local-deployer"
+            }), timeout=90) as response:
+                data = response.read()
+        pathlib.Path(output).write_bytes(data)
+
     def safe_path(name):
         if not name or "\\" in name or name.startswith("/"):
             raise RuntimeError("unsafe archive path")
@@ -248,7 +276,7 @@ GITHUB_TOKEN 使用仅对本仓库授权、仅 Actions: Read 的 Fine-grained PA
                 old_sha = line.split("=", 1)[1]
         try:
             zip_path = work / "artifact.zip"
-            gh_get(p["artifact_download_url"], token, zip_path)
+            gh_download(p["artifact_download_url"], token, zip_path)
             with zipfile.ZipFile(zip_path) as zf:
                 infos = zf.infolist()
                 if {x.filename for x in infos} != {"qtdns-source.tar.gz", "manifest.json"} or len(infos) != 2:
