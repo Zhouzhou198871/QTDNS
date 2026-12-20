@@ -12,8 +12,6 @@ MAIL_MAX_MESSAGE_BYTES = "20971520"
 MAIL_DEFAULT_CAPACITY_BYTES = "20971520"
 MAIL_SENDING_DOMAIN_VERIFIED = "true"
 MAIL_RECEIVING_ROUTING_VERIFIED = "true"
-MAIL_TEST_RECIPIENT = "admin@xiaochu.de5.net"
-
 [[d1_databases]]
 binding = "MAIL_DB"
 database_name = "qtdns-mail"
