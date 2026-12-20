@@ -80,7 +80,7 @@ test("registration email code enforces the supported-domain allowlist after emai
  
 test("email registration persists a strict boolean subscription preference and rechecks the allowlist",async t=>{
  const sentCodes=new Map();
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{sentCodes.set(payload.to,payload.text.match(/\\b\\d{6}\\b/)[0]);return {success:true};}};
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{sentCodes.set(payload.to,payload.text.match(/\b\d{6}\b/)[0]);return {success:true};}};
  const {request,dataFile}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const unsupported=await request("/api/v1/auth/email/register",json("POST",{email:"person@example.net",code:"123456",password:"valid-password-123",mailSubscription:true}));
  assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");
