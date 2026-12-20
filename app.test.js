@@ -877,7 +877,7 @@ test("server dashboard plan and instance filters respond to actual input and sel
   '    planSearch.addEventListener("input",renderPlans);',
   '    instanceSearch.addEventListener("input",renderInstances);',
   '    instanceStatus.addEventListener("change",renderInstances);',
- ].join("\\n");
+ ].join("\n");
  function node(){return {value:"",textContent:"",title:"",disabled:false,children:[],listeners:{},
   addEventListener(type,fn){this.listeners[type]=fn;},dispatch(type){this.listeners[type]?.();},
   append(...items){this.children.push(...items);},classList:{toggle(){},add(){},remove(){}}};}
