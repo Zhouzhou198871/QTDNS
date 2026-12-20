@@ -295,7 +295,7 @@ async function handleWebmail(req,env,url){
   const row=await env.MAIL_DB.prepare('SELECT * FROM messages WHERE id=? AND mailbox_id=?').bind(msg[1],user.id).first();if(!row)return json({message:'邮件不存在'},404);
   await env.MAIL_DB.prepare('UPDATE messages SET read_at=? WHERE id=? AND mailbox_id=?').bind(now(),msg[1],user.id).run();
   const a=env.MAIL_ATTACHMENTS?await env.MAIL_DB.prepare('SELECT id,filename,content_type,size_bytes FROM attachments WHERE message_id=? AND mailbox_id=?').bind(msg[1],user.id).all():{results:[]};
-  return json({item:{id:row.id,sender:row.sender,recipients:row.recipients,subject:row.subject,textBody:row.text_body,htmlBody:row.html_body,receivedAt:row.received_at,otpCode:(String(row.text_body||'').match(/(?:验证码|verification code|one-time code|otp|code)\\D{0,16}([0-9]{4,8})/i)||[])[1]||''},attachments:a.results||[],attachmentsUnavailable:!env.MAIL_ATTACHMENTS});
+  return json({item:{id:row.id,sender:row.sender,recipients:row.recipients,subject:row.subject,textBody:row.text_body,htmlBody:row.html_body,receivedAt:row.received_at,otpCode:(String(row.text_body||'').match(/(?:验证码|verification code|one-time code|otp|code)\D{0,16}([0-9]{4,8})/i)||[])[1]||''},attachments:a.results||[],attachmentsUnavailable:!env.MAIL_ATTACHMENTS});
  }
  const att=url.pathname.match(/^\/webmail\/api\/attachments\/([A-Za-z0-9-]+)$/);
  if(att&&req.method==='GET'){
