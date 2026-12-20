@@ -18,6 +18,19 @@ test("bottom navigation contains exactly four product tabs",()=>{
  assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),false);
  for(const p of ["home","domains","orders","records","me","service"])assert.ok(html.includes('id="page-'+p+'"'));
 });
+test("unsupported registration email domains show a modal only after the email-code API rejects them",()=>{
+ const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
+ assert.equal(panel.includes("请使用平台支持的邮箱域名注册。"),false);
+ assert.ok(html.includes('id="unsupportedEmailDialog"'));
+ assert.ok(html.includes("当前仅支持使用：谷歌、微软、腾讯、网易、苹果、雅虎、新浪、搜狐或EDU教育邮箱等公共邮箱注册账户。"));
+ assert.ok(html.includes('id="closeUnsupportedEmailDialog"'));
+ assert.ok(html.includes('id="confirmUnsupportedEmailDialog"'));
+ assert.ok(app.includes('apiRequest("/api/v1/auth/email/code"'));
+ assert.ok(app.includes('code === "EMAIL_DOMAIN_NOT_SUPPORTED"'));
+ assert.ok(app.includes('isUnsupportedRegistrationEmailError(error)'));
+ assert.ok(app.includes('unsupportedEmailDialog.showModal()'));
+ assert.ok(app.includes('setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error")'));
+});
 test("registration panel uses the agreed field order and consent defaults without changing registration endpoints",()=>{
  const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
  const positions=["id="browserEmail"","id="sendBrowserEmailCode"","id="browserEmailCode"","id="browserRegisterPassword"","id="browserInviteCode"","id="browserMailSubscription"","id="browserRegisterAgreement"","id="browserEmailSubmit""].map(x=>panel.indexOf(x));
