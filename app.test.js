@@ -567,6 +567,7 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(worker.includes("晴天域礼邮箱"));
  for(const phrase of ["让沟通","简单一点","邮件有序","查找更方便","一个账户","管理多个邮箱。"])assert.ok(worker.includes(phrase),phrase);
  assert.ok(worker.includes("hero-line-dark")&&worker.includes("hero-line-blue"));
+ assert.ok(worker.includes(".hero-line-dark{color:#17243b}")&&worker.includes(".hero-line-blue{color:#2864e8}"));
  assert.ok(worker.includes("setInterval(()=>showSlide(activeSlide+1),3800)"));
  assert.ok(worker.includes("data-slide")&&worker.includes("aria-current"));
  assert.ok(worker.includes("touchstart")&&worker.includes("touchend")&&worker.includes("visibilitychange"));
