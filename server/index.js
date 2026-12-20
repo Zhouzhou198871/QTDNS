@@ -1130,6 +1130,7 @@ function createApiServer(options = {}) {
         const result=await provider.writeDnsRecords(domain,items);
         await mutate(s=>{s.dns[domain]=items;});
         await queueNotice(user.id,"DNS 解析已更新："+domain);
+        if(provider.mode==="REAL"&&result.dryRun!==true){const changeHash=crypto.createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0,16);await transactionalMail.sendTemplate(user.id,{variant:"domainUpdate",title:"DNS 更新通知",subtitle:"域名解析记录已更新",subject:"晴天域礼 DNS 更新通知",intro:["您名下域名的解析记录已成功更新。"],rows:[{label:"域名",value:domain},{label:"记录数量",value:String(items.length)},{label:"更新时间",value:new Date().toISOString()}],buttonLabel:"查看域名管理",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"dns-update:"+domain+":"+String(req.headers["idempotency-key"]||changeHash)});}
         return send(res,200,{domain,items,applied:!result.dryRun,dryRun:Boolean(result.dryRun)});
       }
       if (req.method==="DELETE" && /^\/api\/v1\/domains\/[^/]+\/dns-records\/[^/]+$/.test(p)) {
