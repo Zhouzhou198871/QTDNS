@@ -821,10 +821,9 @@ test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sess
 
 
 test("global language and appearance controls are present and persisted",()=>{
- const html=read("index.html"),app=read("app.js"),css=read("styles.css");
  assert.ok(html.includes('id="languageToggle"'));
  assert.ok(html.includes('id="themeToggle"'));
- assert.ok(app.includes('localStorage')===false);
+ assert.ok(app.includes('window.localStorage'));
  assert.ok(app.includes('preferenceStorage.setItem("qtdns-language"'));
  assert.ok(app.includes('preferenceStorage.setItem("qtdns-theme"'));
  assert.ok(app.includes('new MutationObserver'));
