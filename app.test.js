@@ -818,3 +818,15 @@ test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sess
  const failed=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"},failDuringInit:true});
  assert.ok(failed.status.some(([message])=>message.includes("登录入口暂时无法初始化")));
 });
+
+
+test("global language and appearance controls are present and persisted",()=>{
+ const html=read("index.html"),app=read("app.js"),css=read("styles.css");
+ assert.ok(html.includes('id="languageToggle"'));
+ assert.ok(html.includes('id="themeToggle"'));
+ assert.ok(app.includes('localStorage')===false);
+ assert.ok(app.includes('preferenceStorage.setItem("qtdns-language"'));
+ assert.ok(app.includes('preferenceStorage.setItem("qtdns-theme"'));
+ assert.ok(app.includes('new MutationObserver'));
+ assert.ok(css.includes('html[data-theme="dark"]'));
+});
