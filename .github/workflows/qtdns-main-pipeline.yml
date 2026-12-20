@@ -1,4 +1,4 @@
-name: QTDNS Main Build and Package
+name: QTDNS Main Build, Package and Deploy
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: qtdns-main-${{ github.ref }}
@@ -23,21 +24,26 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
       - name: Set Node.js 22.19.0
         uses: actions/setup-node@v4
         with:
           node-version: 22.19.0
           cache: npm
           cache-dependency-path: workers/mail/package-lock.json
+
       - name: Verify Node.js version
         run: |
           set -euo pipefail
           test "$(node --version)" = "v22.19.0"
           npm --version
+
       - name: Check source
         run: npm run check
+
       - name: Run tests
         run: npm test
+
       - name: Production build
         run: npm run build
 
@@ -46,12 +52,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      archive_sha256: ${{ steps.manifest.outputs.archive_sha256 }}
+      artifact_url: ${{ steps.upload.outputs.artifact-url }}
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+
       - name: Create source archive and manifest
         id: manifest
         shell: bash
@@ -61,41 +71,67 @@ jobs:
           set -euo pipefail
           mkdir -p release
           python3 - <<'PY'
-          import os, pathlib, stat, subprocess, hashlib, json
+          import os, pathlib, stat, subprocess
           raw = subprocess.check_output(["git", "ls-files", "-z"])
           excluded_parts = {".git", ".github", "node_modules", "sub", "releases", ".deploy-state", "deploy-state"}
           excluded_suffixes = (".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db", ".dump", ".log", ".bak", ".swp", ".tmp")
           excluded_names = {"id_rsa", "id_ed25519", "credentials.json", "secrets.json"}
           selected = []
-          for item in raw.split(b"\0"):
-              if not item: continue
+          for item in raw.split(b"\\0"):
+              if not item:
+                  continue
               name = os.fsdecode(item)
               p = pathlib.PurePosixPath(name)
               parts = p.parts
-              if not parts or any(x in excluded_parts for x in parts): continue
-              if any(x == ".env" or x.startswith(".env.") for x in parts): continue
-              if any("backup" in x.lower() or x.startswith(".worktree") for x in parts): continue
+              if not parts or any(x in excluded_parts for x in parts):
+                  continue
+              if any(x == ".env" or x.startswith(".env.") for x in parts):
+                  continue
+              if any("backup" in x.lower() or x.startswith(".worktree") for x in parts):
+                  continue
               base = p.name.lower()
-              if base in excluded_names or base.endswith(excluded_suffixes): continue
-              try: mode = os.lstat(name).st_mode
-              except FileNotFoundError: continue
-              if stat.S_ISREG(mode): selected.append(name)
-          if not selected: raise SystemExit("Refusing to package an empty release.")
-          pathlib.Path("release/files.list0").write_bytes(b"\0".join(os.fsencode(x) for x in selected) + b"\0")
+              if base in excluded_names or base.endswith(excluded_suffixes):
+                  continue
+              try:
+                  mode = os.lstat(name).st_mode
+              except FileNotFoundError:
+                  continue
+              if stat.S_ISREG(mode):
+                  selected.append(name)
+          if not selected:
+              raise SystemExit("Refusing to package an empty release.")
+          pathlib.Path("release/files.list0").write_bytes(
+              b"\\0".join(os.fsencode(x) for x in selected) + b"\\0"
+          )
           print(f"Selected {len(selected)} tracked regular files.")
           PY
           tar --create --gzip --file release/qtdns-source.tar.gz --null --files-from release/files.list0 --owner=0 --group=0 --numeric-owner
+
           python3 - <<'PY'
           import hashlib, json, pathlib, subprocess, os
           archive = pathlib.Path("release/qtdns-source.tar.gz")
           digest = hashlib.sha256(archive.read_bytes()).hexdigest()
           tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
-          count = len([x for x in pathlib.Path("release/files.list0").read_bytes().split(b"\0") if x])
-          manifest = {"repository":"Zhouzhou198871/QTDNS","branch":"main","commitSha":os.environ["GITHUB_SHA"],"treeSha":tree,"archiveSha256":digest,"fileCount":count,"nodeVersion":"22.19.0"}
-          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          count = len([x for x in pathlib.Path("release/files.list0").read_bytes().split(b"\\0") if x])
+          manifest = {
+              "repository": "Zhouzhou198871/QTDNS",
+              "branch": "main",
+              "commitSha": os.environ["GITHUB_SHA"],
+              "treeSha": tree,
+              "archiveSha256": digest,
+              "fileCount": count,
+              "nodeVersion": "22.19.0"
+          }
+          pathlib.Path("release/manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\\n", encoding="utf-8"
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"archive_sha256={digest}\\n")
           print(json.dumps(manifest))
           PY
+
       - name: Upload immutable artifact
+        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: qtdns-release-${{ github.sha }}
@@ -105,3 +141,49 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  deploy:
+    name: Notify existing 209 internal deployment API (template)
+    needs: [build, package]
+    if: ${{ needs.build.result == 'success' && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # TEMPLATE ONLY: confirm the existing server API's exact auth header and JSON
+      # field names before enabling this in production. The Authorization: Bearer
+      # header and commitSha/artifactUrl/artifactSha256 body below are placeholders,
+      # not a claim about the server's implemented contract. Do not add DO/CF tokens
+      # to GitHub; those remain exclusively on the 209 server.
+      - name: Call existing 209 deployment API (contract must be confirmed)
+        shell: bash
+        env:
+          QTDNS_UPDATE_API_URL: ${{ secrets.QTDNS_UPDATE_API_URL }}
+          QTDNS_UPDATE_API_KEY: ${{ secrets.QTDNS_UPDATE_API_KEY }}
+          GIT_COMMIT_SHA: ${{ github.sha }}
+          ARTIFACT_DOWNLOAD_URL: ${{ needs.package.outputs.artifact_url }}
+          ARTIFACT_SHA256: ${{ needs.package.outputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$QTDNS_UPDATE_API_URL" || -z "$QTDNS_UPDATE_API_KEY" ]]; then
+            echo "::notice::Deployment API call skipped: configure QTDNS_UPDATE_API_URL and QTDNS_UPDATE_API_KEY after confirming the server API contract."
+            exit 0
+          fi
+          if [[ -z "$ARTIFACT_DOWNLOAD_URL" || -z "$ARTIFACT_SHA256" ]]; then
+            echo "::error::Artifact URL or SHA256 output is missing; refusing deployment API call."
+            exit 1
+          fi
+          payload="$(python3 - <<'PY'
+          import json, os
+          print(json.dumps({
+              "commitSha": os.environ["GIT_COMMIT_SHA"],
+              "artifactUrl": os.environ["ARTIFACT_DOWNLOAD_URL"],
+              "artifactSha256": os.environ["ARTIFACT_SHA256"]
+          }))
+          PY
+          )"
+          # Replace the placeholder Authorization header and JSON keys above
+          # with the exact contract implemented by the existing 209 HTTP API.
+          curl --fail-with-body --silent --show-error \
+            --request POST "$QTDNS_UPDATE_API_URL" \
+            --header "Authorization: Bearer $QTDNS_UPDATE_API_KEY" \
+            --header "Content-Type: application/json" \
+            --data "$payload"
