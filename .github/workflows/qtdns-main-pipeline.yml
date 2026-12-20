@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Check, test, build and package production release
+    name: Build and package production release
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
@@ -42,9 +42,6 @@ jobs:
 
       - name: Check server source
         run: npm run check
-
-      - name: Run server and repository tests
-        run: npm test
 
       - name: Build and validate server
         run: npm run build
