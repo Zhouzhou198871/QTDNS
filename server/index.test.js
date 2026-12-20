@@ -1388,3 +1388,27 @@ test("self-hosted mail API exposes authenticated quota, enforces send idempotenc
  const bearerSend=await request("/api/v1/mail/send",json("POST",{...payload},{Authorization:"Bearer "+issued.key,"Idempotency-Key":"mail-api-bearer-idempotency-01"}));assert.equal(bearerSend.status,200);assert.equal((await bearerSend.json()).record.accepted,true);
  const testSend=await request("/api/v1/mail/test",json("POST",{...payload,subject:"test"},{"Idempotency-Key":"mail-api-test-idempotency-001"}));assert.equal(testSend.status,200);assert.equal((await testSend.json()).test,true);assert.equal(sends,4);
 });
+
+test("SafeW users can bind a verified notification email and receive event-based delivery records",async t=>{
+ const sent=[];
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");sent.push(payload);return {success:true,messageId:"mail-queue-"+sent.length};}};
+ const {request,server}=await setup(t,{emailProvider});
+ const sendCode=await request("/api/v1/account/email/bind-code",json("POST",{email:"member@gmail.com"}));
+ assert.equal(sendCode.status,200);const sendData=await sendCode.json();assert.equal(sendData.deliveryStatus,"accepted");
+ assert.equal(sent[0].from,"Boss@lynli.me");assert.equal(sent[0].to,"member@gmail.com");
+ const code=sent[0].text.match(/\b\d{6}\b/)[0];
+ const verify=await request("/api/v1/account/email/verify",json("POST",{email:"member@gmail.com",code}));
+ assert.equal(verify.status,200);assert.equal((await verify.json()).verified,true);
+ const account=await request("/api/v1/account/email"),accountData=await account.json();
+ assert.equal(account.status,200);assert.equal(accountData.verified,true);assert.equal(accountData.emailMasked,"me***@gmail.com");
+ await server.locals.mutate(st=>{st.orders.order1={id:"order1",userId:"user-1",domain:"member.example.com",status:"succeeded",paymentStatus:"settled",amountUsd:"12.00",currency:"USD",completedAt:"2026-12-21T00:00:00.000Z"};st.claims["member.lynli.me"]={id:"claim1",domain:"member.lynli.me",userId:"user-1",status:"active",expiresAt:Date.now()+5*86400000};});
+ const purchase=await server.locals.sendPurchaseEmail("order1","user-1");assert.equal(purchase.status,"accepted");
+ await server.locals.sweepDomainExpiryEmails();
+ assert.equal(sent.length,3);
+ assert.equal(sent[1].subject,"晴天域礼购买成功通知");assert.equal(sent[2].subject,"晴天域礼域名到期提醒");
+ const logs=await server.locals.transactionalMail.listDeliveries("user-1");
+ assert.ok(logs.some(x=>x.variant==="purchase"&&x.status==="accepted"));
+ assert.ok(logs.some(x=>x.variant==="expiry"&&x.status==="accepted"));
+ const state=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));
+ assert.ok(state.claims["member.lynli.me"].emailReminders["7d"]);
+});
