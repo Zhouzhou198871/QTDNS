@@ -43,16 +43,25 @@ function cookieValue(req, name) {
   return "";
 }
 
-function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
+function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
   const secret = String(env.QTDNS_AUTH_SECRET || "");
   const authSecretReady = Buffer.byteLength(secret) >= 32;
   const isProduction = env.NODE_ENV !== "development" && env.NODE_ENV !== "test";
   const secureCookie = String(env.QTDNS_AUTH_COOKIE_SECURE || (isProduction ? "true" : "false")) !== "false";
   const cookieSecure = secureCookie ? "; Secure" : "";
   const emailFrom = BRAND.from;
-  const resendMode = String(env.TRANSACTIONAL_MAIL_PROVIDER || "").toLowerCase() === "resend";
-  const transactionalProviderReady = resendMode ? Boolean(emailProvider && emailProvider.resendApiKey) : Boolean(emailProvider && emailProvider.ready);
-  const emailReady = Boolean(authSecretReady && emailProvider && transactionalProviderReady && !emailProvider.mock && normalizedEmail(emailFrom));
+  const emailConfigured = Boolean(authSecretReady && mailService && typeof mailService.send === "function" && normalizedEmail(emailFrom));
+  async function emailTransportReady(userId = "qtdns-auth-readiness") {
+    if (!emailConfigured || typeof mailService.status !== "function") return false;
+    try {
+      const status = await mailService.status(userId);
+      return status.ready === true ||
+        status.channels?.self_host_smtp?.diagnostics?.networkReady === true ||
+        status.hostedTransport?.domainVerified === true;
+    } catch {
+      return false;
+    }
+  }
   const githubReady = Boolean(authSecretReady && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_CALLBACK_URL);
 
   function setCookie(res, name, value, maxAge) {
@@ -133,7 +142,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   }
 
   async function issueEmailCode(req, res, body, purpose = "register") {
-    if (!emailReady) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
+    if (!emailConfigured) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
     const email = normalizedEmail(body.email);
     if (!email) return json(res, 400, { code: "INVALID_EMAIL", message: "请输入有效的邮箱地址。" });
     if (purpose === "register" && !isSupportedRegistrationEmail(email)) {
@@ -195,19 +204,23 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
         text,
         html
       };
-      const result = typeof emailProvider.sendTransactional === "function"
-        ? await emailProvider.sendTransactional(message)
-        : await emailProvider.request("/send", "POST", message);
-      if (result.accepted !== true && result.success !== true) throw new Error("EMAIL_DELIVERY_NOT_CONFIRMED");
+      const authMailUserId = "auth_" + crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
+      const idempotencyKey = crypto.createHash("sha256")
+        .update(["qtdns-auth-otp-v1", purpose, email, String(now)].join(":"))
+        .digest("hex");
+      const result = await mailService.send(authMailUserId, message, { idempotencyKey });
+      if (result?.error || result?.record?.accepted !== true) {
+        throw new Error(result?.record?.errorCode || "EMAIL_DELIVERY_NOT_CONFIRMED");
+      }
     } catch {
       await mutate(state => { delete state.authOtpCodes?.[challengeKey]; });
       return json(res, 503, { code: "EMAIL_DELIVERY_UNAVAILABLE", message: "验证码邮件未能确认发送，请稍后重试。" });
     }
-    return json(res, 202, { sent: true, message: purpose === "reset" ? "如该邮箱已注册，验证码将发送至邮箱。" : "验证码已发送，请查收邮件。" });
+    return json(res, 202, { sent: true, message: purpose === "reset" ? "如该邮箱已注册，验证码将发送至邮箱。" : "验证码已提交邮件发送队列，请查收邮件。" });
   }
 
   async function verifyEmailCode(res, body) {
-    if (!emailReady) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
+    if (!emailConfigured) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
     if (!email || !/^\d{6}$/.test(code)) return json(res, 400, { code: "INVALID_EMAIL_CODE", message: "邮箱地址或验证码格式不正确。" });
@@ -344,7 +357,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   }
 
   async function registerEmail(res, body) {
-    if (!emailReady) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱注册暂未开放，请稍后重试。" });
+    if (!emailConfigured) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱注册暂未开放，请稍后重试。" });
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
     const password = String(body.password || "");
@@ -431,7 +444,7 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
   }
 
   async function resetPassword(res, body) {
-    if (!emailReady) return json(res, 503, {code:"PASSWORD_RESET_UNAVAILABLE",message:"密码找回服务暂不可用，请稍后重试。"});
+    if (!emailConfigured) return json(res, 503, {code:"PASSWORD_RESET_UNAVAILABLE",message:"密码找回服务暂不可用，请稍后重试。"});
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
     const password = String(body.password || "");
@@ -461,10 +474,11 @@ function createBrowserAuth({ env, fetchImpl, emailProvider, read, mutate }) {
     const path = url.pathname;
     if (req.method === "GET" && path === "/api/v1/auth/session") {
       const user = await sessionFor(req);
+      const mailReady = await emailTransportReady();
       json(res, 200, {
         authenticated: Boolean(user),
         user: user ? publicUser(user) : null,
-        providers: { email: emailReady, codeHost: githubReady, passwordReset: emailReady }
+        providers: { email: mailReady, codeHost: githubReady, passwordReset: mailReady }
       });
       return true;
     }
