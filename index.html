@@ -161,6 +161,11 @@
   <div class="profile-card me-profile-card"><img id="profileAvatar" src="./assets/qingtian-user-avatar.webp" alt="晴天域礼头像"><div class="me-profile-copy"><small class="profile-kicker">欢迎使用晴天域礼</small><b id="profileName">正在识别聊天账号</b><small id="profileId">等待安全身份验证</small></div><span class="bound-state" id="boundState">连接中</span></div>
   <div class="me-hero-foot"><span><i></i> 身份信息受保护</span><span>QTDNS 服务账户</span></div>
 </div>
+<section class="home-status me-benefits me-assets-panel" id="myAssetsPanel" aria-label="我的资产总览">
+  <div class="home-status-heading"><div><span class="me-section-eyebrow">资产概览</span><h2>我的资产</h2></div><button class="text-button" type="button" id="refreshMyAssets">刷新</button></div>
+  <div class="home-status-grid me-stats-grid"><div><small>我的域名</small><b id="myDomainsSummary">登录后读取</b></div><div><small>服务器实例</small><b id="myServersSummary">登录后读取</b></div><div><small>我的订单</small><b id="myOrdersSummary">登录后读取</b></div></div>
+  <p id="myAssetsStatus" role="status" aria-live="polite">资产数据仅从当前账户接口读取。</p>
+</section>
 <section class="home-status me-benefits" id="benefitsPanel" aria-label="积分与邀请权益">
   <div class="home-status-heading"><div><span class="me-section-eyebrow">我的权益</span><h2>积分与邀请</h2></div><button class="text-button" type="button" id="refreshBenefits">刷新</button></div>
   <div class="home-status-grid me-stats-grid"><div><small>当前积分</small><b id="myPoints">登录后读取</b></div><div><small>可领取资格</small><b id="myClaimCredits">登录后读取</b></div><div><small>有效邀请</small><b id="myInviteCount">登录后读取</b></div></div>
@@ -180,6 +185,11 @@
   <button type="button" data-service="mail"><span class="me-service-icon">邮</span><b>域名邮箱</b><small>邮箱账户与发信服务</small><em>›</em></button>
   <button type="button" data-service="sites"><span class="me-service-icon">站</span><b>静态站点</b><small>站点部署与域名绑定</small><em>›</em></button>
   <button type="button" data-service="ssl"><span class="me-service-icon">盾</span><b>SSL 证书</b><small>证书状态与续期管理</small><em>›</em></button>
+  <button type="button" data-service="servers"><span class="me-service-icon">云</span><b>我的服务器</b><small>实例状态与管理能力</small><em>›</em></button>
+  <button type="button" data-service="storage"><span class="me-service-icon">存</span><b>对象存储</b><small>商品目录与空间文件</small><em>›</em></button>
+  <button type="button" data-service="monitoring"><span class="me-service-icon">监</span><b>监控告警</b><small>巡检、异常与恢复记录</small><em>›</em></button>
+  <button type="button" data-service="notifications"><span class="me-service-icon">信</span><b>消息通知</b><small>查看账户服务提醒</small><em>›</em></button>
+  <button type="button" data-service="security"><span class="me-service-icon">安</span><b>安全设置</b><small>身份与账户安全信息</small><em>›</em></button>
 </div>
 <div class="me-section-heading"><div><span class="me-section-eyebrow">账户设置</span><h2>账号与安全</h2></div></div>
 <div class="account-tools me-account-tools"><div><b>账号安全</b><p id="accountSecurityText">账户信息仅用于安全登录与服务管理。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button><button type="button" id="logoutBrowserAccount" hidden>退出网页登录</button></div>
