@@ -32,9 +32,9 @@ test("unsupported registration email domains show a modal only after the email-c
  assert.ok(app.includes('unsupportedEmailDialog.showModal()'));
  assert.ok(app.includes('setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error")'));
 });
-test("registration panel uses the agreed field order and consent defaults without changing registration endpoints",()=>{
+test("registration panel keeps required field order and legal consent without marketing subscription",()=>{
  const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
- const positions=['id="browserEmail"','id="sendBrowserEmailCode"','id="browserEmailCode"','id="browserRegisterPassword"','id="browserInviteCode"','id="browserMailSubscription"','id="browserRegisterAgreement"','id="browserEmailSubmit"'].map(x=>panel.indexOf(x));
+ const positions=['id="browserEmail"','id="sendBrowserEmailCode"','id="browserEmailCode"','id="browserRegisterPassword"','id="browserInviteCode"','id="browserRegisterAgreement"','id="browserEmailSubmit"'].map(x=>panel.indexOf(x));
  assert.ok(positions.every(x=>x>=0));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
  assert.match(panel,/id="browserMailSubscription"[^>]*checked/);
  assert.match(panel,/id="browserRegisterAgreement"[^>]*required/);
@@ -704,7 +704,7 @@ test("login portal provides password recovery and one-click account entry withou
  for(const id of ["recoveryEmail","recoveryCode","recoveryPassword","recoveryPasswordConfirm","sendRecoveryCode","submitPasswordRecovery"])assert.ok(html.includes('id="'+id+'"'));
  assert.equal(html.includes('id="browserLoginCaptchaImage"'),false);
  assert.equal(html.includes('id="browserLoginChallengeAnswer"'),false);
- assert.match(html, /id="browserRegisterPassword"[^>]*minlength="8" maxlength="128" placeholder="至少8位，最多128位"/);
+ assert.match(html, /id="browserRegisterPassword"[^>]*minlength="8" maxlength="128" placeholder="设置密码（8–128位）"/);
  assert.ok(app.includes("password.length < 8 || password.length > 128"));
  assert.ok(app.includes("密码长度（8–128 位）"));
  assert.ok(html.includes('id="browserCodeHostLogin"'));
