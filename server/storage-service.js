@@ -26,8 +26,8 @@ function createStorageService({env=process.env,stateFile="/var/lib/qtdns/qtdns-s
    durationDays:x.durationDays??null,singleFileMaxBytes:x.singleFileMaxBytes??x.maxUploadBytes??null,
    requestLimits:x.requestLimits??null,customDomain:x.customDomain??null,backup:x.backup??null,
    overage:x.overage??null,refundPolicy:x.refundPolicy??null,features:Array.isArray(x.features)?x.features.map(v=>String(v)).slice(0,30):[],
-   status:x.status??"unknown",available:x.available===true||["available","active","in_stock","ready"].includes(String(x.status||"").toLowerCase())
-  })).filter(x=>x.id&&x.name&&USD.test(x.price.amount)&&x.price.currency==="USD");
+   status:x.status??"unknown",verified:result?.verified===true&&x.verified===true,available:result?.verified===true&&x.verified===true&&(x.available===true||["available","active","in_stock","ready"].includes(String(x.status||"").toLowerCase()))
+  })).filter(x=>x.id&&x.name&&x.verified&&USD.test(x.price.amount)&&x.price.currency==="USD");
   const available=items.length>0;
   return {currency:"USD",plans:items,available,reason:available?null:"NO_VERIFIED_USD_PRODUCTS",fetchedAt:clock().toISOString()};
  }
