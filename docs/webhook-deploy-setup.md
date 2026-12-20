@@ -36,9 +36,9 @@
 
 管理员登录 209 后，先检查路径是否已存在；若已存在，核对用途后再操作，不要覆盖现有文件。
 
-    sudo install -d -o root -g root -m 0750 /opt/qtdns-webhook
+    id -u qtdns-hook >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin qtdns-hook
+    sudo install -d -o root -g qtdns-hook -m 0750 /opt/qtdns-webhook
     sudo install -d -o root -g root -m 0700 /etc/qtdns-webhook
-    sudo useradd --system --no-create-home --shell /usr/sbin/nologin qtdns-hook
     sudo install -d -o qtdns-hook -g qtdns-hook -m 0700 /var/lib/qtdns-webhook/queue
     sudo install -d -o root -g root -m 0700 /var/lib/qtdns-webhook/work
     sudo install -d -o root -g root -m 0700 /var/backups/qtdns-deploy
