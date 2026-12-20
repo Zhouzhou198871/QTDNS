@@ -653,6 +653,12 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  assert.ok(worker.includes("去领取域名 / 注册")&&worker.includes('href="/"'));
 });
 
+test("server console clearly marks live metrics and online terminal as unavailable until real capability exists",()=>{
+ assert.ok(app.includes("CPU、内存、磁盘与网络指标尚无可核实的实例级数据接口"));
+ assert.ok(app.includes("在线终端"));
+ assert.ok(app.includes("实例专属安全连接通道"));
+ assert.ok(app.includes("短时授权、会话隔离、超时断连与操作审计"));
+});
 test("personal center shows live account asset totals and working service shortcuts",()=>{
  assert.ok(html.includes('id="myAssetsPanel"'));
  for(const id of ["myDomainsSummary","myServersSummary","myOrdersSummary","refreshMyAssets"])assert.ok(html.includes('id="'+id+'"'));
