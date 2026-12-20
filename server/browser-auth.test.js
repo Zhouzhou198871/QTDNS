@@ -47,7 +47,7 @@ test("email registration consumes a verified code, stores a password hash, and s
   const f = fixture();
   const sent = await f.call("POST", "/api/v1/auth/email/code", { email: "person@example.com" });
   assert.equal(sent.status, 202);
-  const code = f.getDelivered().text.match(/is (\d{6})/)[1];
+  const code = f.getDelivered().text.match(/是 (\d{6})/)[1];
   const registered = await f.call("POST", "/api/v1/auth/email/register", {
     email: "person@example.com", code, password: "correct-horse-battery"
   });
@@ -59,7 +59,7 @@ test("email registration consumes a verified code, stores a password hash, and s
 test("password login verifies credentials and rejects incorrect passwords", async () => {
   const f = fixture();
   await f.call("POST", "/api/v1/auth/email/code", { email: "person@example.com" });
-  const code = f.getDelivered().text.match(/is (\d{6})/)[1];
+  const code = f.getDelivered().text.match(/是 (\d{6})/)[1];
   const registered = await f.call("POST", "/api/v1/auth/email/register", {
     email: "person@example.com", code, password: "correct-horse-battery"
   });
