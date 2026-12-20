@@ -573,14 +573,15 @@ test("mail entry points open the independent white-label mailbox portal",()=>{
  for(const phrase of ["一个账户","管理多个邮箱","让沟通","简单一点","邮件有序","查找更方便"])assert.ok(worker.includes(phrase),phrase);
  assert.ok(worker.includes("const slides=[['让沟通','简单一点'],['邮件有序','查找更方便'],['一个账户','管理多个邮箱']]"));
  assert.ok(worker.includes("hero-line-dark")&&worker.includes("hero-line-blue"));
- assert.ok(worker.includes(".hero-line-dark{color:#17243b}")&&worker.includes(".hero-line-blue{color:#2864e8}"));
+ assert.ok(worker.includes(".hero-line-dark{color:#101b30")&&worker.includes("background:linear-gradient(100deg,#1477ec 0%,#00a8b5 46%,#7452e8 100%)"));
  assert.ok(worker.includes("setInterval(()=>showSlide(activeSlide+1),3800)"));
  assert.ok(worker.includes("data-slide")&&worker.includes("aria-current"));
  assert.ok(worker.includes("touchstart")&&worker.includes("touchend")&&worker.includes("visibilitychange"));
  assert.ok(worker.includes("prefers-reduced-motion:reduce"));
- assert.ok(worker.includes("width=\"48\" height=\"48\" viewBox=\"0 0 56 56\""));
- assert.ok(worker.includes("id=\"qtMailMark\""));
+ assert.ok(worker.includes("width=\"56\" height=\"56\" viewBox=\"0 0 56 56\""));
+ assert.ok(worker.includes("id=\"qtMailBase\""));
  assert.ok(worker.includes("使用晴天域礼账户登录"));
+ assert.ok(worker.includes("正在跳转授权")&&worker.includes("is-loading")&&worker.includes("initHeader"));
  const loginButton=worker.match(/<button class="primary" id="sso"[^>]*>(.*?)<\/button>/)?.[1]||"";assert.equal(loginButton,"使用晴天域礼账户登录");assert.doesNotMatch(loginButton,/SafeW|DNSHE|V\.CD|mail\.v\.cd|上游/);
  assert.ok(worker.includes("min-height:44px")&&worker.includes("env(safe-area-inset-bottom)"));
  assert.ok(worker.includes("去领取域名 / 注册")&&worker.includes('href="/"'));
