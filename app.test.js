@@ -644,3 +644,12 @@ test("storage console mobile controls and product details remain scrollable abov
  assert.ok(storageCss.includes("#storageProductDialogBody"));
  assert.ok(storageCss.includes("focus-visible"));
 });
+
+test("storage usage never substitutes an unverified quota when the API omits it",()=>{
+ const app=fs.readFileSync("app.js","utf8");
+ assert.ok(app.includes('quota=items.reduce((n,x)=>n+Number(x.quotaBytes||0),0)'));
+ assert.ok(app.includes('"配额信息暂未返回"'));
+ assert.ok(app.includes('"配额暂未返回"'));
+ assert.ok(app.includes("代码预留的基础额度参考为 20 MB"));
+ assert.equal(app.includes('quotaBytes||20971520'),false);
+});
