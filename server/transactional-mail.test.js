@@ -52,7 +52,8 @@ test('email verification expires and limits incorrect attempts',async()=>{
  await assert.rejects(()=>h.service.verifyCode('user-1','expire@example.com','123456'),e=>e.code==='EMAIL_CODE_EXPIRED');
  const h2=harness({transport:{send:async()=>({accepted:true,queueId:'q'})}});
  await h2.service.sendCode('user-1','attempts@example.com');
- for(let n=0;n<5;n++)await assert.rejects(()=>h2.service.verifyCode('user-1','attempts@example.com','000000'),e=>e.code==='EMAIL_CODE_INVALID');
+ for(let n=0;n<4;n++)await assert.rejects(()=>h2.service.verifyCode('user-1','attempts@example.com','000000'),e=>e.code==='EMAIL_CODE_INVALID');
+ await assert.rejects(()=>h2.service.verifyCode('user-1','attempts@example.com','000000'),e=>e.code==='EMAIL_CODE_ATTEMPTS_EXCEEDED');
  await assert.rejects(()=>h2.service.verifyCode('user-1','attempts@example.com','123456'),e=>e.code==='EMAIL_CODE_NOT_FOUND');
 });
 
