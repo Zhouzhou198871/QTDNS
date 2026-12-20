@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.21-site-experience-release6 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release6";
+/* QT DNS asset build: 2026.12.21-site-experience-release7 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -532,16 +532,20 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release6";
   $("#closeEmailBindingDialog")?.addEventListener("click",()=>$("#emailBindingDialog")?.close());
   $("#emailBindingDialog")?.addEventListener("click",event=>{if(event.target===$("#emailBindingDialog"))$("#emailBindingDialog").close();});
   $("#sendEmailBindingCode")?.addEventListener("click",async()=>{
-    const email=$("#emailBindingAddress")?.value.trim()||"",feedback=$("#emailBindingFeedback");
+    const email=$("#emailBindingAddress")?.value.trim()||"",feedback=$("#emailBindingFeedback"),button=$("#sendEmailBindingCode");
+    if(button){button.disabled=true;button.textContent="发送中…";}
     if(feedback)feedback.textContent="正在提交验证码请求…";
     try{const result=await apiRequest("/api/v1/account/email/bind-code",{method:"POST",body:{email}});if(feedback)feedback.textContent=result.alreadyVerified?"该邮箱已完成验证。":"验证码已提交发送队列，请在 10 分钟内完成验证。";}
     catch(error){if(feedback)feedback.textContent=error.message||"验证码发送失败，请稍后重试。";}
+    finally{if(button){button.disabled=false;button.textContent="发送验证码";}}
   });
   $("#verifyEmailBindingCode")?.addEventListener("click",async()=>{
-    const email=$("#emailBindingAddress")?.value.trim()||"",code=$("#emailBindingCode")?.value.trim()||"",feedback=$("#emailBindingFeedback");
+    const email=$("#emailBindingAddress")?.value.trim()||"",code=$("#emailBindingCode")?.value.trim()||"",feedback=$("#emailBindingFeedback"),button=$("#verifyEmailBindingCode");
+    if(button){button.disabled=true;button.textContent="验证中…";}
     if(feedback)feedback.textContent="正在验证邮箱…";
     try{await apiRequest("/api/v1/account/email/verify",{method:"POST",body:{email,code}});if(feedback)feedback.textContent="邮箱验证成功。";await loadEmailBinding();$("#emailBindingDialog")?.close();}
     catch(error){if(feedback)feedback.textContent=error.message||"验证失败，请检查验证码。";}
+    finally{if(button){button.disabled=false;button.textContent="验证并绑定";}}
   });
   $("#emailDeliveryList")?.addEventListener("click",async event=>{
     const button=event.target.closest("[data-retry-delivery]");if(!button)return;
