@@ -15,12 +15,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: qtdns-monitoring-production
+  cancel-in-progress: true
+
 jobs:
   deploy:
     if: contains(github.event.head_commit.message, '[monitoring-209]')
-    concurrency:
-      group: qtdns-monitoring-production-${{ github.ref }}
-      cancel-in-progress: true
     runs-on: [self-hosted, linux, qtdns-server]
     timeout-minutes: 20
     steps:
