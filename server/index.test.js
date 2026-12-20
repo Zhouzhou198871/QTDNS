@@ -82,24 +82,24 @@ test("browser email verification creates a revocable session without granting gr
 test("browser login requires a server-issued one-time image challenge",async t=>{
  const {request,server}=await setup(t,{authUser:null,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes"}});
  await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.com"]={userId:"email:member@example.com",accountStatus:"active",email:"member@example.com",passwordSalt:"salt",passwordHash:"not-a-valid-hash"};});
- const challenge=await request("/api/v1/auth/challenge");assert.equal(challenge.status,200);const item=await challenge.json();assert.ok(item.challengeId);assert.match(item.image,/^data:image\\/svg\\+xml;base64,/);
- const svg=Buffer.from(item.image.split(",")[1],"base64").toString("utf8"),answer=[...svg.matchAll(/<text[^>]*>([A-Z0-9])<\\/text>/g)].map(match=>match[1]).join("");assert.match(answer,/^[A-Z0-9]{5}$/);
+ const challenge=await request("/api/v1/auth/challenge");assert.equal(challenge.status,200);const item=await challenge.json();assert.ok(item.challengeId);assert.ok(item.image.startsWith("data:image/svg+xml;base64,"));
+ const svg=Buffer.from(item.image.split(",")[1],"base64").toString("utf8"),answer=svg.split("<text").slice(1).map(part=>part.split(">")[1].split("</text>")[0]).join("");assert.match(answer,/^[A-Z0-9]{5}$/);
  const rejected=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"some-long-password",challengeId:item.challengeId,challengeAnswer:answer}));assert.equal(rejected.status,401);assert.equal((await rejected.json()).code,"LOGIN_FAILED");
  const reused=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"some-long-password",challengeId:item.challengeId,challengeAnswer:answer}));assert.equal(reused.status,410);
 });
 
 test("password reset sends a generic response, verifies a purpose-bound code and updates the account password",async t=>{
  let sentCode="",sentTo="";
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");sentTo=payload.to;sentCode=payload.text.match(/\\b\\d{6}\\b/)[0];return {success:true};}};
+ const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");sentTo=payload.to;sentCode=payload.text.match(/[0-9]{6}/)[0];return {success:true};}};
  const {request,server}=await setup(t,{authUser:null,emailProvider,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const salt="fixed-salt",hash=await new Promise((resolve,reject)=>require("node:crypto").scrypt("old-password-123",salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
  await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.com"]={userId:"email:member@example.com",accountStatus:"active",email:"member@example.com",passwordSalt:salt,passwordHash:hash};});
  const sent=await request("/api/v1/auth/password/reset/code",json("POST",{email:"member@example.com"}));assert.equal(sent.status,202);assert.equal(sentTo,"member@example.com");
  const mismatch=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"different-password"}));assert.equal(mismatch.status,400);
  const reset=await request("/api/v1/auth/password/reset",json("POST",{email:"member@example.com",code:sentCode,password:"new-password-123",confirmPassword:"new-password-123"}));assert.equal(reset.status,200);assert.equal((await reset.json()).reset,true);
- const oldChallenge=await (await request("/api/v1/auth/challenge")).json(),oldSvg=Buffer.from(oldChallenge.image.split(",")[1],"base64").toString("utf8"),oldAnswer=[...oldSvg.matchAll(/<text[^>]*>([A-Z0-9])<\\/text>/g)].map(match=>match[1]).join("");
+ const oldChallenge=await (await request("/api/v1/auth/challenge")).json(),oldSvg=Buffer.from(oldChallenge.image.split(",")[1],"base64").toString("utf8"),oldAnswer=oldSvg.split("<text").slice(1).map(part=>part.split(">")[1].split("</text>")[0]).join("");
  const old=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"old-password-123",challengeId:oldChallenge.challengeId,challengeAnswer:oldAnswer}));assert.equal(old.status,401);
- const newChallenge=await (await request("/api/v1/auth/challenge")).json(),newSvg=Buffer.from(newChallenge.image.split(",")[1],"base64").toString("utf8"),newAnswer=[...newSvg.matchAll(/<text[^>]*>([A-Z0-9])<\\/text>/g)].map(match=>match[1]).join("");
+ const newChallenge=await (await request("/api/v1/auth/challenge")).json(),newSvg=Buffer.from(newChallenge.image.split(",")[1],"base64").toString("utf8"),newAnswer=newSvg.split("<text").slice(1).map(part=>part.split(">")[1].split("</text>")[0]).join("");
  const newLogin=await request("/api/v1/auth/password/login",json("POST",{email:"member@example.com",password:"new-password-123",challengeId:newChallenge.challengeId,challengeAnswer:newAnswer}));assert.equal(newLogin.status,200);
 });
 
