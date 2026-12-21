@@ -264,14 +264,33 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://qtdns-deploy")"
           oidc_token="$(printf '%s' "$oidc_response" | jq -er '.value')"
           echo "::add-mask::$oidc_token"
-          curl --fail-with-body --silent --show-error --max-time 900 \
+          set +e
+          curl --silent --show-error --max-time 900 \
             --request POST "https://dns.lynli.me/api/v1/internal/deploy/github-actions" \
             --header "Authorization: Bearer $oidc_token" \
             --header "Content-Type: application/gzip" \
             --header "X-QTDNS-Commit-SHA: $GITHUB_SHA" \
             --header "X-QTDNS-Archive-SHA256: $ARTIFACT_SHA256" \
             --data-binary @release/qtdns-release.tar.gz \
-            --output release/deploy-response.json
+            --output release/deploy-response.json \
+            --write-out '%{http_code}' > release/deploy-http-status.txt
+          curl_status=$?
+          set -e
+          http_status="$(cat release/deploy-http-status.txt)"
+          if [ "$curl_status" -ne 0 ] || [ "$http_status" != "200" ]; then
+            error_text="$(jq -r '.error // empty' release/deploy-response.json 2>/dev/null || true)"
+            case "$error_text" in
+              *"No clean server or frontend files"*) echo "DEPLOY_ERROR_CODE=NO_ELIGIBLE_FILES" ;;
+              *"Local API health check failed"*) echo "DEPLOY_ERROR_CODE=LOCAL_API_HEALTH_FAILED" ;;
+              *"Public API health HTTP"*) echo "DEPLOY_ERROR_CODE=PUBLIC_API_HEALTH_FAILED" ;;
+              *"Another deployment is in progress"*) echo "DEPLOY_ERROR_CODE=DEPLOY_LOCK_BUSY" ;;
+              *"Archive SHA256 mismatch"*) echo "DEPLOY_ERROR_CODE=ARCHIVE_DIGEST_MISMATCH" ;;
+              *"archive"*"path"*) echo "DEPLOY_ERROR_CODE=ARCHIVE_PATH_VALIDATION_FAILED" ;;
+              *"systemctl"*) echo "DEPLOY_ERROR_CODE=SERVICE_RESTART_FAILED" ;;
+              *) echo "DEPLOY_ERROR_CODE=RECEIVER_INTERNAL_ERROR" ;;
+            esac
+            exit 1
+          fi
           jq -e --arg sha "$GITHUB_SHA" '.ok == true and .status == "success" and .commitSha == $sha' release/deploy-response.json >/dev/null
           jq '{ok, status, commitSha, deployedFileCount, skippedDirtyFiles, replayed}' release/deploy-response.json
 
