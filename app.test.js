@@ -88,11 +88,13 @@ test("orders are reachable from My and have a back action plus search/filter/ref
  assert.ok(html.includes('data-back="true"'));assert.ok(app.includes('querySelectorAll("[data-back]")'));assert.ok(html.includes("orderSearchInput"));assert.ok(html.includes("orderStatusFilter"));assert.ok(html.includes("refreshOrders"));
  assert.ok(app.includes('apiRequest("/api/v1/orders")'));
 });
-test("the original twelve shortcut cards remain and storage/server are appended as the final pair",()=>{
- for(const id of ["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","storage","sending","monitoring","servers"])assert.ok(html.includes('data-service="'+id+'"'));
- const grid=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf('</div>',html.indexOf('<div class="shortcut-grid"')));
- assert.deepEqual([...grid.matchAll(/data-service="([^"]+)"/g)].map(x=>x[1]),["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","sending","monitoring","storage","servers"]);
- for(const id of ["subdomains","purchase","transfer","gift","mail","points"])assert.ok(app.includes(id+':{title:'));
+test("the twelve remaining shortcut cards preserve the active service routes",()=>{
+ const ids=["subdomains","purchase","transfer","gift","dns","orders","points","ssl","sites","monitoring","storage","servers"];
+ for(const id of ids)assert.ok(html.includes('data-service="'+id+'"'));
+ assert.equal(html.includes('data-service="mail"'),false);assert.equal(html.includes('data-service="sending"'),false);
+ const grid=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf("</div>",html.indexOf('<div class="shortcut-grid"')));
+ assert.deepEqual([...grid.matchAll(/data-service="([^"]+)"/g)].map(x=>x[1]),ids);
+ for(const id of ["subdomains","purchase","transfer","gift","points"])assert.ok(app.includes(id+':{title:'));
  assert.ok(app.includes('dns:{title:"DNS 解析查询"'));
  assert.ok(app.includes('apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/dns-records")'));
  assert.ok(app.includes('form.elements.filter'));
@@ -100,9 +102,9 @@ test("the original twelve shortcut cards remain and storage/server are appended 
  assert.ok(app.includes('if(key==="orders"){const back=$("#orderBackButton")'));
  assert.ok(app.includes("function openService(key)"));
 });
-test("fourteen grouped shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
+test("twelve grouped shortcut cards use accessible local inline SVG icons and preserve their service routes",()=>{
  const block=html.slice(html.indexOf('<div class="shortcut-grid"'),html.indexOf('</div>',html.indexOf('<div class="shortcut-grid"'))+6);
- const ids=["subdomains","purchase","transfer","gift","mail","dns","orders","points","ssl","sites","storage","sending","monitoring","servers"];
+ const ids=["subdomains","purchase","transfer","gift","dns","orders","points","ssl","sites","monitoring","storage","servers"];
  for(const id of ids){
   const start=block.indexOf('data-service="'+id+'"');
   assert.notEqual(start,-1,"missing shortcut card "+id);
@@ -112,7 +114,7 @@ test("fourteen grouped shortcut cards use accessible local inline SVG icons and 
   assert.ok(card.includes('aria-hidden="true"'),"missing decorative accessibility marker for "+id);
   assert.ok(/<(path|circle|rect|ellipse)\b/.test(card),"SVG has no vector geometry for "+id);
  }
- assert.equal((block.match(/<svg\b/g)||[]).length,14);
+ assert.equal((block.match(/<svg\b/g)||[]).length,12);
  assert.equal((block.match(/<i>/g)||[]).length,0);
  assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,14);
  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
@@ -172,7 +174,7 @@ test("mobile navigation and service views support safe-area layout",()=>{
 });
 
 test("home and My show the legal safety footer without changing the four-tab navigation",()=>{
- const safety="本服务提供域名查询、二级域名领取、解析管理与邮件转发配置，请勿用于违法违规用途。";
+ const safety="本服务提供域名查询、二级域名领取、解析管理，请勿用于违法违规用途。";
  assert.ok(html.includes(safety));
  assert.ok((html.match(/class="legal-footer/g)||[]).length>=2);
  assert.ok(html.includes('id="page-me"'));
@@ -421,7 +423,7 @@ test("orders page has one unified filter toolbar, a vector empty state and real 
  assert.ok(app.includes('navigator.clipboard.writeText(String(order.id'));
 });
 test("four automation cards have independent routes, status refresh, search and real records",()=>{
- for(const id of ["ssl","sites","sending","monitoring"]){
+ for(const id of ["ssl","sites","monitoring"]){
   assert.ok(html.includes('id="page-'+id+'"'));
   assert.ok(html.includes('id="'+id+'Content"'));
   assert.ok(app.includes(id+':{title:'));
@@ -443,14 +445,14 @@ test("orders page has no dynamically injected legacy order search panel",()=>{
 
 test("points marketplace uses a dynamic server catalogue, categories, real redemption and account records",()=>{
  for(const endpoint of ["/api/v1/points/catalog","/api/v1/points/redeem","/api/v1/points/ledger","/api/v1/points/redemptions","/api/v1/points/checkins"])assert.ok(app.includes(endpoint));
- for(const label of ["域名时长","邮箱与配额","进入官方交流群签到","非指定群","官方客服","平台客服入口","积分不足","容量扩展"] )assert.ok(app.includes(label));
+ for(const label of ["域名时长","进入官方交流群签到","非指定群","官方客服","平台客服入口","积分不足"] )assert.ok(app.includes(label));
  for(const cssClass of ["points-product-grid","points-category-bar","points-record-list","points-rules","points-result-dialog"])assert.ok(css.includes("."+cssClass));
  assert.ok(app.includes("data-category"));assert.ok(app.includes("recordPage*10"));assert.ok(app.includes("renderProducts"));assert.ok(app.includes("renderRecords"));
 });
 
 test("points records have type and status filters, success result actions and 44px disclosure target",()=>{
  assert.ok(app.includes('aria-label":"记录类型筛选"'));assert.ok(app.includes('aria-label":"记录状态筛选"'));
- for(const label of ["查看记录","去我的域名","查看配额"])assert.ok(app.includes(label));
+ for(const label of ["查看记录","去我的域名"])assert.ok(app.includes(label));
  assert.ok(css.includes(".points-rules summary{display:flex;min-height:48px"));
 });
 
