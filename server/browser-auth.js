@@ -272,6 +272,14 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
   async function githubStart(res) {
     if (!githubReady) return redirect(res, safeWebOrigin() + "/?auth=unavailable");
     const state = crypto.randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    await mutate(store => {
+      store.authOAuthStates ||= {};
+      for (const [key, record] of Object.entries(store.authOAuthStates)) {
+        if (!record || Date.parse(record.expiresAt) <= Date.now()) delete store.authOAuthStates[key];
+      }
+      store.authOAuthStates[hash(state)] = { expiresAt };
+    });
     setCookie(res, OAUTH_STATE_COOKIE, state, 600);
     const url = new URL("https://github.com/login/oauth/authorize");
     url.searchParams.set("client_id", String(env.GITHUB_CLIENT_ID));
@@ -285,9 +293,16 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     const state = cookieValue(req, OAUTH_STATE_COOKIE);
     clearCookie(res, OAUTH_STATE_COOKIE);
     if (!githubReady) return redirect(res, safeWebOrigin() + "/?auth=unavailable");
-    if (!state || !url.searchParams.get("state") || !secureEqual(state, url.searchParams.get("state"))) {
-      return redirect(res, safeWebOrigin() + "/?auth=expired");
-    }
+    const returnedState = url.searchParams.get("state") || "";
+    if (!state) return redirect(res, safeWebOrigin() + "/?auth=expired");
+    const stateAccepted = await mutate(store => {
+      store.authOAuthStates ||= {};
+      const key = hash(state);
+      const record = store.authOAuthStates[key];
+      delete store.authOAuthStates[key];
+      return Boolean(record && Date.parse(record.expiresAt) > Date.now() && returnedState && secureEqual(state, returnedState));
+    });
+    if (!stateAccepted) return redirect(res, safeWebOrigin() + "/?auth=expired");
     const code = String(url.searchParams.get("code") || "");
     if (url.searchParams.has("error")) return redirect(res, safeWebOrigin() + "/?auth=cancelled");
     if (!code || code.length > 512) return redirect(res, safeWebOrigin() + "/?auth=failed");
