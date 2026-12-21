@@ -164,7 +164,7 @@ test("platform sync creates deduplicated DNS, RDAP, storage and server monitors"
   const serverSample = await manager.check("u1", server.id);
   assert.equal(serverSample.ok, true);
   assert.equal(serverSample.service.status, "running");
-  assert.equal(lookupCalls, 1);
+  assert.equal(lookupCalls, 0);
 });
 
 test("platform sync removes monitors for resources no longer owned", async t => {
