@@ -23,7 +23,7 @@ test('managed-mail migration removes only product state and preserves notificati
     },
     mailQuotaReservations: { reserve1: { id: 'reserve1' } },
     users: { u1: { email: 'account@example.com', githubId: 'gh-1', extraMailSlots: 2 } },
-    userEmails: { u1: { email: 'notice@example.com', verifiedAt: '2026-12-20T00:00:00.000Z', mailbox: { id: 'mb1' }, mailRoutes: [{ id: 'route1' }] } },
+    userEmails: { u1: { email: 'notice@example.com', verifiedAt: '2026-12-20T00:00:00.000Z', source: 'verified', notificationPreferences: { domainExpiry: true, nested: { enabled: true } }, mailbox: { id: 'mb1' }, mailRoutes: [{ id: 'route1' }] } },
     emailBindingChallenges: { challenge1: { email: 'notice@example.com', codeHash: 'hash' } },
     emailDeliveryLogs: [{ id: 'delivery1', userId: 'u1', status: 'accepted' }],
     authSessions: { session1: { id: 'session1' } },
@@ -55,6 +55,8 @@ test('managed-mail migration removes only product state and preserves notificati
   assert.equal(migrated.users.u1.githubId, original.users.u1.githubId);
   assert.equal(migrated.userEmails.u1.email, original.userEmails.u1.email);
   assert.equal(migrated.userEmails.u1.verifiedAt, original.userEmails.u1.verifiedAt);
+  assert.equal(migrated.userEmails.u1.source, original.userEmails.u1.source);
+  assert.deepEqual(migrated.userEmails.u1.notificationPreferences, original.userEmails.u1.notificationPreferences);
   assert.equal(Object.hasOwn(migrated.userEmails.u1, 'mailbox'), false);
   assert.equal(Object.hasOwn(migrated.userEmails.u1, 'mailRoutes'), false);
   assert.deepEqual(migrated.emailBindingChallenges, original.emailBindingChallenges);
