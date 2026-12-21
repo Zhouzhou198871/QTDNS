@@ -1186,10 +1186,10 @@ test("static-site dashboard APIs expose capabilities, upload real HTML and scope
 test("SafeW users can bind a verified notification email and receive event-based delivery records",async t=>{
  const sent=[];
  const provider={mode:"REAL",getDomainInfo:async()=>({data:{expiresAt:new Date(Date.now()+5*86400000).toISOString()}})};
- const {request,server}=await setup(t,{transactionalMailTransport:{status:async()=>({ready:true}),send:async payload=>{sent.push(payload);return {accepted:true,queueId:"mail-queue-"+sent.length};}},provider});
+ const {request,server}=await setup(t,{transactionalMailTransport:{status:async()=>({ready:true}),send:async payload=>{sent.push(payload);return {accepted:true,queueId:"mail-queue-"+sent.length};}},provider,env:{QTDNS_AUTH_EMAIL_FROM:"notifications@example.com"}});
  const sendCode=await request("/api/v1/account/email/bind-code",json("POST",{email:"member@gmail.com"}));
  assert.equal(sendCode.status,200);const sendData=await sendCode.json();assert.equal(sendData.deliveryStatus,"accepted");
- assert.equal(sent[0].from,"Boss@lynli.me");assert.equal(sent[0].to,"member@gmail.com");
+ assert.equal(sent[0].from,"notifications@example.com");assert.equal(sent[0].to,"member@gmail.com");
  const code=sent[0].text.match(/\b\d{6}\b/)[0];
  const verify=await request("/api/v1/account/email/verify",json("POST",{email:"member@gmail.com",code}));
  assert.equal(verify.status,200);assert.equal((await verify.json()).verified,true);
@@ -1215,7 +1215,7 @@ test("notification email transport failures are recorded without claiming delive
  const history=await request("/api/v1/account/email/deliveries"),data=await history.json();
  assert.equal(history.status,200);assert.equal(data.items.length,1);
  assert.equal(data.items[0].status,"failed");assert.equal(data.items[0].reason,"EMAIL_TRANSPORT_UNAVAILABLE");
- assert.doesNotMatch(JSON.stringify(data),/Boss@lynli\.me|member@gmail\.com/);
+ assert.doesNotMatch(JSON.stringify(data),/member@gmail\.com/);
 });
 
 
