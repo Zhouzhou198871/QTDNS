@@ -2,6 +2,38 @@
 window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
 (() => {
   const $ = (selector) => document.querySelector(selector);
+  const campaignTrack = $("#homeCampaignTrack");
+  if (campaignTrack) {
+    const campaignCards = [...campaignTrack.querySelectorAll(".campaign-card")];
+    const campaignDots = [...document.querySelectorAll("#campaignDots button")];
+    let campaignTimer = 0;
+    let campaignIndex = 0;
+    const setCampaignIndex = (index, scroll = true) => {
+      campaignIndex = (index + campaignCards.length) % campaignCards.length;
+      if (scroll) campaignCards[campaignIndex]?.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest", inline: "start"});
+      campaignDots.forEach((dot, i) => dot.setAttribute("aria-current", String(i === campaignIndex)));
+    };
+    const stepCampaign = direction => setCampaignIndex(campaignIndex + direction);
+    $("#campaignPrev")?.addEventListener("click", () => stepCampaign(-1));
+    $("#campaignNext")?.addEventListener("click", () => stepCampaign(1));
+    campaignDots.forEach((dot, i) => dot.addEventListener("click", () => setCampaignIndex(i)));
+    const observeCampaign = new IntersectionObserver(entries => {
+      const visible = entries.filter(entry => entry.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];
+      if (visible) setCampaignIndex(campaignCards.indexOf(visible.target), false);
+    }, {root: campaignTrack, threshold:[.55,.75]});
+    campaignCards.forEach(card => observeCampaign.observe(card));
+    const stopCampaign = () => { if (campaignTimer) clearInterval(campaignTimer); campaignTimer = 0; };
+    const startCampaign = () => {
+      stopCampaign();
+      if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) campaignTimer = setInterval(() => stepCampaign(1), 5600);
+    };
+    campaignTrack.addEventListener("pointerenter", stopCampaign);
+    campaignTrack.addEventListener("pointerleave", startCampaign);
+    campaignTrack.addEventListener("focusin", stopCampaign);
+    campaignTrack.addEventListener("focusout", startCampaign);
+    document.addEventListener("visibilitychange", () => document.hidden ? stopCampaign() : startCampaign());
+    startCampaign();
+  }
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "monitoring", "ai"];
   const toast = (message) => {
     const element = $("#toast");
