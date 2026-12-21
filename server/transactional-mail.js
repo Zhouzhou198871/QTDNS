@@ -127,7 +127,7 @@ function createTransactionalMailService({ read, mutate, transport = null, from =
 
   async function sendAuthCode(email, code, purpose = 'register', { idempotencyKey = null } = {}) {
     const normalized = String(email || '').trim().toLowerCase();
-    if (!EMAIL_RE.test(normalized) || normalized.length > 254 || !/^\\d{6}$/.test(String(code || ''))) throw fail('INVALID_AUTH_EMAIL_CODE', 400);
+    if (!EMAIL_RE.test(normalized) || normalized.length > 254 || !/^\d{6}$/.test(String(code || ''))) throw fail('INVALID_AUTH_EMAIL_CODE', 400);
     const variant = purpose === 'reset' ? 'reset' : 'register';
     const userId = 'auth_' + crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 32);
     const subject = SUBJECTS[variant];
