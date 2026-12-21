@@ -749,6 +749,29 @@ test("non-admin cannot manage free subdomain pool switches",async t=>{
   assert.equal(r.status,403);
 });
 
+test("website and mini-app sessions cannot create check-ins; only the signed bot webhook awards points",async t=>{
+ const {request,dataFile}=await setup(t);
+ const direct=await request("/api/v1/points/checkin",json("POST",{}));assert.equal(direct.status,404);
+ const points=await request("/api/v1/points/checkins");assert.equal(points.status,200);assert.equal((await points.json()).total,0);
+ await doCheckin(request,"user-1");
+ const state=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(Object.keys(state.checkins).length,1);
+});
+test("self-service referral data excludes private risk evidence while admins alone can inspect it",async t=>{
+ const authUser=req=>({id:String(req.headers["x-test-user"]||"user-1"),isAdmin:req.headers["x-test-admin"]==="true"});
+ const {request,server}=await setup(t,{authUser});
+ await server.locals.mutate(st=>{
+  st.users["invitee-1"]={userId:"invitee-1",name:"邀请用户"};
+  st.inviteBindings["invitee-1"]={inviteeId:"invitee-1",inviterId:"user-1",status:"risk_review",riskFlags:["shared_ip","shared_device"],ip:"198.51.100.8",device:"device-private-123",createdAt:"2026-12-20T10:00:00.000Z"};
+  st.inviteBindings["invitee-2"]={inviteeId:"invitee-2",inviterId:"user-1",status:"qualified",riskFlags:[],ip:"198.51.100.9",device:"device-private-456",createdAt:"2026-12-19T10:00:00.000Z"};
+ });
+ const self=await request("/api/v1/account/overview"),selfData=await self.json();
+ assert.equal(self.status,200);assert.equal(selfData.invitees.length,2);
+ assert.equal("ip" in selfData.invitees[0],false);assert.equal("device" in selfData.invitees[0],false);assert.equal("riskFlags" in selfData.invitees[0],false);
+ const denied=await request("/api/v1/admin/invites/risk-review");assert.equal(denied.status,403);
+ const admin=await request("/api/v1/admin/invites/risk-review",{headers:{"x-test-user":"admin-1","x-test-admin":"true"}});
+ const adminData=await admin.json();assert.equal(admin.status,200);assert.equal(adminData.total,1);
+ assert.deepEqual(adminData.items[0].riskFlags,["shared_ip","shared_device"]);assert.equal(adminData.items[0].ip,"198.51.100.8");assert.equal(adminData.items[0].device,"device-private-123");
+});
 test("account overview shows internal ledger assets and no fixed USD caps",async t=>{
   const {request}=await setup(t,{env:{}});
   const r=await request("/api/v1/account/balance"),d=await r.json();
