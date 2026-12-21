@@ -32,7 +32,7 @@ const DEFAULT_POINTS_PRODUCTS = [
   {id:"domain-90",name:"域名时长 · 90 天",category:"domain_duration",points:300,rewardType:"claim_qualification",rewardValue:90,stock:-1,limitPerUser:0,enabled:true,icon:"calendar-90",description:"兑换 1 次 90 天域名领取资格。",sort:10},
   {id:"domain-180",name:"域名时长 · 180 天",category:"domain_duration",points:500,rewardType:"claim_qualification",rewardValue:180,stock:-1,limitPerUser:0,enabled:true,icon:"calendar-180",description:"兑换 1 次 180 天域名领取资格。",sort:20},
 ];
-const RESERVED = new Set(["www","api","admin","root","support","help","mail","ftp","smtp","ns1","ns2","test","demo","localhost","qtdns","spaceship","billing","status","cdn"]);
+const RESERVED = new Set(["www","api","admin","root","support","help","ftp","smtp","ns1","ns2","test","demo","localhost","qtdns","spaceship","billing","status","cdn"]);
 const DNS_TYPES = new Set(["A","AAAA","CNAME","TXT","MX","SRV"]);
 const DOMAIN_RE = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i;
 
@@ -233,7 +233,7 @@ function createApiServer(options = {}) {
   async function read(fn) {
     await writeChain; await load(); return fn(state);
   }
-  transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:transactionalMailTransport,from:env.QTDNS_AUTH_EMAIL_FROM || BRAND.from});
+  transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:transactionalMailTransport,from:env.QTDNS_AUTH_EMAIL_FROM || ""});
   const browserAuth = createBrowserAuth({env,fetchImpl:options.fetchImpl||fetch,transactionalMail,read,mutate});
   async function membership(userId) {
     if (options.membershipCheck) {
