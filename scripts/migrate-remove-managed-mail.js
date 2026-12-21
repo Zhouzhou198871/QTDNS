@@ -114,6 +114,7 @@ async function main() {
   const temp = path.join(path.dirname(stateFile), '.' + path.basename(stateFile) + '.managed-mail-' + process.pid + '.tmp');
   try {
     await fs.writeFile(temp, JSON.stringify(state, null, 2) + '\n', { mode: stat.mode & 0o777 });
+    await fs.chown(temp, stat.uid, stat.gid);
     await fs.chmod(temp, stat.mode & 0o777);
     await fs.rename(temp, stateFile);
   } catch (error) {
