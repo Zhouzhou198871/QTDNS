@@ -17,6 +17,3 @@ binding = "MAIL_DB"
 database_name = "qtdns-mail"
 database_id = "99df42ea-4b84-4cbe-8c53-2f2a8eef8b42"
 migrations_dir = "migrations"
-
-[[send_email]]
-name = "EMAIL"

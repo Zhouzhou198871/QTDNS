@@ -55,38 +55,37 @@ test('delivery verification endpoint refuses to claim success without a configur
 test('Worker health checks the actual D1 and R2 bindings before reporting storage ready',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})},EMAIL:{send:async()=>({messageId:'m1'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
- assert.equal(d.mailStoreReady,true);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);
+ assert.equal(d.mailStoreReady,true);assert.equal(d.sendConfigured,false);assert.equal(d.sendReady,false);assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);
 });
 test('Worker refuses to create mailboxes for domains without verified send and receive routes',async()=>{
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_ALLOWED_DOMAINS:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'false',MAIL_RECEIVING_DOMAINS:'',MAIL_DB:{prepare(){throw new Error('database must not be touched');}}};
  const r=await worker.fetch(new Request('https://mail.example.test/mailboxes',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({domain:'example.com',prefix:'test',userRef:'u1'})}),env);
- assert.equal(r.status,503);assert.equal((await r.json()).message,'完整邮箱暂未启用，服务验证完成后即可创建。');
+ assert.equal(r.status,503);assert.equal((await r.json()).message,'收件服务暂未就绪，完成验证后即可创建邮箱。');
 });
 test('D1 metadata ready without R2 still reports store ready and attachments disabled',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();
- assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);
+ assert.equal(r.status,200);assert.equal(d.dbReady,true);assert.equal(d.mailStoreReady,true);assert.equal(d.attachmentsReady,false);assert.equal(d.sendConfigured,false);assert.equal(d.sendReady,false);assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);
 });
-test('delivery test returns a real send receipt without requiring receive routing',async()=>{
+test('delivery test is disabled when the Worker is receive-only',async()=>{
  let row=null;
  const mailDb={prepare(sql){return {bind(...args){return {
   run:async()=>{if(sql.startsWith('INSERT'))row={id:args[0],recipient:args[1]};if(sql.startsWith('UPDATE'))row={...row,sent_at:args[0],send_message_id:args[1]};return {meta:{changes:1}};},
   first:async()=>sql.includes('delivery_probes')?row:{ok:1}
  };}};}};
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:mailDb,EMAIL:{send:async()=>({messageId:'mail-receipt-123'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'false',MAIL_RECEIVING_DOMAINS:''};
- const sent=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.com'})}),env);const d=await sent.json();assert.equal(sent.status,200);assert.equal(d.success,true);assert.equal(d.messageId,'mail-receipt-123');
- const checked=await worker.fetch(new Request('https://mail.example.test/health/delivery-test/'+d.probeId,{headers:{authorization:'Bearer api-key'}}),env);const c=await checked.json();assert.equal(c.success,false);assert.equal(c.sendConfirmed,true);assert.equal(c.received,false);assert.equal(c.messageId,'mail-receipt-123');
+ const sent=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.com'})}),env);const d=await sent.json();assert.equal(sent.status,503);assert.equal(d.success,false);assert.equal(d.reason,'OUTBOUND_CHANNEL_DISABLED');
 });
-test('normal API send acceptance does not claim delivery readiness',async()=>{
+test('normal API sending is disabled while the Worker is receive-only',async()=>{
  let probeRow=null;
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){if(sql.startsWith('SELECT 1 AS ok'))return {first:async()=>({ok:1})};if(sql.startsWith('SELECT sent_at,send_message_id FROM delivery_probes'))return {first:async()=>probeRow};return {bind(...args){if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>{probeRow={sent_at:args[2],send_message_id:args[3]};return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}},EMAIL:{send:async()=>({messageId:'normal-send-receipt'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com'};
- const sent=await worker.fetch(new Request('https://mail.example.test/send',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({from:'noreply@example.com',to:'target@example.net',subject:'test',text:'hello'})}),env);const d=await sent.json();assert.equal(sent.status,200);assert.equal(d.success,true);assert.equal(d.messageId,'normal-send-receipt');
+ const sent=await worker.fetch(new Request('https://mail.example.test/send',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({from:'noreply@example.com',to:'target@example.net',subject:'test',text:'hello'})}),env);const d=await sent.json();assert.equal(sent.status,503);assert.equal(d.success,false);assert.equal(d.reason,'OUTBOUND_CHANNEL_DISABLED');
  const health=await worker.fetch(new Request('https://mail.example.test/health'),env);assert.equal((await health.json()).sendReady,false);
 });
 
 test('send readiness stays false without a delivery event',async()=>{
  const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.includes('delivery_probes')?{sent_at:new Date().toISOString(),send_message_id:'message-123'}:{ok:1}};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
- const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.lastDeliveryReceiptAt,false);
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,false);assert.equal(d.sendReady,false);assert.equal(d.lastDeliveryReceiptAt,false);
 });
 test('R2 attachment store readiness is reported as a separate flag',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})}};
@@ -105,12 +104,12 @@ test('account quota endpoint returns user-scoped D1 counts without attachment st
  const d=await r.json();assert.equal(r.status,200);assert.equal(d.mailboxCount,2);assert.equal(d.capacityBytes,2147483648);assert.equal(d.usedBytes,12345);
 });
 
-test('plain text send succeeds without attachment storage',async()=>{
+test('webmail send is disabled while the Worker is receive-only',async()=>{
  const token='plain-session';
  let sent=false,inserted=false,probeInserted=false,probeRow=null;
  const env={MAIL_DB:{prepare(sql){if(sql.startsWith('SELECT 1 AS ok'))return {first:async()=>({ok:1})};if(sql.startsWith('SELECT sent_at,send_message_id FROM delivery_probes'))return {first:async()=>probeRow};return {bind(...args){if(sql.startsWith('SELECT s.mailbox_id'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active',capacity_bytes:1073741824})};if(sql.startsWith('SELECT COALESCE(SUM(size_bytes)'))return {first:async()=>({n:0})};if(sql.startsWith('SELECT COALESCE(SUM(size_bytes)'))return {first:async()=>({n:0})};if(sql.startsWith('INSERT INTO messages'))return {run:async()=>{inserted=true;return {meta:{changes:1}};}};if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>{probeInserted=true;probeRow={sent_at:args[2],send_message_id:args[3]};return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}},EMAIL:{send:async()=>{sent=true;return {messageId:'sent-1'};}},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/webmail/api/send',{method:'POST',headers:{authorization:'Bearer api-key',cookie:'qtdns_mail_session='+token,'content-type':'application/json'},body:JSON.stringify({to:'target@example.net',subject:'plain',text:'hello'})}),env);
- assert.equal(r.status,200);assert.equal(sent,true);assert.equal(inserted,true);assert.equal(probeInserted,true);const health=await worker.fetch(new Request('https://mail.example.test/health'),env);assert.equal((await health.json()).sendReady,false);assert.equal(env.MAIL_ATTACHMENTS,undefined);
+ assert.equal(r.status,503);assert.equal((await r.json()).reason,'OUTBOUND_CHANNEL_DISABLED');assert.equal(sent,false);assert.equal(inserted,false);assert.equal(probeInserted,false);assert.equal(env.MAIL_ATTACHMENTS,undefined);
 });
 
 test('mailbox deletion and message metadata remain available without attachment storage',async()=>{
@@ -177,13 +176,13 @@ test('receiveReady turns true only for a recent real inbound D1 message',async()
 
 test('historical delivery probes never make outbound readiness true',async()=>{
  const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.startsWith('SELECT 1 AS ok')?{ok:1}:sql.includes('delivery_probes')?{sent_at:new Date().toISOString(),send_message_id:'old-probe-id'}:null};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com'};
- const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.lastDeliveryReceiptAt,false);
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,false);assert.equal(d.sendReady,false);assert.equal(d.lastDeliveryReceiptAt,false);
 });
 
 
-test('delivery probe identifies an unverified recipient plan restriction without claiming a send receipt',async()=>{
+test('Worker receive-only mode never attempts an outbound delivery probe',async()=>{
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',EMAIL:{send:async()=>{const e=new Error('restricted');e.code='E_RECIPIENT_PLAN_RESTRICTED';throw e;}},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_TEST_RECIPIENT:'admin@example.net',MAIL_DB:{prepare(sql){return {bind(){if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>({meta:{changes:1}})};if(sql.startsWith('DELETE FROM delivery_probes'))return {run:async()=>({meta:{changes:1}})};throw new Error('unexpected query '+sql);}}}}};
- const r=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.net'})}),env);const d=await r.json();assert.equal(r.status,403);assert.equal(d.success,false);assert.equal(d.reason,'RECIPIENT_NOT_VERIFIED');assert.equal(d.messageId,undefined);
+ const r=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.net'})}),env);const d=await r.json();assert.equal(r.status,503);assert.equal(d.success,false);assert.equal(d.reason,'OUTBOUND_CHANNEL_DISABLED');assert.equal(d.messageId,undefined);
 });
 
 
