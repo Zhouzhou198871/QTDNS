@@ -47,12 +47,12 @@ test('external authorization material can be encrypted and authenticated with AE
 
 
 test('HTTP mail API activates only after a successful health probe and supports mailbox provisioning',async()=>{
- const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'remote-1',address:'user@example.com',status:'active'})};return {ok:true,json:async()=>({success:true})};};
+ const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:false,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'remote-1',address:'user@example.com',status:'active'})};return {ok:true,json:async()=>({success:true})};};
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'http_mail_api',EMAIL_API_BASE:'https://mail-api.example.test',EMAIL_API_KEY:'test-key',EMAIL_WEBMAIL_URL:'https://dns.example.test/mail',EMAIL_WEBMAIL_SSO_SECRET:'sso-secret',ENABLE_REAL_MAIL_PROVISION:'true'},fetchImpl);assert.equal(p.getStatus().mailboxEnabled,false);assert.equal((await p.probe()).verified,true);assert.equal(p.getStatus().mailboxEnabled,true);const m=await p.createMailbox('example.com','user');assert.equal(m.address,'user@example.com');assert.ok(calls.every(x=>x.authorization==='Bearer test-key'));assert.match(await p.getWebmailSsoUrl(m.address),/\/sso\?token=/);
 });
 
 test('outbound mail API verification is independent of mailbox provisioning switch',async()=>{
- const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',ENABLE_REAL_MAIL_PROVISION:'false'},async()=>({ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})}));
+ const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',ENABLE_REAL_MAIL_PROVISION:'false'},async()=>({ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:false,sendReady:false,receiveReady:true})}));
  assert.equal(p.ready,true);assert.equal(p.getStatus().mailboxEnabled,false);assert.equal((await p.probe(true)).verified,true);
 });
 test('Worker outbound delivery test requires a real message ID but not mailbox provisioning or receive routing',async()=>{
@@ -105,13 +105,12 @@ test('Cloudflare permission check is neutral and never exposes a token',async()=
  assert.equal(JSON.stringify(result).includes('secret'),false);
 });
 
-test('Worker mailbox mode stays disabled without a complete live health response',async()=>{
+test('Worker mailbox mode can provision from real inbound readiness without outbound sending',async()=>{
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'secret',ENABLE_REAL_MAIL_PROVISION:'true'},async()=>({ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:false,receiveReady:true})}));
- assert.equal((await p.probe()).verified,false);assert.equal(p.getStatus().mailboxEnabled,false);
- await assert.rejects(()=>p.createMailbox('example.com','user'),e=>e.status===503);
+ assert.equal((await p.probe()).verified,true);assert.equal(p.getStatus().mailboxEnabled,true);
 });
 
-test('Worker mailbox mode requires real API, send, receive and routing readiness',async()=>{
+test('Worker mailbox mode requires real API, inbound and routing readiness',async()=>{
  const calls=[];const fetchImpl=async(url,opts={})=>{calls.push({url,method:opts.method||'GET',authorization:opts.headers?.authorization,proxyKey:opts.headers?.['x-qtdns-mail-api-key'],body:opts.body});if(url.endsWith('/health'))return {ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendConfigured:true,sendReady:true,receiveReady:true})};if(url.endsWith('/mailboxes'))return {ok:true,json:async()=>({id:'box-1',address:'user@example.com',status:'active',password:'one-time',providerRuleId:'rule-1'})};return {ok:true,json:async()=>({success:true})};};
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'key',EMAIL_WEBMAIL_URL:'https://dns.example.test/mail',EMAIL_WEBMAIL_SSO_SECRET:'sso',ENABLE_REAL_MAIL_PROVISION:'true',CLOUDFLARE_EMAIL_ROUTING_ENABLED:'true',WORKER_MAIL_WORKER_NAME:'qtdns-mail'},fetchImpl);
  p.dns.createWorkerRule=async(domain,address,name)=>({id:'rule-1',status:'active'});p.dns.verifyRoutingAccess=async()=>true;
@@ -218,15 +217,15 @@ test('standard admin mailbox prefixes are permitted while unsafe reserved names 
  await assert.rejects(()=>p.createAlias('example.com','admin','target@example.net'),e=>e.status===400);
 });
 
-test('R2 attachment missing does not gate mailbox availability when D1/send/receive are ready',async()=>{
- const fetchImpl=async()=>({ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:true,receiveReady:true,attachmentsReady:false})});
+test('R2 attachment missing does not gate mailbox availability when D1 and receive are ready',async()=>{
+ const fetchImpl=async()=>({ok:true,json:async()=>({status:'ok',mailStoreReady:true,sendReady:false,receiveReady:true,attachmentsReady:false})});
  const p=new EmailProvider({EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://mail.example.test',EMAIL_API_KEY:'k',ENABLE_REAL_MAIL_PROVISION:'true'},fetchImpl);
  await p.probe();
  assert.equal(p.getStatus().verified,true);assert.equal(p.getStatus().mailboxEnabled,true);assert.equal(p.getStatus().attachmentsReady,false);
 });
 
 
-test('Worker delivery diagnostics preserve neutral provider reason codes for blocked recipients',async()=>{
+test('Worker delivery diagnostics remain neutral when outbound is not ready',async()=>{
  const env={EMAIL_PROVIDER_MODE:'cloudflare_worker_mail',EMAIL_API_BASE:'https://worker.example',EMAIL_API_KEY:'key',EMAIL_ADMIN_MAILBOX:'admin@example.net',EMAIL_WEBMAIL_SSO_SECRET:'sso'};
  const fetchImpl=async(url)=>url.endsWith('/health')?new Response(JSON.stringify({status:'ok',sendConfigured:true}),{status:200}):new Response(JSON.stringify({success:false,reason:'RECIPIENT_NOT_VERIFIED'}),{status:403});
  const p=new EmailProvider(env,fetchImpl);const r=await p.testDelivery();assert.equal(r.success,false);assert.equal(r.reason,'RECIPIENT_NOT_VERIFIED');assert.equal(r.status,403);
