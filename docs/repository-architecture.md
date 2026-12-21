@@ -89,3 +89,4 @@ Automated tests do not replace real acceptance for S3 multipart uploads, ACL/lif
 - Developer API key UI: `assets/developer-console.js`; scope evaluation and key hashing live in `server/developer-api.js`; documentation is `docs/developer-api.md`.
 - Campaign codes: `assets/redeem-code.js`; admin issue and user redeem routes live in `server/index.js`.
 - Recharge currency display is explicit, but payment adapters remain unavailable until real credentials, signature validation and callback processing are implemented. Never simulate balance crediting.
+- The carousel GIF sprite is embedded in `assets/home-promos-image.js`; `index.html` must load it before `assets/home-promotions.js` so each slide can crop its corresponding animated panel.
