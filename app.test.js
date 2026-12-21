@@ -583,7 +583,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=108'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=109'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -694,7 +694,7 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=87"));assert.ok(html.includes("app.js?v=108"));assert.ok(app.includes("2026.12.21-storage-monitoring-integration1"));
+ assert.ok(html.includes("styles.css?v=87"));assert.ok(html.includes("app.js?v=109"));assert.ok(app.includes("2026.12.21-storage-monitoring-integration1"));
 });
 
 test("login portal provides a dedicated password recovery page and one-click account entry without image captcha",()=>{
@@ -873,8 +873,8 @@ test("permanent subdomain claims use a separate credit ledger and never expire",
 test("object storage and host monitoring assets are loaded in dependency order",()=>{
  const html=fs.readFileSync("index.html","utf8");
  for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","assets/storage-cast.js?v=1","assets/storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
- assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=108"));
- assert.ok(html.indexOf("app.js?v=108")<html.indexOf("assets/storage-cast.js?v=1"));
+ assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=109"));
+ assert.ok(html.indexOf("app.js?v=109")<html.indexOf("assets/storage-cast.js?v=1"));
  assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
 });
 
@@ -902,7 +902,7 @@ test("GitHub OAuth remains visible while its actual provider readiness is report
 });
 test("developer API and campaign redemption are wired to authenticated backend routes",()=>{
  const serverSource=fs.readFileSync("server/index.js","utf8");
- for(const route of ["/api/v1/developer/catalog","/api/v1/developer/keys","/api/gateway/v1/","/api/v1/admin/redeem-codes","/api/v1/redeem-codes/redeem"])assert.ok(serverSource.includes(route));
+ for(const route of ["/api/v1/developer/catalog","/api/v1/developer/keys","/api/v1/admin/redeem-codes","/api/v1/redeem-codes/redeem"])assert.ok(serverSource.includes(route));assert.ok(serverSource.includes("developerApi.authenticate"));
  assert.ok(fs.existsSync("docs/developer-api.md"));
 });
 
