@@ -142,7 +142,7 @@ function createMonitorManager({
     try { await response.body?.cancel(); } catch {}
     return { status: response.status };
   });
-  let state = null, chain = Promise.resolve(), running = false;
+  let state = null, chain = Promise.resolve(), syncChain = Promise.resolve(), running = false;
   async function load() {
     if (state) return;
     try { state = JSON.parse(await fs.readFile(stateFile, "utf8")); }
@@ -226,12 +226,32 @@ function createMonitorManager({
     return delivery.sent === true;
   }
   async function openAlert(userId, item, reasons, stamp) {
+    const severity = reasons.some(x => /CRITICAL|EXPIRED|UNHEALTHY|FAILED|TIMEOUT|INVALID|MISSING/.test(String(x))) ? "critical" : "warning";
     const existing = (await list(userId)).alerts.find(a => a.monitorId === item.id && a.status !== "resolved" && a.eventType !== "resolved");
-    if (existing) return existing;
+    if (existing) {
+      const rank = { info: 0, warning: 1, critical: 2 };
+      const escalated = (rank[severity] || 0) > (rank[existing.severity] || 0);
+      await mutate(s => {
+        const current = s.alerts.find(a => a.id === existing.id);
+        if (!current) return;
+        current.reasons = [...new Set([...(current.reasons || []), ...reasons])];
+        current.severity = escalated ? severity : (current.severity || severity);
+        current.updatedAt = stamp;
+        if (escalated) {
+          current.status = "open";
+          current.deliveryStatus = item.alertChannel === "none" ? "disabled" : "pending";
+          current.deliveryAttempts = 0;
+          current.deliveryReason = null;
+          current.nextAttemptAt = null;
+          current.text = item.name + " 故障级别升级：" + current.reasons.join("、") + "。";
+        }
+      });
+      if (escalated) await deliverAlert(existing.id, true);
+      return (await list(userId)).alerts.find(a => a.id === existing.id) || existing;
+    }
     const alert = {
       id: crypto.randomUUID(), userId: String(userId), monitorId: item.id, monitorName: item.name,
-      eventType: "triggered", checkedAt: stamp, reasons,
-      severity: reasons.some(x => /CRITICAL|EXPIRED|UNHEALTHY|FAILED|TIMEOUT|INVALID|MISSING/.test(String(x))) ? "critical" : "warning", status: "open",
+      eventType: "triggered", checkedAt: stamp, reasons, severity, status: "open",
       text: item.name + " 检测到异常：" + reasons.join("、") + "。", deliveryStatus: item.alertChannel === "none" ? "disabled" : "pending",
       deliveryAttempts: 0, deliveryReason: null, nextAttemptAt: null
     };
@@ -413,7 +433,7 @@ function createMonitorManager({
     await deliverAlert(alertId, true);
     return (await list(userId)).alerts.find(x => x.id === alertId) || null;
   }
-  async function syncResources(userId, { domains = [], storage = [], servers = [] } = {}) {
+  async function syncResourcesLocked(userId, { domains = [], storage = [], servers = [] } = {}) {
     await load();
     const wanted = [];
     for (const d of domains) {
@@ -455,13 +475,21 @@ function createMonitorManager({
     try {
       await load();
       const dueAlerts = state.alerts.filter(a => (a.status !== "resolved" || a.eventType === "resolved") && (a.deliveryStatus === "pending" || a.deliveryStatus === "failed" && a.deliveryAttempts < 5 && (!a.nextAttemptAt || Date.parse(a.nextAttemptAt) <= Date.now()))).map(a => a.id);
-      for (const id of dueAlerts) { try { await deliverAlert(id); } catch {} }
+      const parallel = async (rows, limit, fn) => {
+        for (let i = 0; i < rows.length; i += limit) await Promise.all(rows.slice(i, i + limit).map(async row => { try { await fn(row); } catch {} }));
+      };
+      await parallel(dueAlerts, 5, id => deliverAlert(id));
       await load();
       const now = Date.now();
       const items = Object.values(state.monitors).filter(x => x.enabled !== false && (!x.lastCheckedAt || now - Date.parse(x.lastCheckedAt) >= x.intervalMinutes * 60000));
-      for (const x of items) { try { await check(x.userId, x.id); } catch {} }
-      return { checked: items.length, deliveryRetries: dueAlerts.length };
+      await parallel(items, 5, x => check(x.userId, x.id));
+      return { checked: items.length, deliveryRetries: dueAlerts.length, concurrency: 5 };
     } finally { running = false; }
+  }
+  function syncResources(userId, resources) {
+    const task = syncChain.then(() => syncResourcesLocked(userId, resources));
+    syncChain = task.catch(() => {});
+    return task;
   }
   async function all(userId) {
     await load();
