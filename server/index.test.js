@@ -7,14 +7,18 @@ const path=require("node:path");
 const crypto=require("node:crypto");
 const {createApiServer}=require("./index");
 const {MockSpaceshipProvider}=require("./spaceship");
-const {EmailProvider}=require("./email-provider");
-const {createMailService}=require("./mail-service");
 
 async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,emailProvider:options.emailProvider,mailService:options.mailService,sslStagingProvider:options.sslStagingProvider,deployRecordPath:options.deployRecordPath,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),MAIL_DEFAULT_CAPACITY_BYTES:"20971520",MAIL_EXTRA_CAPACITY_POINTS_PER_GB:"500",MAIL_DEFAULT_SLOT_LIMIT:"5",MAIL_EXTRA_SLOT_POINTS:"500",...options.env},
+    provider,hostedMailTransport:options.hostedMailTransport || (options.authTransportMock ? {
+      status: async () => ({ ready: (await options.authTransportMock.status()).ready === true }),
+      send: async message => {
+        const result = await options.authTransportMock.send("auth-test", message, { idempotencyKey: crypto.createHash("sha256").update(JSON.stringify(message)).digest("hex") });
+        return { accepted: result?.record?.accepted === true, queueId: result?.record?.queueId || null };
+      }
+    } : undefined),sslStagingProvider:options.sslStagingProvider,deployRecordPath:options.deployRecordPath,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),...options.env},
     authUser:options.authUser===null?undefined:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
@@ -65,8 +69,8 @@ test("browser authentication stays unavailable when email and OAuth providers la
 
 test("registration email code enforces the supported-domain allowlist after email format validation",async t=>{
  let sends=0;
- const mailService={status:async()=>({ready:true}),send:async()=>{sends++;return {record:{accepted:true,queueId:"QAUTH-ALLOWLIST"}};}};
- const {request}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const authTransportMock={status:async()=>({ready:true}),send:async()=>{sends++;return {record:{accepted:true,queueId:"QAUTH-ALLOWLIST"}};}};
+ const {request}=await setup(t,{authUser:null,authTransportMock,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const unsupported=await request("/api/v1/auth/email/code",json("POST",{email:"person@example.net"}));
  assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");assert.equal(sends,0);
  const malformed=await request("/api/v1/auth/email/code",json("POST",{email:"not-an-email"}));
@@ -80,8 +84,8 @@ test("registration email code enforces the supported-domain allowlist after emai
  
 test("email registration persists a strict boolean subscription preference and rechecks the allowlist",async t=>{
  const sentCodes=new Map();
- const mailService={status:async()=>({ready:true}),send:async(_userId,payload)=>{sentCodes.set(payload.to,payload.text.match(/\b\d{6}\b/)[0]);return {record:{accepted:true,queueId:"QAUTH-REGISTER"}};}};
- const {request,dataFile}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const authTransportMock={status:async()=>({ready:true}),send:async(_userId,payload)=>{sentCodes.set(payload.to,payload.text.match(/\b\d{6}\b/)[0]);return {record:{accepted:true,queueId:"QAUTH-REGISTER"}};}};
+ const {request,dataFile}=await setup(t,{authUser:null,authTransportMock,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const unsupported=await request("/api/v1/auth/email/register",json("POST",{email:"person@example.net",code:"123456",password:"valid-password-123",mailSubscription:true}));
  assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");
  for(const [email,preference] of [["subscribed@gmail.com",true],["unsubscribed@outlook.com",false]]){
@@ -96,8 +100,8 @@ test("email registration persists a strict boolean subscription preference and r
  
 test("browser email verification creates a revocable session without granting group benefits",async t=>{
  let sentCode="";
- const mailService={status:async()=>({ready:true}),send:async(_userId,payload)=>{assert.equal(payload.to,"member@gmail.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {record:{accepted:true,queueId:"QAUTH-VERIFY"}};}};
- const {request}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const authTransportMock={status:async()=>({ready:true}),send:async(_userId,payload)=>{assert.equal(payload.to,"member@gmail.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {record:{accepted:true,queueId:"QAUTH-VERIFY"}};}};
+ const {request}=await setup(t,{authUser:null,authTransportMock,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const providers=await request("/api/v1/auth/session"),providerData=await providers.json();assert.equal(providerData.providers.email,true);assert.equal(providerData.authenticated,false);
  const sent=await request("/api/v1/auth/email/code",json("POST",{email:" member@gmail.com "}));assert.equal(sent.status,202);assert.doesNotMatch(JSON.stringify(await sent.json()),/\b\d{6}\b/);
  const wrongCode=sentCode==="000000"?"000001":"000000";const invalid=await request("/api/v1/auth/email/verify",json("POST",{email:"member@gmail.com",code:wrongCode}));assert.equal(invalid.status,400);
@@ -122,8 +126,8 @@ test("browser password login succeeds without an image captcha challenge",async 
 
 test("password reset sends a generic response, verifies a purpose-bound code and updates the account password",async t=>{
  let sentCode="",sentTo="";
- const mailService={status:async()=>({ready:true}),send:async(_userId,payload)=>{sentTo=payload.to;sentCode=String(payload.text||payload.html||"").match(/[0-9]{6}/)?.[0]||"";return {record:{accepted:true,queueId:"QAUTH-RESET"}};}};
- const {request,server}=await setup(t,{authUser:null,mailService,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
+ const authTransportMock={status:async()=>({ready:true}),send:async(_userId,payload)=>{sentTo=payload.to;sentCode=String(payload.text||payload.html||"").match(/[0-9]{6}/)?.[0]||"";return {record:{accepted:true,queueId:"QAUTH-RESET"}};}};
+ const {request,server}=await setup(t,{authUser:null,authTransportMock,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
  const salt="fixed-salt",hash=await new Promise((resolve,reject)=>require("node:crypto").scrypt("old-password-123",salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
  await server.locals.mutate(st=>{st.users ||= {};st.users["email:member@example.net"]={userId:"email:member@example.net",accountStatus:"active",email:"member@example.net",passwordSalt:salt,passwordHash:hash};});
  const sent=await request("/api/v1/auth/password/reset/code",json("POST",{email:"member@example.net"}));assert.equal(sent.status,202);assert.equal(sentTo,"member@example.net");
@@ -232,107 +236,6 @@ test("public health response exposes no internal integration state",async t=>{
   assert.equal(r.status,200);assert.deepEqual(d,{status:"ok"});
   assert.doesNotMatch(JSON.stringify(d),/REAL|MOCK|Spaceship|unauthenticated|disabled/i);
 });
-test("mailbox capacity upgrade charges only incremental points and is idempotent",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
- const {request,server}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.managedDomains["upgrade.example.com"]={domain:"upgrade.example.com",userId:"user-1",status:"active"};});
- let item=null;
- for(let i=0;i<5;i++){
-  const created=await request("/api/v1/email/mailboxes",json("POST",{domain:"upgrade.example.com",prefix:"box"+i},{"Idempotency-Key":"upgrade-mailbox-create-"+String(i).padStart(4,"0")}));
-  assert.equal(created.status,201);if(i===0)item=(await created.json()).item;
- }
- await server.locals.creditPoints("user-1",2500,"test_seed","upgrade-mailbox-points");
- const key="upgrade-capacity-idempotency-01";
- const upgrade=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:5368709120},{"Idempotency-Key":key}));
- assert.equal(upgrade.status,200);
- const replay=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:5368709120},{"Idempotency-Key":key}));
- assert.equal(replay.status,200);assert.equal((await replay.json()).replayed,true);
- const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.capacityAssignedBytes,5452595200);assert.equal(quota.pointsBalance,0);
-});
-
-test("mailbox capacity extensions cost 500 points per GB-month and automatically expire",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
- const {request,server}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.managedDomains["monthly-capacity.example.com"]={domain:"monthly-capacity.example.com",userId:"user-1",status:"active"};});
- await server.locals.creditPoints("user-1",500,"test_seed","monthly-capacity-points");
- const created=await request("/api/v1/email/mailboxes",json("POST",{domain:"monthly-capacity.example.com",prefix:"monthly"},{"Idempotency-Key":"monthly-capacity-create-0001"}));
- assert.equal(created.status,201);const item=(await created.json()).item;
- const upgrade=await request("/api/v1/email/mailboxes/"+item.id+"/upgrade",json("POST",{capacityBytes:1073741824},{"Idempotency-Key":"monthly-capacity-upgrade-0001"}));
- assert.equal(upgrade.status,200);const upgraded=(await upgrade.json()).result;assert.ok(upgraded.capacityExpiresAt);assert.equal(upgraded.termDays,30);
- const q=await (await request("/api/v1/email/quota")).json();assert.equal(q.pointsBalance,0);
- await server.locals.mutate(st=>{st.managed.mailboxes[item.id].capacityExpiresAt=new Date(Date.now()-1000).toISOString();});
- const sweep=await server.locals.sweepMailQuotaExpirations();assert.equal(sweep.reverted,1);
- const q2=await (await request("/api/v1/email/quota")).json();assert.equal(q2.capacityAssignedBytes,20971520);
-});
-
-test("mail quota enforces five shared mailbox and alias slots, charges extra slots idempotently, and isolates users",async t=>{
-  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
-  const {request,server}=await setup(t,{emailProvider});
-  await server.locals.mutate(st=>{st.managedDomains["mail-quota.example.com"]={domain:"mail-quota.example.com",userId:"user-1",status:"active"};st.managedDomains["mail-quota-user2.example.com"]={domain:"mail-quota-user2.example.com",userId:"user-2",status:"active"};});
-  for(let i=0;i<4;i++){
-    const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box"+i},{"Idempotency-Key":"mail-quota-slot-"+String(i).padStart(8,"0")}));
-    assert.equal(r.status,201);
-  }
-  const alias=await request("/api/v1/mail-routes",json("POST",{domain:"mail-quota.example.com",alias:"contact",target:"target@example.net"},{"Idempotency-Key":"mail-quota-alias-00000001"}));
-  assert.equal(alias.status,201);
-  const sixth=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000005"}));
-  assert.equal(sixth.status,409);assert.equal((await sixth.json()).requiredPoints,500);
-  await server.locals.creditPoints("user-1",500,"test_seed","mail-quota-seed-points");
-  const sixthPaid=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000006"}));
-  assert.equal(sixthPaid.status,201);
-  const replay=await request("/api/v1/email/mailboxes",json("POST",{domain:"mail-quota.example.com",prefix:"box5"},{"Idempotency-Key":"mail-quota-slot-00000006"}));
-  assert.equal(replay.status,200);
-  const quota=await request("/api/v1/email/quota");const q=await quota.json();
-  assert.equal(q.usedSlots,6);assert.equal(q.mailboxes,5);assert.equal(q.aliases,1);assert.equal(q.slotLimit,5);assert.equal(q.pointsBalance,0);
-  const other=await request("/api/v1/email/quota",{headers:{"x-test-user":"user-2"}});
-  assert.equal((await other.json()).usedSlots,0);
-});
-
-test("mailbox and alias records share five slots and an extra alias requires points",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
- const {request,server}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.managedDomains["shared-quota.example.com"]={domain:"shared-quota.example.com",userId:"user-1",status:"active"};});
- for(let i=0;i<4;i++){
-  const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"shared-quota.example.com",prefix:"box"+i},{"Idempotency-Key":"shared-box-slot-"+String(i).padStart(8,"0")}));
-  assert.equal(r.status,201);
- }
- const alias=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"info",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00001"}));
- assert.equal(alias.status,201);
- const denied=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"sales",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00002"}));
- assert.equal(denied.status,409);assert.equal((await denied.json()).requiredPoints,500);
- await server.locals.creditPoints("user-1",500,"test_seed","shared-alias-points");
- const allowed=await request("/api/v1/mail-routes",json("POST",{domain:"shared-quota.example.com",alias:"sales",target:"target@example.net"},{"Idempotency-Key":"shared-alias-slot-00003"}));
- assert.equal(allowed.status,201);
- const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.usedSlots,6);assert.equal(quota.mailboxes,4);assert.equal(quota.aliases,2);
-});
-
-test("mailbox and alias share the same five-slot allowance",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
- const {request,server}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.managedDomains["mixed-quota.example.com"]={domain:"mixed-quota.example.com",userId:"user-1",status:"active"};});
- for(let i=0;i<4;i++){
-  const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"mixed-quota.example.com",prefix:"box"+i},{"Idempotency-Key":"mixed-mail-slot-"+String(i).padStart(8,"0")}));
-  assert.equal(r.status,201);
- }
- const alias=await request("/api/v1/mail-routes",json("POST",{domain:"mixed-quota.example.com",alias:"contact",target:"target@example.net"},{"Idempotency-Key":"mixed-alias-slot-000001"}));
- assert.equal(alias.status,201);
- const blocked=await request("/api/v1/email/mailboxes",json("POST",{domain:"mixed-quota.example.com",prefix:"sixth"},{"Idempotency-Key":"mixed-mail-slot-0000005"}));
- assert.equal(blocked.status,409);
- const quota=await (await request("/api/v1/email/quota")).json();
- assert.equal(quota.usedSlots,5);assert.equal(quota.mailboxes,4);assert.equal(quota.aliases,1);
-});
-
-test("mail quota charges extra capacity in points and uses a 20 MB default",async t=>{
-  const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});
-  const {request,server}=await setup(t,{emailProvider});
-  await server.locals.mutate(st=>{st.managedDomains["capacity.example.com"]={domain:"capacity.example.com",userId:"user-1",status:"active"};});
-  await server.locals.creditPoints("user-1",2500,"test_seed","capacity-seed-points");
-  const r=await request("/api/v1/email/mailboxes",json("POST",{domain:"capacity.example.com",prefix:"large",capacityBytes:5368709120},{"Idempotency-Key":"mail-capacity-idempotency-01"}));
-  assert.equal(r.status,201);assert.equal((await r.json()).item.capacityBytes,5368709120);
-  const q=await (await request("/api/v1/email/quota")).json();
-  assert.equal(q.capacityAssignedBytes,5368709120);assert.equal(q.pointsBalance,0);
-});
-
 test("availability and account domain list work against Mock provider",async t=>{
   const {request}=await setup(t);
   const a=await request("/api/v1/domains/availability",json("POST",{domain:"available-test.com"}));
@@ -1213,15 +1116,6 @@ test("real transfer worker skips legacy pending records that were not explicitly
  assert.equal(calls,0);assert.equal(saved.status,"pending_review");
 });
 
-test("mail aliases are user-scoped, idempotent, domain-validated and never claim live delivery without mail infrastructure",async t=>{
- const {request,server}=await setup(t);
- await server.locals.mutate(st=>{st.claims["xn--rss322a.xn--fiqs8s"]={id:"idn-mail",userId:"user-1",domain:"xn--rss322a.xn--fiqs8s",status:"active",giftable:true,createdAt:new Date().toISOString()};});
- const body={domain:"xn--rss322a.xn--fiqs8s",alias:"info",target:"owner@example.net"},headers={"Idempotency-Key":"mail-route-idempotency-00001"};
- const created=await request("/api/v1/mail-routes",json("POST",body,headers));assert.equal(created.status,503);assert.equal((await created.json()).code,"MAIL_ROUTING_NOT_ENABLED");
- const own=await request("/api/v1/mail-routes");const ownData=await own.json();assert.equal(ownData.total,0);
- const foreign=await request("/api/v1/mail-routes",{headers:{"x-test-user":"user-2"}});assert.equal((await foreign.json()).total,0);
-});
-
 test("mail alias creation rejects frozen and unowned domains and reserved aliases",async t=>{
  const {request,server}=await setup(t);
  await server.locals.mutate(st=>{st.claims["frozen.lynli.me"]={id:"frozen-mail",userId:"user-1",domain:"frozen.lynli.me",status:"frozen",giftable:false};});
@@ -1232,31 +1126,6 @@ test("mail alias creation rejects frozen and unowned domains and reserved aliase
 });
 
 
-test("email status stays unconfigured by default and external binding never accepts a password",async t=>{
- const {request}=await setup(t);const s=await request('/api/v1/email/status');const d=await s.json();assert.equal(s.status,200);const webmail=await request('/mail');assert.equal(webmail.status,503);assert.equal((await webmail.json()).code,'MAIL_WEBMAIL_NOT_ENABLED');assert.equal(d.provider.mailboxEnabled,false);assert.equal(d.modes.external,false);
- const bind=await request('/api/v1/email/external/bind',json('POST',{email:'person@example.net',password:'not-accepted'}));assert.equal(bind.status,400);assert.equal((await bind.json()).code,'PLAINTEXT_PASSWORD_NOT_ACCEPTED');
- const probe=await request('/api/v1/email/test-delivery',json('POST',{}));assert.equal(probe.status,200);assert.equal((await probe.json()).success,false);
-});
-
-test("mock complete mailbox is user-scoped and domain freeze/restore changes its visible state",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock',EMAIL_WEBMAIL_URL:'https://mail.example.test',EMAIL_WEBMAIL_SSO_SECRET:'test-secret'});const {request,server}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.claims['owned.lynli.me']={id:'owned-mail',userId:'user-1',domain:'owned.lynli.me',status:'active',giftable:true};});
- const created=await request('/api/v1/email/mailboxes',json('POST',{domain:'owned.lynli.me',prefix:'hello',capacityBytes:20971520},{'Idempotency-Key':'owned-mailbox-idempotency-01'}));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.address,'hello@owned.lynli.me');
- const blockedSso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(blockedSso.status,404);await server.locals.mutate(st=>{st.managed.mailboxes[item.id].status='active';});const sso=await request('/api/v1/email/webmail/sso?mailbox='+encodeURIComponent(item.id));assert.equal(sso.status,200);assert.match((await sso.json()).url,/\/sso\?token=/);
- await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='frozen';st.claims['owned.lynli.me'].giftable=false;});let rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'frozen');assert.equal(emailProvider.mailboxes.get(item.id).status,'disabled');
- await server.locals.mutate(st=>{st.claims['owned.lynli.me'].status='active';st.claims['owned.lynli.me'].giftable=true;});rows=await request('/api/v1/email/records');assert.equal((await rows.json()).items[0].status,'active');assert.equal(emailProvider.mailboxes.get(item.id).status,'active');
-});
-
-
-test("mock alias provider writes once, supports pause/resume and removes the remote rule",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:'mock'});const {request,server}=await setup(t,{emailProvider});await server.locals.mutate(st=>{st.claims['alias.lynli.me']={id:'alias-domain',userId:'user-1',domain:'alias.lynli.me',status:'active',giftable:true};});
- const body={domain:'alias.lynli.me',alias:'team',target:'team@example.net'},key={'Idempotency-Key':'alias-provider-key-0001'};const created=await request('/api/v1/mail-routes',json('POST',body,key));assert.equal(created.status,201);const item=(await created.json()).item;assert.equal(item.mailServiceReady,true);assert.equal(emailProvider.aliases.size,1);
- const replay=await request('/api/v1/mail-routes',json('POST',body,key));assert.equal(replay.status,200);assert.equal(emailProvider.aliases.size,1);
- await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='frozen';st.claims['alias.lynli.me'].giftable=false;});let sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'frozen');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
- await server.locals.mutate(st=>{st.claims['alias.lynli.me'].status='active';st.claims['alias.lynli.me'].giftable=true;});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'pending_verification');assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');
- await server.locals.mutate(st=>{delete st.claims['alias.lynli.me'];});sync=await request('/api/v1/email/records');assert.equal((await sync.json()).items[0].status,'deleted');assert.equal([...emailProvider.aliases.values()][0].status,'disabled');
- await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'disabled'}));assert.equal([...emailProvider.aliases.values()][0].status,'disabled');await request('/api/v1/mail-routes/'+item.id,json('PATCH',{status:'pending_verification'}));assert.equal([...emailProvider.aliases.values()][0].status,'pending_verification');await request('/api/v1/mail-routes/'+item.id,json('DELETE',{}));assert.equal(emailProvider.aliases.size,0);
-});
 test("automation service pages return user-scoped real records and remain pending when capabilities are not enabled",async t=>{
  const {request,server}=await setup(t);
  await server.locals.mutate(st=>{
@@ -1289,17 +1158,11 @@ test("automation service pages return user-scoped real records and remain pendin
  assert.deepEqual(other.items.map(x=>x.id),["cert-2"]);
 });
 
-test("points catalogue exposes the four configurable default products and supports persisted JSON overrides",async t=>{
+test("points catalogue exposes only domain-duration products and supports persisted JSON overrides",async t=>{
  const {request,server}=await setup(t);
  const custom=[{id:"custom-domain",name:"自定义域名奖励",category:"other",points:120,rewardType:"claim_qualification",rewardValue:90,stock:8,limitPerUser:2,enabled:true,icon:"calendar-90",description:"自定义商品配置",sort:1}];
  await fs.writeFile(server.locals.pointsCatalogFile,JSON.stringify(custom));
  const r=await request("/api/v1/points/catalog"),d=await r.json();assert.equal(r.status,200);assert.deepEqual(d.products.map(x=>x.id),["custom-domain"]);assert.equal(d.products[0].points,120);
-});
-
-test("points catalogue defaults include domain duration, mailbox slot and monthly capacity products",async t=>{
- const {request}=await setup(t);const r=await request("/api/v1/points/catalog"),d=await r.json();assert.equal(r.status,200);
- assert.deepEqual(d.products.map(x=>[x.id,x.points,x.rewardType]),[["domain-90",300,"claim_qualification"],["domain-180",500,"claim_qualification"],["mail-slot-1",500,"mail_slot"],["mail-capacity-1gb",500,"mail_capacity"]]);
- assert.equal(d.products.find(x=>x.id==="mail-capacity-1gb").available,false);
 });
 
 test("points redemption rejects insufficient balance, handles concurrent requests once and isolates users",async t=>{
@@ -1319,22 +1182,6 @@ test("domain duration products deduct the exact configured points and issue 90/1
  const a=await request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":"domain-90-product-redeem-001"}));
  const b=await request("/api/v1/points/redeem",json("POST",{productId:"domain-180"},{"Idempotency-Key":"domain-180-product-redeem-001"}));assert.equal(a.status,201);assert.equal(b.status,201);
  const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),0);assert.deepEqual(data.users["user-1"].entitlements.map(x=>x.days),[90,180]);assert.equal(data.qualificationLedger.filter(x=>x.userId==="user-1"&&x.amount===1).length,2);
-});
-
-test("monthly 1GB capacity redemption updates the selected mailbox, records expiry and synchronizes provider",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});emailProvider.mailboxes.set("market-mailbox-1",{id:"market-mailbox-1",domain:"mail.example.com",prefix:"box",address:"box@mail.example.com",status:"active",capacityBytes:1073741824});const {request,server,dataFile}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.managed.mailboxes["market-mailbox-1"]={id:"market-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824};});
- await server.locals.creditPoints("user-1",500,"test_seed","capacity-market-seed");
- const r=await request("/api/v1/points/redeem",json("POST",{productId:"mail-capacity-1gb",mailboxId:"market-mailbox-1"},{"Idempotency-Key":"capacity-market-redeem-0001"}));assert.equal(r.status,201);
- const data=JSON.parse(await fs.readFile(dataFile,"utf8"));const mailbox=data.managed.mailboxes["market-mailbox-1"],redemption=data.pointsRedemptions[0];assert.equal(mailbox.capacityBytes,2147483648);assert.ok(Date.parse(mailbox.capacityExpiresAt)>Date.now());assert.equal(redemption.reward.providerSynced,true);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),0);
-});
-
-test("failed capacity fulfillment rolls back the reward, restores points and records a neutral failure",async t=>{
- const emailProvider=new EmailProvider({EMAIL_PROVIDER_MODE:"mock"});emailProvider.updateMailboxCapacity=async()=>{throw new Error("provider unavailable");};const {request,server,dataFile}=await setup(t,{emailProvider});
- await server.locals.mutate(st=>{st.managed.mailboxes["rollback-mailbox-1"]={id:"rollback-mailbox-1",userId:"user-1",domain:"mail.example.com",address:"box@mail.example.com",status:"active",capacityBytes:1073741824,capacityExpiresAt:"2027-01-01T00:00:00.000Z"};});
- await server.locals.creditPoints("user-1",500,"test_seed","capacity-rollback-seed");
- const r=await request("/api/v1/points/redeem",json("POST",{productId:"mail-capacity-1gb",mailboxId:"rollback-mailbox-1"},{"Idempotency-Key":"capacity-market-rollback-0001"}));assert.equal(r.status,503);assert.equal((await r.json()).message,"权益暂未生效，积分已退回，请稍后重试。");
- const data=JSON.parse(await fs.readFile(dataFile,"utf8"));assert.equal(data.managed.mailboxes["rollback-mailbox-1"].capacityBytes,1073741824);assert.equal(data.managed.mailboxes["rollback-mailbox-1"].capacityExpiresAt,"2027-01-01T00:00:00.000Z");assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1").reduce((n,x)=>n+x.amount,0),500);assert.equal(data.pointsRedemptions[0].status,"failed");assert.equal(data.pointsLedger.filter(x=>x.redemptionId===data.pointsRedemptions[0].id&&x.amount>0).length,1);
 });
 
 test("points ledger, redemption and check-in records are user-scoped and searchable",async t=>{
@@ -1366,28 +1213,6 @@ test("static-site dashboard APIs expose capabilities, upload real HTML and scope
  assert.equal(other.status,404);
 });
 
-
-test("self-hosted mail API exposes authenticated quota, enforces send idempotency and issues no free API key",async t=>{
- const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-mail-api-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- let ownershipToken="";const dnsLookup={resolve4:async()=>["209.33.161.100"],resolveTxt:async name=>name==="_qtdns-mail-verify.example.com"?(ownershipToken?[[ownershipToken]]:[]):name==="lynli.me"||name==="example.com"?[["v=spf1 include:spf.qiye.aliyun.com ip4:209.33.161.100 -all"]]:name==="mail._domainkey.lynli.me"||name==="mail._domainkey.example.com"?[["v=DKIM1; k=rsa; p=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="]]:name==="_dmarc.lynli.me"||name==="_dmarc.example.com"?[["v=DMARC1; p=none;"]]:[],reverse:async()=>["mail.lynli.me"]};
- const publicKeyFile=path.join(dir,"mail.txt");await fs.writeFile(publicKeyFile,'p=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=');let sends=0;
- const mailService=createMailService({stateFile:path.join(dir,"mail-state.json"),publicKeyFile,dnsLookup,egressProbe:async()=>true,localSmtpProbe:async()=>true,smtpSend:async()=>{sends++;return {queueId:"QMAIL123",accepted:["recipient@example.com"],rejected:[]};}});
- const {request}=await setup(t,{mailService});
- const status=await request("/api/v1/mail/status"),snapshot=await status.json();assert.equal(status.status,200);assert.equal(snapshot.plan.id,"free");assert.equal(snapshot.quota.dailyLimit,100);assert.equal(snapshot.ready,false);assert.equal(snapshot.sendReady,false);assert.equal(snapshot.channelStatus,"self_host_smtp_receipt_pending");
- const key="mail-api-idempotency-0001",payload={from:"noreply@lynli.me",to:"recipient@example.com",subject:"hello",text:"body"};
- const first=await request("/api/v1/mail/send",json("POST",payload,{"Idempotency-Key":key}));assert.equal(first.status,200);const firstBody=await first.json();assert.equal(firstBody.record.queueId,"QMAIL123");assert.equal(firstBody.record.deliveryStage,"local_queue_accepted");const readyAfterReceipt=await request("/api/v1/mail/status");const afterQueue=await readyAfterReceipt.json();assert.equal(afterQueue.sendReady,false);assert.equal(afterQueue.channelStatus,"self_host_smtp_relay_receipt_pending");assert.equal(afterQueue.channels.self_host_smtp.diagnostics.deliveryStage,"local_queue_accepted");
- const second=await request("/api/v1/mail/send",json("POST",payload,{"Idempotency-Key":key}));assert.equal(second.status,200);assert.equal((await second.json()).replayed,true);assert.equal(sends,1);
- const apiKey=await request("/api/v1/mail/api-keys",json("POST",{}));assert.equal(apiKey.status,403);assert.equal((await apiKey.json()).code,"MAIL_API_KEY_PLAN_REQUIRED");
- await mailService.setPlan("user-1","basic");
- const bound=await request("/api/v1/mail/domains",json("POST",{domain:"example.com"}));assert.equal(bound.status,201);const boundItem=(await bound.json()).item;assert.equal(boundItem.status,"ownership_pending");assert.equal(boundItem.txtName,"_qtdns-mail-verify");ownershipToken=boundItem.txtValue;
- const pending=await request("/api/v1/mail/domains/verify",json("POST",{domain:"example.com"}));assert.equal(pending.status,200);assert.equal((await pending.json()).item.ownershipVerified,true);
- const domains=await request("/api/v1/mail/domains"),domainItems=(await domains.json()).items;assert.equal(domainItems[0].status,"verified");assert.equal(domainItems[0].requiredRecords.length,4);
- const customSend=await request("/api/v1/mail/send",json("POST",{...payload,from:"notice@example.com"},{"Idempotency-Key":"mail-api-custom-domain-001"}));assert.equal(customSend.status,200);assert.equal((await customSend.json()).record.accepted,true);
- const issued=await mailService.issueApiKey("user-1");
- const bearerStatus=await request("/api/v1/mail/status",{headers:{Authorization:"Bearer "+issued.key}});assert.equal(bearerStatus.status,200);assert.equal((await bearerStatus.json()).plan.id,"basic");
- const bearerSend=await request("/api/v1/mail/send",json("POST",{...payload},{Authorization:"Bearer "+issued.key,"Idempotency-Key":"mail-api-bearer-idempotency-01"}));assert.equal(bearerSend.status,200);assert.equal((await bearerSend.json()).record.accepted,true);
- const testSend=await request("/api/v1/mail/test",json("POST",{...payload,subject:"test"},{"Idempotency-Key":"mail-api-test-idempotency-001"}));assert.equal(testSend.status,200);assert.equal((await testSend.json()).test,true);assert.equal(sends,4);
-});
 
 test("SafeW users can bind a verified notification email and receive event-based delivery records",async t=>{
  const sent=[];
