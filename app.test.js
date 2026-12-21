@@ -511,46 +511,32 @@ test("points records have type and status filters, success result actions and 44
  assert.ok(css.includes(".points-rules summary{display:flex;min-height:48px"));
 });
 
-test("group check-in card keeps only the daily points hint and removes repeated fallback copy",()=>{
+test("check-in is bot-only and the website entry redirects users to the official bot",()=>{
  assert.ok(html.includes('id="officialCheckinLink"'));
- assert.ok(html.includes('type="button" id="officialCheckinLink"'));
+ assert.ok(html.includes('id="officialCheckinLink">前往机器人签到'));
  assert.ok(html.includes('每日限一次 · +10 积分'));
- const card=html.slice(html.indexOf('id="benefitsPanel"'),html.indexOf('</section>',html.indexOf('id="benefitsPanel"')));
- const opener=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/)?.[0]||"";
- for(const phrase of ["私聊、非指定群无效","以群内机器人记录为准"])assert.equal(card.includes(phrase),false,"redundant check-in card copy remains: "+phrase);
- for(const phrase of ["当前客户端未提供群导航能力","发送“官方群入口”获取平台内邀请","qingtian_"+"boss"])assert.equal(opener.includes(phrase),false,"redundant navigation fallback remains: "+phrase);
- // The customer-service handle is intentionally present in the My help section, not the check-in card. assert.ok(app.includes("官方客服：qingtian_"+"boss"));
- assert.ok(config.includes('QTDNS_OFFICIAL_GROUP_URL'));
- assert.ok(server.includes('/api/v1/public/config'));
- assert.equal(html.includes('copyCheckinCommand'),false);
- assert.equal(app.includes('copyCheckinCommand'),false);
+ assert.ok(app.includes('https://sfw.bar/QTDNSbot'));
+ assert.ok(app.includes('bot check-in navigation'));
  assert.equal(app.includes('writeText("/checkin")'),false);
- assert.ok(app.includes('openSafeWLink(url)'));
- assert.ok(app.includes('sfw\\.bar'));
- assert.equal(app.includes('t\\.me'),false);
- assert.equal(app.includes('openLink('),false);
+ assert.ok(server.includes('p==="/api/v1/bot/webhook"'));
+ assert.ok(server.includes('x-telegram-bot-api-secret-token'));
 });
-
-test("SafeW check-in click opens the configured invite with the in-app SDK method",async()=>{
- const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let opened="",requested="",external=0,prevented=false;
- const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)({openSafeWLink:url=>{opened=url;},openLink:()=>external++},async path=>{requested=path;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},()=>{},{});
- await fn({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(requested,"/api/v1/public/config");assert.equal(opened,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(external,0);
+test("check-in navigation opens the bot instead of awarding points on the site",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/)?.[0];assert.ok(source);
+ let opened="",copied="",prevented=false;
+ const fn=new Function("safeW","notifySdkError","toast","navigator","window",`return (${source})`)(
+  {openSafeWLink:url=>{opened=url;}},()=>{},()=>{}, {clipboard:{writeText:async value=>{copied=value;}}}, {open:url=>{opened=url;}}
+ );
+ await fn({preventDefault(){prevented=true;}});
+ assert.equal(prevented,true);assert.equal(opened,"https://sfw.bar/QTDNSbot");assert.equal(copied,"");
 });
-
-test("SafeW check-in falls back to copying the configured group invite without bot guidance",async()=>{
- const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",copied="",requests=0;
- const nav={clipboard:{writeText:async value=>{copied=value;}}};
- const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)(null,async()=>{requests++;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},x=>{message=x;},nav);
- await fn({preventDefault(){}});assert.equal(requests,1);assert.equal(copied,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(message,"群链接已复制");assert.equal(message.includes("平台客服入口"),false);
+test("check-in navigation has a copy fallback that still points only to the bot",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/)?.[0];assert.ok(source);
+ let message="",copied="";
+ const fn=new Function("safeW","notifySdkError","toast","navigator","window",`return (${source})`)(null,()=>{},x=>{message=x;},{clipboard:{writeText:async value=>{copied=value;}}},{open:()=>{}});
+ await fn({preventDefault(){}});
+ assert.equal(copied,"https://sfw.bar/QTDNSbot");assert.equal(message,"机器人入口已复制，请前往机器人签到");
 });
-
-test("SafeW SDK navigation failure copies the invite as a minimal fallback",async()=>{
- const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",copied="";
- const nav={clipboard:{writeText:async value=>{copied=value;}}};
- const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)({openSafeWLink(){throw new Error("native navigation unavailable");}},async()=>({officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"}),()=>{},x=>{message=x;},nav);
- await fn({preventDefault(){}});assert.equal(copied,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(message,"群链接已复制");
-});
-
 test("SSL console exposes working staging, production-gated issuance, diagnosis and searchable records",()=>{
  for(const marker of ['ssl-metric-grid','sslIssuedCount','sslPendingCount','sslExpiringCount','sslRenewCount','sslApplyOpen','sslStagingRun','sslProductionRun','sslDomainSelect','sslStatusFilter','sslDetailDialog','sslDiagnose','sslRules'])assert.ok(ssl.includes(marker),"missing "+marker);
  assert.ok(ssl.includes('/api/v1/automation/ssl'));
