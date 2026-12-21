@@ -8,6 +8,8 @@
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
 <link rel="stylesheet" href="./styles.css?v=87">
 <link rel="stylesheet" href="./assets/auth-ui-tweaks.css?v=2">
+<link rel="stylesheet" href="./assets/account-profile.css?v=1">
+<link rel="stylesheet" href="./assets/developer-console.css?v=1">
 <link rel="stylesheet" href="./cloud-console.css?v=12"><link rel="stylesheet" href="./assets/storage-monitor-enhancements.css?v=1"><link rel="stylesheet" href="./storage-console.css?v=2"><link rel="stylesheet" href="./ssl-console.css?v=1">
 <script type="importmap">{"imports":{"xgplayer":"https://esm.sh/xgplayer@3.0.27?bundle"}}</script>
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
@@ -122,6 +124,8 @@
 <button type="button" data-service="monitoring"><span class="shortcut-icon shortcut-icon--monitoring"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 17h5l3-8 5 15 3-9h8"/><circle cx="16" cy="16" r="13"/></svg></span><b>监控告警</b><small>域名、解析、证书与站点异常提醒</small></button>
 <button type="button" data-service="storage"><span class="shortcut-icon shortcut-icon--sites"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><ellipse cx="16" cy="7" rx="11" ry="4"/><path d="M5 7v18c0 2.2 4.9 4 11 4s11-1.8 11-4V7M5 16c0 2.2 4.9 4 11 4s11-1.8 11-4"/></svg></span><b>对象存储</b><small>空间、容量、流量与域名绑定</small></button>
 <button type="button" data-service="servers"><span class="shortcut-icon shortcut-icon--sites"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="5" y="4" width="22" height="8" rx="2"/><rect x="5" y="20" width="22" height="8" rx="2"/><path d="M9 8h.1M9 24h.1M14 8h8M14 24h8M16 12v8"/></svg></span><b>云服务器</b><small>规格、区域、实例与能力管理</small></button>
+<button type="button" data-go="developer"><span class="shortcut-icon shortcut-icon--sites"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="m11 8-8 8 8 8M21 8l8 8-8 8M18 5l-4 22"/></svg></span><b>API 网关</b><small>统一接口与开发者文档</small></button>
+<button type="button" data-go="redeem"><span class="shortcut-icon shortcut-icon--gift"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M5 14h22v14H5zM3.5 9.5h25v5h-25zM16 9.5v18"/></svg></span><b>兑换码</b><small>兑换活动权益与站内商品</small></button>
 </div>
 <section class="home-status" aria-label="资产概览"><div class="home-status-heading"><h2>资产概览</h2><span>当前账号</span></div><div class="home-status-grid"><button type="button" data-go="domains"><small>我的二级域名 / 正式域名</small><b id="homeDomainAssetCount">0</b></button><button type="button" data-service="orders"><small>最近订单 / 领取记录</small><b id="homeOrderAssetCount">0</b></button></div></section>
 <section class="home-status" aria-label="通知与提醒"><div class="home-status-heading"><h2>通知与提醒</h2><button class="text-button" type="button" id="refreshHomeNotices">刷新</button></div><div id="homeNoticeList" class="commerce-list"><div class="empty-card"><div class="empty-icon">♧</div><b>暂无消息</b></div></div></section>
@@ -255,7 +259,9 @@
 </div>
 <section class="legal-footer legal-footer-me"><p class="legal-safety">晴天域礼为你提供域名、DNS 与相关数字服务。请遵守适用法律法规及平台服务规则。</p><div class="legal-links"><button type="button" data-legal="terms">服务协议</button><span>·</span><button type="button" data-legal="privacy">隐私政策</button><span>·</span><button type="button" data-legal="contact">联系客服</button></div><p class="me-site-link"><a href="https://dns.lynli.me" target="_blank" rel="noopener">dns.lynli.me</a><span>客服 qingtian_boss</span></p></section>
 </section>
-<section class="page" id="page-ai" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" id="aiBackButton" data-back="true">‹ 返回首页</button></div><div class="page-title"><span>晴天智能</span><h1>QT AI</h1><p>智能问答、算力用量与调用记录。</p></div><div id="aiContent" class="service-page-content"></div></section></main>
+<section class="page" id="page-ai" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" id="aiBackButton" data-back="true">‹ 返回首页</button></div><div class="page-title"><span>晴天智能</span><h1>QT AI</h1><p>智能问答、算力用量与调用记录。</p></div><div id="aiContent" class="service-page-content"></div></section>
+<section class="page" id="page-developer" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" data-back="true">‹ 返回首页</button></div><div class="page-title"><span>开发者中心</span><h1>统一 API 网关</h1><p>根据账户已开通的产品自动授予对应 API 权限。</p></div><div id="developerContent" class="service-page-content"></div></section>
+<section class="page" id="page-redeem" aria-hidden="true"><div class="page-back-row"><button type="button" class="back-link" data-back="true">‹ 返回首页</button></div><div class="page-title"><span>活动与福利</span><h1>兑换码</h1><p>输入活动兑换码，领取晴天域礼已开放的站内权益。</p></div><section class="redeem-code-panel"><form id="redeemCodeForm"><input id="redeemCodeInput" maxlength="32" autocomplete="off" placeholder="请输入 16 位兑换码" aria-label="兑换码"><button id="redeemCodeSubmit" type="submit">立即兑换</button></form><p id="redeemCodeStatus" role="status" aria-live="polite">兑换结果以账户权益记录为准；每个兑换码按活动规则限次使用。</p></section></section></main>
 <nav class="tabbar" hidden aria-label="底部导航">
 <button class="tab active" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>首页</span></button>
 <button class="tab" data-tab="domains"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg><span>域名</span></button>
@@ -292,7 +298,11 @@
 <script src="./cloud-console.js?v=14"></script>
 <script src="./static-sites-dashboard.js?v=6"></script>
 <script src="./assets/monitoring-console.js?v=1"></script>
-<script src="./app.js?v=108"></script>
+<script src="./app.js?v=109"></script>
+<script src="./assets/home-promotions.js?v=1"></script>
+<script src="./assets/account-profile.js?v=1"></script>
+<script src="./assets/developer-console.js?v=1"></script>
+<script src="./assets/redeem-code.js?v=1"></script>
 <script src="./assets/storage-cast.js?v=1"></script>
 <script src="./assets/storage-media-console.js?v=2"></script>
 <script src="./assets/storage-management-console.js?v=1"></script>
