@@ -64,7 +64,7 @@ function plainText(payload) {
   ].filter(Boolean).join('\n');
 }
 
-function createTransactionalMailService({ read, mutate, transport = null, from = BRAND.from, clock = () => new Date(), codeGenerator = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0') }) {
+function createTransactionalMailService({ read, mutate, transport = null, from = "", clock = () => new Date(), codeGenerator = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0') }) {
   if (typeof read !== 'function' || typeof mutate !== 'function') throw new TypeError('READ_AND_MUTATE_REQUIRED');
   const now = () => clock().getTime();
   const iso = () => clock().toISOString();
