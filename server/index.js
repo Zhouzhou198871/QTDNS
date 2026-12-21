@@ -111,15 +111,13 @@ function createApiServer(options = {}) {
   const emailProvider = options.emailProvider || createEmailProvider(env, options.fetchImpl || fetch);
   const transactionalMailProvider = emailProvider.mode;
   const transactionalMailTransport = options.transactionalMailTransport || {
-    channel: transactionalMailProvider === "resend" ? "resend_api" : "transactional_api",
+    channel: transactionalMailProvider === "resend" ? "resend_api" : "unconfigured",
     status: async () => {
       if (transactionalMailProvider === "resend") {
         const result = await emailProvider.probeResend(true);
         return { ready: result.verified, sendReady: result.verified, domainVerified: result.verified, channel: "resend_api", sendingDomain: result.domain };
       }
-      if (transactionalMailProvider !== "api" || !emailProvider.ready) return { ready: false, sendReady: false, channel: "unconfigured" };
-      try { const health = await emailProvider.request("/health"); return { ready: health.sendReady === true, sendReady: health.sendReady === true, channel: "transactional_api" }; }
-      catch { return { ready: false, sendReady: false, channel: "transactional_api" }; }
+      return { ready: false, sendReady: false, channel: "unconfigured" };
     },
     send: message => emailProvider.sendTransactional(message)
   };
