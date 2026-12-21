@@ -36,13 +36,19 @@ test('managed-mail migration removes only product state and preserves notificati
     ],
     pointsRedemptions: [
       { id: 'red-domain', productId: 'domain-90', rewardType: 'claim_qualification' },
-      { id: 'red-mail', productId: 'mail-capacity-1gb', rewardType: 'mail_capacity' }
+      { id: 'red-mail', productId: 'mail-capacity-1gb', rewardType: 'mail_capacity' },
+      { id: 'red-mail-legacy', productId: 'mail-slot-1', rewardType: 'other' }
     ]
   };
   await fs.writeFile(file, JSON.stringify(original, null, 2));
+  const originalStat = await fs.stat(file);
   const result = spawnSync(process.execPath, [migration, '--state-file', file, '--apply'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const migrated = JSON.parse(await fs.readFile(file, 'utf8'));
+  const migratedStat = await fs.stat(file);
+  assert.equal(migratedStat.uid, originalStat.uid);
+  assert.equal(migratedStat.gid, originalStat.gid);
+  assert.equal(migratedStat.mode & 0o777, originalStat.mode & 0o777);
   assert.equal(Object.hasOwn(migrated.managed, 'mailboxes'), false);
   assert.equal(Object.hasOwn(migrated.managed, 'mailRoutes'), false);
   assert.deepEqual(migrated.managed.instances, original.managed.instances);
