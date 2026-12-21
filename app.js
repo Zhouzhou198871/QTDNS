@@ -442,7 +442,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
   }
 
   const hasAccountSession = () => Boolean((safeW && safeW.initData) || browserUser);
-  $("#openRechargeEntry")?.addEventListener("click", () => toast("充值入口已添加；当前网站尚未接入可验证的真实充值接口，暂不能收款。"));
+  $("#openRechargeEntry")?.addEventListener("click", () => toast("充值入口已添加；目前暂未开通真实充值，暂不能收款。"));
   function activateBrowserUser(user) {
     if (!user || typeof user !== "object") return false;
     browserUser = user;
