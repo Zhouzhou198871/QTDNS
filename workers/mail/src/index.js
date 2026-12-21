@@ -178,7 +178,7 @@ async function handleApi(req,env,url){
   const sending=(String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));
   const receiving=(String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean));
   let receiveReceiptReady=false;try{const received=await env.MAIL_DB.prepare("SELECT received_at,message_id FROM messages WHERE direction='received' AND message_id IS NOT NULL AND message_id<>'' ORDER BY received_at DESC LIMIT 1").first();receiveReceiptReady=Boolean(received?.received_at&&received?.message_id&&Date.now()-Date.parse(received.received_at)<86400000);}catch{}
-  const sendConfigured=Boolean(env.EMAIL&&env.MAIL_FROM_DOMAIN&&env.MAIL_SENDING_DOMAIN_VERIFIED==='true'&&sending.includes(String(env.MAIL_FROM_DOMAIN).toLowerCase()));
+  const sendConfigured=Boolean(env.MAIL_OUTBOUND_ENABLED==='true'&&env.EMAIL&&env.MAIL_FROM_DOMAIN&&env.MAIL_SENDING_DOMAIN_VERIFIED==='true'&&sending.includes(String(env.MAIL_FROM_DOMAIN).toLowerCase()));
   const receiveConfigured=Boolean(dbReady&&env.MAIL_RECEIVING_ROUTING_VERIFIED==='true'&&receiving.length>0);return json({status:'ok',dbReady,mailStoreReady:dbReady,attachmentsReady:r2Ready,sendConfigured,sendReady:false,receiveConfigured,receiveReady:receiveConfigured&&receiveReceiptReady,lastDeliveryReceiptAt:false,lastReceiveReceiptAt:receiveReceiptReady});
  }
  if(url.pathname==='/sso/nonce'&&req.method==='POST'){
@@ -191,6 +191,7 @@ async function handleApi(req,env,url){
  }
  if(!await apiAuth(req,env))return json({message:'服务暂不可用'},400+1);
  if(url.pathname==='/health/delivery-test'&&req.method==='POST'){
+  if(env.MAIL_OUTBOUND_ENABLED!=='true'||!env.EMAIL)return json({success:false,reason:'OUTBOUND_CHANNEL_DISABLED',message:'发信服务暂不可用。'},503);
   const b=await req.json().catch(()=>({})),recipient=String(b.recipient||env.MAIL_TEST_RECIPIENT||'').toLowerCase();if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!env.MAIL_FROM_DOMAIN||!recipient||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return json({tested:false,success:false,reason:'尚未配置受控收发验证邮箱'},503);
   const id=crypto.randomUUID();
   await env.MAIL_DB.prepare('INSERT INTO delivery_probes(id,recipient) VALUES(?,?)').bind(id,recipient).run();
@@ -201,6 +202,7 @@ async function handleApi(req,env,url){
  if(probe&&req.method==='GET'){const row=await env.MAIL_DB.prepare('SELECT sent_at,received_at,send_message_id FROM delivery_probes WHERE id=?').bind(probe[1]).first();if(!row)return json({message:'验证记录不存在'},404);const sendConfirmed=Boolean(row.sent_at&&row.send_message_id),received=Boolean(row.received_at);return json({tested:true,success:sendConfirmed&&received,sendConfirmed,received,sent:Boolean(row.sent_at),receivedAt:row.received_at||null,messageId:row.send_message_id||null});}
 
  if(url.pathname==='/send'&&req.method==='POST'){
+  if(env.MAIL_OUTBOUND_ENABLED!=='true'||!env.EMAIL)return json({success:false,reason:'OUTBOUND_CHANNEL_DISABLED',message:'发信服务暂不可用。'},503);
   const b=await req.json().catch(()=>({})),from=String(b.from||'').trim().toLowerCase(),to=String(b.to||'').trim().toLowerCase(),subject=String(b.subject||''),text=String(b.text||''),html=String(b.html||'');
   const allowed=String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!allowed.includes(from.split('@')[1])||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)||!subject||(!text&&!html))return json({success:false,message:'发送内容或发件域名未通过验证'},400);
@@ -213,13 +215,12 @@ async function handleApi(req,env,url){
   return json({mailboxCount:Number(boxes?.mailbox_count||0),capacityBytes:Number(boxes?.capacity_bytes||0),usedBytes:Number(usage?.used_bytes||0)});
  }
  if(url.pathname==='/mailboxes'&&req.method==='POST'){
-  if(!env.MAIL_DB||!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true')return json({message:'完整邮箱暂未启用，服务验证完成后即可创建。'},503);
+  if(!env.MAIL_DB||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true')return json({message:'收件服务暂未就绪，完成验证后即可创建邮箱。'},503);
   const b=await req.json(),domain=String(b.domain||'').toLowerCase(),prefix=String(b.prefix||'').toLowerCase(),userRef=String(b.userRef||'');
   if(!userRef||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(domain)||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(prefix)||['root','abuse','webmaster','support','hostmaster','mailer-daemon'].includes(prefix))return json({message:'邮箱信息无效'},400);
   const allowed=String(env.MAIL_ALLOWED_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
-  const sending=String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   const receiving=String(env.MAIL_RECEIVING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
-  if(!allowed.includes(domain)||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!sending.includes(domain)||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true'||!receiving.includes(domain))return json({message:'该域名的邮件收发服务暂未启用'},503);
+  if(!allowed.includes(domain)||env.MAIL_RECEIVING_ROUTING_VERIFIED!=='true'||!receiving.includes(domain))return json({message:'该域名的收件服务暂未启用'},503);
   const address=prefix+'@'+domain,exists=await env.MAIL_DB.prepare('SELECT id FROM mailboxes WHERE address=?').bind(address).first();if(exists)return json({message:'邮箱地址已存在'},409);
   const id=crypto.randomUUID(),password=random(18),hash=await passwordHash(password),capacity=Math.max(Number(env.MAIL_DEFAULT_CAPACITY_BYTES)||20971520,Math.min(Number(b.capacityBytes)||Number(env.MAIL_DEFAULT_CAPACITY_BYTES)||20971520,10737418240));
   await env.MAIL_DB.prepare('INSERT INTO mailboxes(id,user_ref,address,domain,prefix,password_hash,status,capacity_bytes,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,userRef,address,domain,prefix,hash,'active',capacity,now(),now()).run();
@@ -309,6 +310,7 @@ async function handleWebmail(req,env,url){
   return new Response(obj.body,{headers:{'content-type':a.content_type,'content-disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(a.filename),'cache-control':'private, no-store'}});
  }
  if(url.pathname==='/webmail/api/send'&&req.method==='POST'){
+  if(env.MAIL_OUTBOUND_ENABLED!=='true'||!env.EMAIL)return json({success:false,reason:'OUTBOUND_CHANNEL_DISABLED',message:'发信服务暂不可用。'},503);
   const b=await req.json(),to=String(b.to||''),subject=String(b.subject||''),text=String(b.text||'');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)||!subject||!text)return json({message:'请检查收件人、主题和正文'},400);
   if(!env.EMAIL||env.MAIL_SENDING_DOMAIN_VERIFIED!=='true'||!env.MAIL_FROM_DOMAIN||!String(env.MAIL_SENDING_DOMAINS||'').split(',').map(x=>x.trim().toLowerCase()).includes(String(user.address.split('@')[1]).toLowerCase()))return json({message:'发信服务暂未启用'},503);
   const attachments=(b.attachments||[]).slice(0,5);
