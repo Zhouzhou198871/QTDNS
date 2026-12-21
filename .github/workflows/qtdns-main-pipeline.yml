@@ -52,8 +52,6 @@ jobs:
       - name: Test deployment dirty-file policy
         run: node --test ops/github-deploy/dirty-file-policy.test.js
 
-      - name: Run frontend tests
-        run: node --test app.test.js
 
   server-tests:
     name: Server unit tests
@@ -71,8 +69,8 @@ jobs:
         with:
           node-version: 22.19.0
 
-      - name: Run server tests
-        run: node --test server/*.test.js
+      - name: Run core tests
+        run: npm run test:core
 
   mail-worker-tests:
     name: Mail Worker unit tests
