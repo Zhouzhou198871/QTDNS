@@ -17,7 +17,7 @@ test('Resend transport verifies sender domain and confirms accepted message', as
     return { ok: true, json: async () => ({ id: 'email-123' }) };
   };
   const provider = new EmailProvider({ TRANSACTIONAL_MAIL_PROVIDER: 'resend', RESEND_API_KEY: 'test-key', RESEND_SENDING_DOMAIN: 'example.com' }, fetchImpl);
-  const result = await provider.sendTransactional({ from: 'Boss@example.com', to: 'person@example.net', subject: 'Test', text: 'hello' });
+  const result = await provider.sendTransactional({ from: 'no-reply@example.com', to: 'person@example.net', subject: 'Test', text: 'hello' });
   assert.equal(result.accepted, true);
   assert.equal(result.queueId, 'email-123');
   assert.equal(calls.length, 2);
@@ -27,7 +27,7 @@ test('Resend transport verifies sender domain and confirms accepted message', as
 test('Resend rejects unverified domain and sender mismatch', async () => {
   const fetchImpl = async url => ({ ok: true, json: async () => ({ data: [{ name: 'example.com', status: 'pending' }] }) });
   const provider = new EmailProvider({ TRANSACTIONAL_MAIL_PROVIDER: 'resend', RESEND_API_KEY: 'test-key', RESEND_SENDING_DOMAIN: 'example.com' }, fetchImpl);
-  await assert.rejects(() => provider.sendTransactional({ from: 'Boss@example.com', to: 'person@example.net' }), error => error.message === 'RESEND_SENDING_DOMAIN_NOT_VERIFIED');
+  await assert.rejects(() => provider.sendTransactional({ from: 'no-reply@example.com', to: 'person@example.net' }), error => error.message === 'RESEND_SENDING_DOMAIN_NOT_VERIFIED');
 });
 
 test('only the explicit Resend provider is accepted for outbound mail', async () => {
