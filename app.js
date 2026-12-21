@@ -1,4 +1,4 @@
-/* QT DNS asset build: 2026.12.21-domain-asset-center-1 */
+/* QT DNS asset build: 2026.12.21-storage-monitoring-integration1 */
 window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-monitoring-integration1";
 (() => {
   const $ = (selector) => document.querySelector(selector);
