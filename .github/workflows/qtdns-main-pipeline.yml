@@ -300,7 +300,7 @@ jobs:
               esac
             fi
             if [ -z "$error_code" ]; then
-              node_code="$(printf '%s' "$error_text" | grep -oE '\\b(E[A-Z]+|ERR_[A-Z0-9_]+)\\b' | head -n 1 || true)"
+              node_code="$(printf '%s' "$error_text" | grep -oE 'E[A-Z]+|ERR_[A-Z0-9_]+' | head -n 1 || true)"
               if [ -n "$node_code" ]; then
                 error_code="$node_code"
               else
@@ -321,9 +321,9 @@ jobs:
               fi
             fi
             if [ -z "$rollback" ]; then
-              rollback="$(printf '%s' "$error_text" | sed -nE 's/.*rollback=(true|false).*/\1/p')"
+              rollback="$(python3 -c 'import re,sys; m=re.search("rollback=(true|false)",sys.argv[1]); print(m.group(1) if m else "")' "$error_text")"
             fi
-            safe_message="$(python3 -c 'import re,sys; s=sys.argv[1].replace(chr(10)," ").replace(chr(13)," "); s=re.sub(r"(?i)authorization\s*[:=]\s*bearer\s+\S+","authorization: [redacted]",s); s=re.sub(r"(?i)(token|secret|password|api[_ -]?key)(\s*[:=]\s*)\S+",r"\1\2[redacted]",s); s=re.sub(r"/[^\s,;\"]+","[server-path]",s); s=re.sub(r"\s+"," ",s).strip(); print(s[:320])' "$error_text")"
+            safe_message="$(python3 -c 'import re,sys; s=sys.argv[1].replace(chr(10)," ").replace(chr(13)," "); s=re.sub("(?i)(authorization|token|secret|password|api[_ -]?key)([:= ]+)[^ ]+",lambda m:m.group(1)+m.group(2)+"[redacted]",s); s=re.sub(r"/[^ ,;]+","[server-path]",s); s=" ".join(s.split()); print(s[:320])' "$error_text")"
             [ -n "$safe_message" ] || safe_message="接收端未返回可识别的错误详情。"
             echo "DEPLOY_ERROR_STAGE=$stage"
             echo "DEPLOY_ERROR_CODE=$error_code"
