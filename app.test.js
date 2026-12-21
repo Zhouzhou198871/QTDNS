@@ -732,10 +732,11 @@ test("object storage and host monitoring assets are loaded in dependency order",
 
 
 test("homepage promotions expose five destinations including direct SafeW community links",()=>{
+ assert.ok(!html.includes(String.fromCharCode(92)+"n<section class=\"home-hero\""),"homepage must not render a literal escaped newline before the hero");
  const promo=fs.readFileSync("assets/home-promotions.js","utf8");
  for(const text of ["好域名 触手可及","高性能云服务器","对象存储","DNS 官方交流群","爱搜 🔍 万能搜索神器","https://sfw.bar/DNSJLQ","https://sfw.bar/loveso"])assert.ok(promo.includes(text));
- assert.ok(html.includes('src="./assets/home-promotions.js?v=3"'));
- assert.ok(html.includes('src="./assets/home-promos-image.js?v=1"'));assert.ok(fs.readFileSync("assets/home-promos-image.js","utf8").includes("data:image/gif;base64,"));
+ assert.ok(html.includes('src="./assets/home-promotions.js?v=4"'));
+ for(const name of ["domain","server","storage","group","search"]){const gif=fs.readFileSync(`assets/home-promo-${name}.gif`);assert.equal(gif.subarray(0,6).toString(),"GIF89a",name);assert.equal(gif.readUInt16LE(6),80,name);assert.equal(gif.readUInt16LE(8),45,name);let frames=0;for(let i=0;i<gif.length-3;i++)if(gif[i]===0x21&&gif[i+1]===0xf9&&gif[i+2]===0x04)frames++;assert.ok(frames>=6,`${name} must be animated`);}
 });
 test("developer center and campaign redemption pages are reachable from the homepage",()=>{
  assert.ok(html.includes('id="page-developer"'));assert.ok(html.includes('id="page-redeem"'));
@@ -775,6 +776,7 @@ test("official DNS group link is directly supported by public configuration and 
 test("homepage promotion carousel keeps one banner without arrows or pagination",()=>{
  const promo=fs.readFileSync("assets/home-promotions.js","utf8");
  assert.ok(promo.includes("hero.remove()"));
+ assert.ok(promo.includes("home-promo-"));assert.ok(promo.includes("createElement(\"img\")"));
  assert.ok(promo.includes('root.addEventListener("touchstart"'));
  for(const control of ["home-promo-arrow","home-promo-dot","home-promo-controls"])assert.ok(!promo.includes(control),control);
 });
