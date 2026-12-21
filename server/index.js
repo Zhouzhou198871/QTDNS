@@ -108,17 +108,16 @@ function createApiServer(options = {}) {
   const env = options.env || process.env;
   const provider = options.provider || createProvider(env, options.fetchImpl || fetch);
   const paymentProvider = options.paymentProvider || createPaymentProvider(env, provider.mode || "REAL");
-  const emailProvider = options.emailProvider || createEmailProvider(env, options.fetchImpl || fetch, provider);
+  const emailProvider = options.emailProvider || createEmailProvider(env, options.fetchImpl || fetch);
   const transactionalMailProvider = String(env.TRANSACTIONAL_MAIL_PROVIDER || "").toLowerCase();
   const transactionalMailTransport = options.transactionalMailTransport || {
-    channel: transactionalMailProvider === "resend" || emailProvider.resendApiKey ? "resend_api" : "transactional_api",
+    channel: transactionalMailProvider === "resend" ? "resend_api" : "transactional_api",
     status: async () => {
-      if (emailProvider.mock) return { ready: true, sendReady: true, channel: "mock" };
-      if (emailProvider.resendApiKey || transactionalMailProvider === "resend") {
+      if (transactionalMailProvider === "resend") {
         const result = await emailProvider.probeResend(true);
         return { ready: result.verified, sendReady: result.verified, domainVerified: result.verified, channel: "resend_api", sendingDomain: result.domain };
       }
-      if (!emailProvider.ready) return { ready: false, sendReady: false, channel: "unconfigured" };
+      if (transactionalMailProvider !== "api" || !emailProvider.ready) return { ready: false, sendReady: false, channel: "unconfigured" };
       try { const health = await emailProvider.request("/health"); return { ready: health.sendReady === true, sendReady: health.sendReady === true, channel: "transactional_api" }; }
       catch { return { ready: false, sendReady: false, channel: "transactional_api" }; }
     },
