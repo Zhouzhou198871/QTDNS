@@ -113,6 +113,7 @@ function createApiServer(options = {}) {
   const hostedMailTransport = options.hostedMailTransport || {
     channel: transactionalMailProvider === "resend" || emailProvider.resendApiKey ? "resend_api" : "transactional_api",
     status: async () => {
+      if (emailProvider.mock) return { ready: true, sendReady: true, channel: "mock" };
       if (emailProvider.resendApiKey || transactionalMailProvider === "resend") {
         const result = await emailProvider.probeResend(true);
         return { ready: result.verified, sendReady: result.verified, domainVerified: result.verified, channel: "resend_api", sendingDomain: result.domain };
