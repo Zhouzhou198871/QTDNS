@@ -882,7 +882,7 @@ test("object storage and host monitoring assets are loaded in dependency order",
 test("homepage promotions expose five destinations including direct SafeW community links",()=>{
  const promo=fs.readFileSync("assets/home-promotions.js","utf8");
  for(const text of ["好域名 触手可及","高性能云服务器","对象存储","DNS 官方交流群","爱搜 🔍 万能搜索神器","https://sfw.bar/DNSJLQ","https://sfw.bar/loveso"])assert.ok(promo.includes(text));
- assert.ok(html.includes('src="./assets/home-promotions.js?v=2"'));
+ assert.ok(html.includes('src="./assets/home-promotions.js?v=3"'));
  assert.ok(html.includes('src="./assets/home-promos-image.js?v=1"'));assert.ok(fs.readFileSync("assets/home-promos-image.js","utf8").includes("data:image/gif;base64,"));
 });
 test("developer center and campaign redemption pages are reachable from the homepage",()=>{
@@ -917,4 +917,12 @@ test("official DNS group link is directly supported by public configuration and 
  assert.ok(serverSource.includes("https://sfw.bar/DNSJLQ"));
  assert.ok(serverSource.includes("|DNSJLQ"));
  assert.ok(app.includes("DNSJLQ"));
+});
+
+
+test("homepage promotion carousel keeps one banner without arrows or pagination",()=>{
+ const promo=fs.readFileSync("assets/home-promotions.js","utf8");
+ assert.ok(promo.includes("hero.remove()"));
+ assert.ok(promo.includes('root.addEventListener("touchstart"'));
+ for(const control of ["home-promo-arrow","home-promo-dot","home-promo-controls"])assert.ok(!promo.includes(control),control);
 });
