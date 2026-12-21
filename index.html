@@ -262,6 +262,26 @@
 <button class="tab" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>我的</span></button>
 </nav>
 
+<dialog class="recharge-dialog" id="rechargeDialog" aria-labelledby="rechargeDialogTitle">
+  <div class="recharge-dialog-panel">
+    <div class="recharge-dialog-heading"><div><span class="me-section-eyebrow">账户资金</span><h2 id="rechargeDialogTitle">账户充值</h2></div><button type="button" class="dialog-close" id="closeRechargeDialog" aria-label="关闭">×</button></div>
+    <p class="recharge-dialog-intro">选择充值金额，支付前会明确展示实际到账币种、金额和订单信息。</p>
+    <div class="recharge-balance-preview"><span>当前账户余额</span><b id="rechargeBalancePreview">读取中</b></div>
+    <label class="recharge-amount-label" for="rechargeAmount">充值金额</label>
+    <div class="recharge-amount-input"><span>¥</span><input id="rechargeAmount" type="number" inputmode="decimal" min="1" max="50000" step="1" placeholder="请输入金额" autocomplete="off"></div>
+    <div class="recharge-quick-amounts" aria-label="快捷金额">
+      <button type="button" data-recharge-amount="10">¥10</button><button type="button" data-recharge-amount="30">¥30</button><button type="button" data-recharge-amount="50">¥50</button><button type="button" data-recharge-amount="100">¥100</button><button type="button" data-recharge-amount="200">¥200</button><button type="button" data-recharge-amount="500">¥500</button>
+    </div>
+    <div class="recharge-section-label">支付方式</div>
+    <div class="recharge-method-list">
+      <div class="recharge-method is-unavailable" aria-disabled="true"><span class="recharge-method-icon alipay">支</span><span><b>支付宝</b><small>人民币支付 · 通道接入中</small></span><em>暂未开放</em></div>
+      <div class="recharge-method is-unavailable" aria-disabled="true"><span class="recharge-method-icon usdt">₮</span><span><b>USDT</b><small>TRC20 网络 · 通道接入中</small></span><em>暂未开放</em></div>
+    </div>
+    <div class="recharge-safety-note"><b>资金安全提示</b><p>当前版本尚未接入可验证的收款回调，暂不创建支付订单。请勿向任何个人账户转账，也不要向客服发送支付密码或验证码。</p></div>
+    <button type="button" class="recharge-submit" id="submitRecharge" disabled>支付通道接入后开放</button>
+    <p class="recharge-dialog-footnote">充值记录与到账状态以服务端账本为准。</p>
+  </div>
+</dialog>
 <dialog class="legal-dialog" id="unsupportedEmailDialog" aria-labelledby="unsupportedEmailTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="unsupportedEmailTitle">邮箱暂不支持</h2><button type="button" class="dialog-close" id="closeUnsupportedEmailDialog" aria-label="关闭">×</button></div><div class="legal-dialog-body" tabindex="0"><p>当前支持谷歌、微软、腾讯、网易、苹果、雅虎、新浪、搜狐等公共邮箱，以及 lynli.me 自有域名邮箱注册账户。</p></div><div class="legal-dialog-actions"><button type="button" id="confirmUnsupportedEmailDialog">我知道了</button></div></div></dialog>
 <dialog class="legal-dialog" id="legalDialog" aria-labelledby="legalDialogTitle"><div class="legal-dialog-panel"><div class="legal-dialog-heading"><h2 id="legalDialogTitle">用户服务协议</h2><button type="button" class="dialog-close" id="closeLegalDialog" aria-label="关闭">×</button></div><div class="legal-dialog-body" id="legalDialogBody" tabindex="0"></div><div class="legal-dialog-actions"><button type="button" id="confirmLegalDialog">我知道了</button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>

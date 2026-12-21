@@ -442,7 +442,24 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
   }
 
   const hasAccountSession = () => Boolean((safeW && safeW.initData) || browserUser);
-  $("#openRechargeEntry")?.addEventListener("click", () => toast("充值入口已添加；目前暂未开通真实充值，暂不能收款。"));
+  const rechargeDialog=$("#rechargeDialog");
+  const rechargeAmount=$("#rechargeAmount");
+  const rechargeBalancePreview=$("#rechargeBalancePreview");
+  $("#openRechargeEntry")?.addEventListener("click",()=>{
+    if(!hasAccountSession()){toast("请先登录后查看账户充值");return;}
+    if(rechargeBalancePreview)rechargeBalancePreview.textContent=$("#balance")?.textContent||"暂不可读取";
+    if(rechargeDialog?.showModal)rechargeDialog.showModal();
+    else if(rechargeDialog)rechargeDialog.setAttribute("open","");
+  });
+  $("#closeRechargeDialog")?.addEventListener("click",()=>rechargeDialog?.close());
+  document.querySelectorAll("[data-recharge-amount]").forEach(button=>button.addEventListener("click",()=>{
+    if(!rechargeAmount)return;
+    rechargeAmount.value=String(button.dataset.rechargeAmount||"");
+    document.querySelectorAll("[data-recharge-amount]").forEach(item=>item.classList.toggle("active",item===button));
+  }));
+  rechargeAmount?.addEventListener("input",()=>{
+    document.querySelectorAll("[data-recharge-amount]").forEach(item=>item.classList.toggle("active",Number(item.dataset.rechargeAmount)===Number(rechargeAmount.value)&&Boolean(rechargeAmount.value)));
+  });
   function activateBrowserUser(user) {
     if (!user || typeof user !== "object") return false;
     browserUser = user;

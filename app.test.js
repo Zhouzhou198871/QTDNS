@@ -16,7 +16,7 @@ test("bottom navigation contains exactly four product tabs",()=>{
  assert.deepEqual(tabs,["home","domains","servers","me"]);
  const labels=[...html.matchAll(/<button class="tab[^>]*data-tab="[^"]+"[^>]*>[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map(x=>x[1]);
  assert.deepEqual(labels,["首页","域名","服务器","我的"]);
- assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),false);
+ assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),true);
  for(const p of ["home","domains","orders","records","me","service"])assert.ok(html.includes('id="page-'+p+'"'));
 });
 test("unsupported registration email domains show a modal only after the email-code API rejects them",()=>{
@@ -825,6 +825,19 @@ test("homepage account card uses the signed-in avatar and exposes a recharge ent
  assert.ok(html.includes('id="openRechargeEntry"'));
  assert.ok(app.includes('$("#homeBalanceAvatar").src = safeUser.photo_url || safeUser.photoUrl'));
  assert.ok(app.includes('$("#homeBalanceAvatar").src = avatar'));
+});
+
+test("homepage recharge opens a dedicated, safe recharge panel without pretending payments are enabled",()=>{
+ assert.ok(html.includes('id="rechargeDialog"'));
+ assert.ok(html.includes('id="rechargeAmount"'));
+ assert.ok(html.includes('data-recharge-amount="100"'));
+ assert.ok(html.includes("支付宝"));
+ assert.ok(html.includes("USDT"));
+ assert.ok(html.includes('id="submitRecharge" disabled'));
+ assert.ok(html.includes("暂不创建支付订单"));
+ assert.ok(app.includes('rechargeDialog.showModal()'));
+ assert.ok(app.includes('data-recharge-amount'));
+ assert.ok(!app.includes("充值入口已添加；目前暂未开通真实充值"));
 });
 
 test("subdomain pool catalog replaces retired choices and adds the five requested aisou pools",()=>{
