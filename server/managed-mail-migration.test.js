@@ -23,7 +23,7 @@ test('managed-mail migration removes only product state and preserves notificati
     },
     mailQuotaReservations: { reserve1: { id: 'reserve1' } },
     users: { u1: { email: 'account@example.com', githubId: 'gh-1', extraMailSlots: 2 } },
-    userEmails: { u1: { email: 'notice@example.com', verifiedAt: '2026-12-20T00:00:00.000Z', source: 'verified', notificationPreferences: { domainExpiry: true, nested: { enabled: true } }, mailbox: { id: 'mb1' }, mailRoutes: [{ id: 'route1' }] } },
+    userEmails: { u1: { email: 'notice@example.com', verifiedAt: '2026-12-20T00:00:00.000Z', source: 'verified', notificationPreferences: { domainExpiry: true, nested: { enabled: true, smtp: false } }, mailbox: { id: 'mb1' }, mailRoutes: [{ id: 'route1' }] } },
     emailBindingChallenges: { challenge1: { email: 'notice@example.com', codeHash: 'hash' } },
     emailDeliveryLogs: [{ id: 'delivery1', userId: 'u1', status: 'accepted' }],
     authSessions: { session1: { id: 'session1' } },
