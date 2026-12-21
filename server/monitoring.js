@@ -230,7 +230,8 @@ function createMonitorManager({
     if (existing) return existing;
     const alert = {
       id: crypto.randomUUID(), userId: String(userId), monitorId: item.id, monitorName: item.name,
-      eventType: "triggered", checkedAt: stamp, reasons, status: "open",
+      eventType: "triggered", checkedAt: stamp, reasons,
+      severity: reasons.some(x => /CRITICAL|EXPIRED|UNHEALTHY|FAILED|TIMEOUT|INVALID|MISSING/.test(String(x))) ? "critical" : "warning", status: "open",
       text: item.name + " 检测到异常：" + reasons.join("、") + "。", deliveryStatus: item.alertChannel === "none" ? "disabled" : "pending",
       deliveryAttempts: 0, deliveryReason: null, nextAttemptAt: null
     };
@@ -248,7 +249,7 @@ function createMonitorManager({
     const recovery = {
       id: crypto.randomUUID(), userId: String(userId), monitorId: item.id, monitorName: item.name,
       eventType: "resolved", checkedAt: stamp, resolvedAt: stamp, reasons: current.reasons || [],
-      status: "resolved", text: item.name + " 已恢复正常。", deliveryStatus: item.alertChannel === "none" ? "disabled" : "pending",
+      severity: "info", status: "resolved", text: item.name + " 已恢复正常。", deliveryStatus: item.alertChannel === "none" ? "disabled" : "pending",
       deliveryAttempts: 0, deliveryReason: null, nextAttemptAt: null
     };
     await mutate(s => { s.alerts.push(recovery); s.alerts = s.alerts.slice(-MAX_ALERTS); });
@@ -423,10 +424,17 @@ function createMonitorManager({
     }
     for (const x of storage) wanted.push({ key: "storage:" + String(x.id), options: { resourceId: String(x.id), name: String(x.name || "对象存储") + " · 资源健康", monitorType: "storage" } });
     for (const x of servers) wanted.push({ key: "server:" + String(x.id), options: { resourceId: String(x.id), name: String(x.name || x.hostname || "云服务器") + " · 实例健康", monitorType: "server" } });
+    const userMonitors = Object.values(state.monitors).filter(x => x.userId === String(userId) && x.managedBy !== "platform");
+    for (const row of wanted) {
+      const host = row.options.url ? (() => { try { return new URL(row.options.url).hostname; } catch { return ""; } })() : "";
+      const duplicate = userMonitors.some(x => x.monitorType === row.options.monitorType && (x.hostname === host || x.resourceId === row.options.resourceId));
+      if (duplicate) row.skip = true;
+    }
     const existing = Object.values(state.monitors).filter(x => x.userId === String(userId) && x.managedBy === "platform");
     const byKey = new Map(existing.map(x => [x.resourceKey, x]));
-    const keep = new Set(wanted.map(x => x.key));
+    const keep = new Set(wanted.filter(x => !x.skip).map(x => x.key));
     for (const row of wanted) {
+      if (row.skip) continue;
       const found = byKey.get(row.key);
       if (found) continue;
       const item = await create(userId, { ...row.options, managedBy: "platform", intervalMinutes: 5, failureThreshold: 2, alertChannel: "safew", enabled: true });
