@@ -7,7 +7,7 @@ const path=require("node:path");
 function loadCast(ua,airplay=false,secure=true){
  const video=airplay?{webkitShowPlaybackTargetPicker(){}}:{};
  const sandbox={window:{isSecureContext:secure},location:{href:"https://dns.lynli.me"},navigator:{userAgent:ua},document:{createElement:()=>video,querySelector:()=>null,head:{append(){}}},URL,Math,WeakMap,Promise,Error};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","storage-cast.js"),"utf8"),sandbox);
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,"..","assets","storage-cast.js"),"utf8"),sandbox);
  return sandbox.window.QTDNSMediaCast;
 }
 test("AirPlay is eligible only for public HTTPS media in secure Safari",()=>{
