@@ -90,7 +90,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
 
   function requestDevice(req) {
     const userAgent = String(req.headers["user-agent"] || "").slice(0, 300);
-    const browser = /Edg\\//i.test(userAgent) ? "Edge" : /Firefox\\//i.test(userAgent) ? "Firefox" : /Chrome\\//i.test(userAgent) ? "Chrome" : /Safari\\//i.test(userAgent) ? "Safari" : "未知浏览器";
+    const browser = /Edg\//i.test(userAgent) ? "Edge" : /Firefox\//i.test(userAgent) ? "Firefox" : /Chrome\//i.test(userAgent) ? "Chrome" : /Safari\//i.test(userAgent) ? "Safari" : "未知浏览器";
     const platform = /Android/i.test(userAgent) ? "Android" : /iPhone|iPad|iPod/i.test(userAgent) ? "iOS" : /Windows/i.test(userAgent) ? "Windows" : /Mac OS/i.test(userAgent) ? "macOS" : /Linux/i.test(userAgent) ? "Linux" : "未知系统";
     const deviceType = /iPad|Tablet/i.test(userAgent) ? "平板" : /Mobile|Android|iPhone|iPod/i.test(userAgent) ? "手机" : "电脑";
     return { ip: clientIp(req), userAgent, browser, platform, deviceType };
