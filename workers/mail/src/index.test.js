@@ -165,9 +165,19 @@ test('SSO nonce is registered in D1 by the authenticated backend before token is
 });
 
 
-test('receiveReady requires a recent inbound Worker receipt, not only routing flags',async()=>{
- const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.startsWith('SELECT 1 AS ok')?{ok:1}:sql.includes('received_at IS NOT NULL')?null:null};}},MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
+test('receiveReady requires a persisted inbound message with a real message ID',async()=>{
+ const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.startsWith('SELECT 1 AS ok')?{ok:1}:sql.includes("FROM messages WHERE direction='received'")?null:null};}},MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,false);assert.equal(d.lastReceiveReceiptAt,false);
+});
+
+test('receiveReady turns true only for a recent real inbound D1 message',async()=>{
+ const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.startsWith('SELECT 1 AS ok')?{ok:1}:sql.includes("FROM messages WHERE direction='received'")?{received_at:new Date().toISOString(),message_id:'<real-inbound@example.net>'}:null};}},MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.receiveConfigured,true);assert.equal(d.receiveReady,true);assert.equal(d.lastReceiveReceiptAt,true);assert.equal(d.sendReady,false);assert.equal(d.lastDeliveryReceiptAt,false);
+});
+
+test('historical delivery probes never make outbound readiness true',async()=>{
+ const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.startsWith('SELECT 1 AS ok')?{ok:1}:sql.includes('delivery_probes')?{sent_at:new Date().toISOString(),send_message_id:'old-probe-id'}:null};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com'};
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.lastDeliveryReceiptAt,false);
 });
 
 
