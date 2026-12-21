@@ -45,7 +45,7 @@ function extractCode(mail) {
   return match[1];
 }
 
-test("lynli.me mailbox can register, reset password, revoke old sessions, and log in with the new password", async () => {
+test("lynli.me email address can register, reset password, revoke old sessions, and log in with the new password", async () => {
   const f = fixture();
   const email = "account@lynli.me";
   const originalPassword = "original-password-123";
