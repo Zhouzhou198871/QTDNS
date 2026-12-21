@@ -132,7 +132,7 @@ jobs:
           allowed = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".webmanifest", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".avif"}
           stage = pathlib.Path("release/package")
           selected = []
-          for item in raw.split(b"\\0"):
+          for item in raw.split(b"\0"):
               if not item:
                   continue
               name = os.fsdecode(item)
@@ -188,9 +188,9 @@ jobs:
               "fileCount": count,
               "nodeVersion": "22.19.0"
           }
-          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"archive_sha256={digest}\\n")
+              output.write(f"archive_sha256={digest}\n")
           print(json.dumps(manifest))
           PY
 
@@ -251,18 +251,18 @@ jobs:
           ARTIFACT_SHA256: ${{ needs.build-package.outputs.archive_sha256 }}
         run: |
           set -euo pipefail
-          oidc_response="$(curl --fail --silent --show-error \\
-            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \\
+          oidc_response="$(curl --fail --silent --show-error \
+            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://qtdns-deploy")"
           oidc_token="$(printf '%s' "$oidc_response" | jq -er '.value')"
           echo "::add-mask::$oidc_token"
-          curl --fail-with-body --silent --show-error --max-time 900 \\
-            --request POST "https://dns.lynli.me/api/v1/internal/deploy/github-actions" \\
-            --header "Authorization: Bearer $oidc_token" \\
-            --header "Content-Type: application/gzip" \\
-            --header "X-QTDNS-Commit-SHA: $GITHUB_SHA" \\
-            --header "X-QTDNS-Archive-SHA256: $ARTIFACT_SHA256" \\
-            --data-binary @release/qtdns-release.tar.gz \\
+          curl --fail-with-body --silent --show-error --max-time 900 \
+            --request POST "https://dns.lynli.me/api/v1/internal/deploy/github-actions" \
+            --header "Authorization: Bearer $oidc_token" \
+            --header "Content-Type: application/gzip" \
+            --header "X-QTDNS-Commit-SHA: $GITHUB_SHA" \
+            --header "X-QTDNS-Archive-SHA256: $ARTIFACT_SHA256" \
+            --data-binary @release/qtdns-release.tar.gz \
             --output release/deploy-response.json
           jq -e --arg sha "$GITHUB_SHA" '.ok == true and .status == "success" and .commitSha == $sha' release/deploy-response.json >/dev/null
           jq '{ok, status, commitSha, deployedFileCount, skippedDirtyFiles, replayed}' release/deploy-response.json
