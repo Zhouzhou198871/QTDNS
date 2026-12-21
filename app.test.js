@@ -1,4 +1,4 @@
-const test=require("node:test");
+test("home campaign carousel has five premium service/community cards with working destinations and no mail product cards",()=>{\n const home=html.slice(html.indexOf('id="page-home"'),html.indexOf('id="page-domains"'));\n assert.equal((home.match(/class="campaign-card /g)||[]).length,5);\n for(const id of ["purchase","servers","storage"])assert.ok(home.includes('data-service="'+id+'"'));\n assert.ok(home.includes('href="https://sfw.bar/DNSJLQ"'));assert.ok(home.includes('href="https://sfw.bar/loveso"'));\n assert.equal(home.includes('data-service="mail"'),false);assert.equal(home.includes('data-service="sending"'),false);\n assert.ok(css.includes(".home-campaign-track"));assert.ok(app.includes("campaignTimer"));\n});\n\nconst test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const vm=require("node:vm");
