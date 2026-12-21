@@ -27,8 +27,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  core-validation:
-    name: Source checks and core/server tests
+  frontend-tests:
+    name: Source/build checks and frontend unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,11 +46,30 @@ jobs:
       - name: Verify Node.js version
         run: test "$(node --version)" = "v22.19.0"
 
-      - name: Check server source
-        run: npm run check
+      - name: Run source and build validation
+        run: npm run build
 
-      - name: Run core and server unit tests
-        run: npm run test:core
+      - name: Run frontend tests
+        run: node --test app.test.js
+
+  server-tests:
+    name: Server unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set Node.js 22.19.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+
+      - name: Run server tests
+        run: node --test server/*.test.js
 
   mail-worker-tests:
     name: Mail Worker unit tests
@@ -80,7 +99,6 @@ jobs:
     name: Build and package production release
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [core-validation, mail-worker-tests]
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     outputs:
       archive_sha256: ${{ steps.manifest.outputs.archive_sha256 }}
@@ -193,7 +211,7 @@ jobs:
 
   deploy-209:
     name: Deploy production release to 209 with GitHub OIDC
-    needs: build-package
+    needs: [build-package, frontend-tests, server-tests, mail-worker-tests]
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build-package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
