@@ -9,7 +9,7 @@ const http = require("node:http");
 const https = require("node:https");
 
 const INTERVALS = new Set([5, 10, 30, 60]);
-const TYPES = new Set(["http", "ssl", "dns", "domain"]);
+const TYPES = new Set(["http", "ssl", "dns", "domain", "storage", "server"]);
 const CHANNELS = new Set(["safew", "none"]);
 const DNS_KEYS = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"];
 const MAX_SAMPLES = 5000;
@@ -101,8 +101,19 @@ async function lookupDomainExpiry(zone, fetchImpl) {
   });
   if (!response.ok) return { available: false, expiresAt: null };
   const data = await response.json();
-  const event = (data.events || []).find(x => /expiration/i.test(String(x.eventAction || "")));
-  return { available: true, expiresAt: event && event.eventDate ? event.eventDate : null };
+  const events = Array.isArray(data.events) ? data.events : [];
+  const event = events.find(x => /expiration/i.test(String(x.eventAction || "")));
+  const registrar = (data.entities || []).find(x => (x.roles || []).includes("registrar"));
+  return {
+    available: true,
+    expiresAt: event && event.eventDate ? event.eventDate : null,
+    createdAt: (events.find(x => /registration/i.test(String(x.eventAction || ""))) || {}).eventDate || null,
+    updatedAt: (events.find(x => /last changed/i.test(String(x.eventAction || ""))) || {}).eventDate || null,
+    registrar: registrar?.vcardArray?.[1]?.find(x => x[0] === "fn")?.[3] || registrar?.handle || null,
+    statuses: Array.isArray(data.status) ? data.status.slice(0, 20) : [],
+    nameservers: Array.isArray(data.nameservers) ? data.nameservers.map(x => String(x.ldhName || x.unicodeName || "")).filter(Boolean).slice(0, 20) : [],
+    handle: String(data.handle || "").slice(0, 128)
+  };
 }
 function normalizedDns(rows) {
   return {
@@ -124,7 +135,7 @@ function createMonitorManager({
   stateFile = "/var/lib/qtdns/qtdns-monitor-state.json", fetchImpl = fetch,
   notify = async () => ({ sent: false, reason: "NOT_CONFIGURED" }),
   lookup = lookupPublic, resolve = resolveOptional, httpProbe,
-  tlsProbe = connectTls, domainLookup = lookupDomainExpiry
+  tlsProbe = connectTls, domainLookup = lookupDomainExpiry, resourceCheck = async () => ({ ok: false, error: "RESOURCE_MONITOR_NOT_CONFIGURED" })
 } = {}) {
   const probeHttp = httpProbe || (fetchImpl === fetch ? requestPinned : async (target, _addresses, timeoutMs) => {
     const response = await fetchImpl(target.toString(), { method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(timeoutMs), headers: { "user-agent": "QTDNS-Monitor/2.0" } });
@@ -164,20 +175,29 @@ function createMonitorManager({
     const alerts = state.alerts.filter(x => x.userId === String(userId));
     return { items, alerts: alerts.slice(-100).reverse(), total: items.length };
   }
-  async function create(userId, { url, name, intervalMinutes = 5, monitorType = "http", alertChannel = "safew", failureThreshold = 2, enabled = true } = {}) {
-    const target = normalizeTarget(url), interval = Number(intervalMinutes);
+  async function create(userId, { url, name, resourceId = "", managedBy = "user", intervalMinutes = 5, monitorType = "http", alertChannel = "safew", failureThreshold = 2, enabled = true } = {}) {
+    const interval = Number(intervalMinutes), serviceResource = ["storage", "server"].includes(monitorType);
     if (!Number.isInteger(interval) || !INTERVALS.has(interval)) throw Error("MONITOR_INTERVAL_INVALID");
     if (!TYPES.has(monitorType) || !CHANNELS.has(alertChannel)) throw Error("MONITOR_CONFIG_INVALID");
     if (![1, 2, 3, 5].includes(Number(failureThreshold))) throw Error("MONITOR_FAILURE_THRESHOLD_INVALID");
-    if (monitorType === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
-    const resolved = await lookup(target.hostname);
+    let target = null, resolved = [];
+    if (serviceResource) {
+      resourceId = String(resourceId || "").trim();
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(resourceId)) throw Error("MONITOR_RESOURCE_ID_INVALID");
+    } else {
+      target = normalizeTarget(url);
+      if (monitorType === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
+      resolved = await lookup(target.hostname);
+    }
+    const displayTarget = target ? target.toString() : "resource://" + monitorType + "/" + encodeURIComponent(resourceId);
     const now = new Date().toISOString();
     const item = {
-      id: crypto.randomBytes(9).toString("hex"), userId: String(userId), url: target.toString(), hostname: target.hostname,
-      name: String(name || target.hostname).trim().slice(0, 80) || target.hostname, intervalMinutes: interval,
-      monitorType, alertChannel, failureThreshold: Number(failureThreshold), enabled: enabled !== false, status: enabled === false ? "paused" : "pending",
-      createdAt: now, updatedAt: now, lastCheckedAt: null, lastResult: null, previousDns: null,
-      consecutiveFailures: 0
+      id: crypto.randomBytes(9).toString("hex"), userId: String(userId), url: displayTarget, hostname: target?.hostname || null,
+      resourceId: serviceResource ? resourceId : null, managedBy: managedBy === "platform" ? "platform" : "user",
+      name: String(name || target?.hostname || (monitorType === "storage" ? "对象存储资源" : "云服务器实例")).trim().slice(0, 80),
+      intervalMinutes: interval, monitorType, alertChannel, failureThreshold: Number(failureThreshold),
+      enabled: enabled !== false, status: enabled === false ? "paused" : "pending",
+      createdAt: now, updatedAt: now, lastCheckedAt: null, lastResult: null, previousDns: null, consecutiveFailures: 0
     };
     await mutate(s => { s.monitors[item.id] = item; });
     return { ...item, resolvedAddresses: resolved.map(x => x.address) };
@@ -239,15 +259,28 @@ function createMonitorManager({
     const item = await get(userId, id);
     if (!item) throw Error("MONITOR_NOT_FOUND");
     if (item.enabled === false) throw Error("MONITOR_PAUSED");
-    const target = normalizeTarget(item.url), started = Date.now(), stamp = new Date().toISOString();
+    const started = Date.now(), stamp = new Date().toISOString();
     const result = {
       monitorType: item.monitorType, httpStatus: null, responseMs: null, ok: false, error: null, tls: null,
-      dns: normalizedDns({}), domainExpiresAt: null, dnsChangedTypes: [], nsChanged: false
+      dns: normalizedDns({}), domainExpiresAt: null, domainWhois: null, service: null, dnsChangedTypes: [], nsChanged: false
     };
-    let addresses;
-    try { addresses = await lookup(target.hostname); }
-    catch (e) { result.error = e.message === "MONITOR_TARGET_BLOCKED" ? "TARGET_BLOCKED" : "DNS_LOOKUP_FAILED"; }
-    if (addresses) {
+    if (["storage", "server"].includes(item.monitorType)) {
+      try {
+        const snapshot = await resourceCheck(String(userId), item.monitorType, String(item.resourceId || ""));
+        result.service = snapshot || null;
+        result.responseMs = Date.now() - started;
+        result.ok = snapshot?.ok === true;
+        result.error = result.ok ? null : String(snapshot?.error || "RESOURCE_CHECK_FAILED");
+      } catch (e) {
+        result.responseMs = Date.now() - started;
+        result.error = String(e.message || "RESOURCE_CHECK_FAILED").slice(0, 64);
+      }
+    } else {
+      const target = normalizeTarget(item.url);
+      let addresses;
+      try { addresses = await lookup(target.hostname); }
+      catch (e) { result.error = e.message === "MONITOR_TARGET_BLOCKED" ? "TARGET_BLOCKED" : "DNS_LOOKUP_FAILED"; }
+      if (addresses) {
       if (item.monitorType === "http") {
         try {
           const response = await probeHttp(target, addresses, 12000);
@@ -286,10 +319,16 @@ function createMonitorManager({
         try {
           const expiry = await domainLookup(registrableDomain(target.hostname), fetchImpl);
           result.domainExpiresAt = expiry.expiresAt || null;
+          result.domainWhois = {
+            registrar: expiry.registrar || null, statuses: expiry.statuses || [],
+            nameservers: expiry.nameservers || [], createdAt: expiry.createdAt || null,
+            updatedAt: expiry.updatedAt || null, handle: expiry.handle || null
+          };
           result.responseMs = Date.now() - started;
           result.ok = expiry.available === true;
           if (!result.ok) result.error = "DOMAIN_LOOKUP_UNAVAILABLE";
         } catch { result.responseMs = Date.now() - started; result.error = "DOMAIN_LOOKUP_FAILED"; }
+      }
       }
     }
     const failureThreshold = Number(item.failureThreshold || 2);
@@ -299,6 +338,8 @@ function createMonitorManager({
     if (item.monitorType === "ssl" && result.tls?.daysRemaining <= 7 && result.tls.daysRemaining > 0) reasons.push("TLS_EXPIRING");
     if (item.monitorType === "dns" && result.dnsChangedTypes.length) reasons.push("DNS_CHANGED");
     if (item.monitorType === "domain" && result.domainExpiresAt && Date.parse(result.domainExpiresAt) - Date.now() <= 30 * 86400000) reasons.push("DOMAIN_EXPIRING");
+    if (item.monitorType === "storage" && Array.isArray(result.service?.alertReasons)) reasons.push(...result.service.alertReasons);
+    if (item.monitorType === "server" && Array.isArray(result.service?.alertReasons)) reasons.push(...result.service.alertReasons);
     const sample = { id: crypto.randomUUID(), monitorId: id, userId: String(userId), checkedAt: stamp, ...result, consecutiveFailures, failureThreshold, alertReasons: [...new Set(reasons)] };
     await mutate(s => {
       s.samples.push(sample); s.samples = s.samples.slice(-MAX_SAMPLES);
@@ -306,7 +347,7 @@ function createMonitorManager({
       if (x) {
         x.status = result.ok ? (reasons.length ? "warning" : "active") : (consecutiveFailures >= failureThreshold ? "failed" : "warning");
         x.lastCheckedAt = stamp;
-        x.lastResult = { monitorType: item.monitorType, httpStatus: result.httpStatus, responseMs: result.responseMs, ok: result.ok, error: result.error, tls: result.tls, domainExpiresAt: result.domainExpiresAt, dnsChangedTypes: result.dnsChangedTypes, alertReasons: sample.alertReasons, consecutiveFailures, failureThreshold };
+        x.lastResult = { monitorType: item.monitorType, httpStatus: result.httpStatus, responseMs: result.responseMs, ok: result.ok, error: result.error, tls: result.tls, domainExpiresAt: result.domainExpiresAt, domainWhois: result.domainWhois, service: result.service, dnsChangedTypes: result.dnsChangedTypes, alertReasons: sample.alertReasons, consecutiveFailures, failureThreshold };
         x.updatedAt = stamp;
         x.consecutiveFailures = consecutiveFailures;
         if (item.monitorType === "dns" && result.ok) x.previousDns = result.dns;
@@ -332,6 +373,7 @@ function createMonitorManager({
     if (![1, 2, 3, 5].includes(failureThreshold)) throw Error("MONITOR_FAILURE_THRESHOLD_INVALID");
     if (type === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
     await lookup(target.hostname);
+    if (["storage", "server"].includes(type)) throw Error("MONITOR_MANAGED_RESOURCE_CONFIG");
     const changed = target.toString() !== item.url || type !== item.monitorType || failureThreshold !== Number(item.failureThreshold || 2);
     await mutate(s => {
       const x = s.monitors[id]; x.url = target.toString(); x.hostname = target.hostname;
@@ -369,6 +411,35 @@ function createMonitorManager({
     await deliverAlert(alertId, true);
     return (await list(userId)).alerts.find(x => x.id === alertId) || null;
   }
+  async function syncResources(userId, { domains = [], storage = [], servers = [] } = {}) {
+    await load();
+    const wanted = [];
+    for (const d of domains) {
+      const host = String(d.domain || "").trim().toLowerCase();
+      if (!host) continue;
+      wanted.push({ key: "dns:" + host, options: { url: "https://" + host + "/", name: host + " · DNS 解析", monitorType: "dns" } });
+      wanted.push({ key: "domain:" + host, options: { url: "https://" + host + "/", name: host + " · WHOIS / RDAP", monitorType: "domain" } });
+    }
+    for (const x of storage) wanted.push({ key: "storage:" + String(x.id), options: { resourceId: String(x.id), name: String(x.name || "对象存储") + " · 资源健康", monitorType: "storage" } });
+    for (const x of servers) wanted.push({ key: "server:" + String(x.id), options: { resourceId: String(x.id), name: String(x.name || x.hostname || "云服务器") + " · 实例健康", monitorType: "server" } });
+    const existing = Object.values(state.monitors).filter(x => x.userId === String(userId) && x.managedBy === "platform");
+    const byKey = new Map(existing.map(x => [x.resourceKey, x]));
+    const keep = new Set(wanted.map(x => x.key));
+    for (const row of wanted) {
+      const found = byKey.get(row.key);
+      if (found) continue;
+      const item = await create(userId, { ...row.options, managedBy: "platform", intervalMinutes: 5, failureThreshold: 2, alertChannel: "safew", enabled: true });
+      await mutate(s => { const saved = s.monitors[item.id]; if (saved) saved.resourceKey = row.key; });
+    }
+    const stale = existing.filter(x => !keep.has(x.resourceKey));
+    if (stale.length) await mutate(s => {
+      const ids = new Set(stale.map(x => x.id));
+      for (const id of ids) delete s.monitors[id];
+      s.samples = s.samples.filter(x => !ids.has(x.monitorId));
+      s.alerts = s.alerts.filter(x => !ids.has(x.monitorId));
+    });
+    return list(userId);
+  }
   async function runDue() {
     if (running) return { skipped: true };
     running = true;
@@ -387,6 +458,6 @@ function createMonitorManager({
     await load();
     return Object.values(state.monitors).filter(x => !userId || x.userId === String(userId));
   }
-  return { create, get, list, check, report, remove, update, runDue, all, acknowledge, retryAlert };
+  return { create, get, list, check, report, remove, update, runDue, all, acknowledge, retryAlert, syncResources };
 }
 module.exports = { createMonitorManager, normalizeTarget, privateIp, registrableDomain, changedDns, backoffMs };
