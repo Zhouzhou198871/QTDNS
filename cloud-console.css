@@ -195,3 +195,17 @@
 #sitesContent .site-flow-empty h2{margin:0 0 7px;color:#222;font-size:15px}
 #sitesContent .site-flow-empty p{margin:0;color:#888;font-size:11px;line-height:1.6}
 @media(max-width:520px){#sitesContent .site-flow-card-head{flex-wrap:wrap}#sitesContent .site-flow-switch{width:100%;justify-content:flex-end}#sitesContent .site-project-select{max-width:100%;flex:1}}
+
+
+/* Monitoring dashboard: real-sample range controls and touch-safe batch actions */
+.cloud-range-control{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.cloud-range-btn{min-height:44px;padding:0 16px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#334155;font-size:12px;font-weight:650;cursor:pointer;transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.cloud-range-btn:active{transform:scale(.97)}
+.cloud-range-btn.is-active{border-color:#b7d9c4;background:#eef8f1;color:#176b3a}
+.cloud-batch-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0;padding:10px 12px;border:1px solid #e6edf4;border-radius:12px;background:#f8fbff}
+.cloud-batch-actions>span{margin-right:auto;font-size:12px}
+.cloud-batch-actions .cloud-button{min-height:44px}
+.cloud-batch-actions .cloud-button:disabled{opacity:.42;cursor:not-allowed}
+.cloud-monitor-select{flex:0 0 22px;width:22px;height:22px;margin:0 8px 0 0;accent-color:#21834b;cursor:pointer}
+.cloud-monitor-card:active{transform:translateY(1px)}
+@media(max-width:560px){.cloud-range-control{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.cloud-range-btn{padding:0 6px;font-size:11px}.cloud-batch-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.cloud-batch-actions>span{grid-column:1/-1}.cloud-batch-actions .cloud-button{width:100%;min-width:0}}
