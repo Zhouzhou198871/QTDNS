@@ -83,17 +83,19 @@ Spaces、自定义资源域名及 CDN/DNS 相关基础设施配置由 209 服务
 
 系统仅保留由平台发送的事务通知：注册/找回密码验证码、通知邮箱绑定验证、工单通知、订单通知和域名到期提醒。发送逻辑由 `server/transactional-mail.js`、模板由 `server/mail-templates.js`、发送 Provider 由 `server/email-provider.js` 提供。
 
-可配置的发送通道：
+发送配置仅支持第三方事务邮件服务商：
 - `QTDNS_AUTH_EMAIL_FROM`：平台事务邮件发件地址。
-- `EMAIL_PROVIDER_MODE=http_mail_api`、`EMAIL_API_BASE`、`EMAIL_API_KEY`：兼容现有事务邮件 HTTP 发送接口（`GET /health`、`POST /send`）。
-- `TRANSACTIONAL_MAIL_PROVIDER=resend`、`RESEND_API_KEY`、`RESEND_SENDING_DOMAIN`：使用 Resend 发送事务通知。
-- `EMAIL_FROM_DOMAIN`：事务邮件发件域名回退配置。
+- `TRANSACTIONAL_MAIL_PROVIDER=resend`：选择 Resend 官方发送通道。
+- `RESEND_API_KEY`：Resend API 密钥。
+- `RESEND_SENDING_DOMAIN`：已在 Resend 验证的发件域名。
+
+验证码、通知邮箱绑定、工单、订单和域名到期提醒均通过 Resend 官方 HTTPS API 发送。未配置或服务商验证失败时，发送会明确失败；项目不提供本机 SMTP、Postfix、本地 MTA 或自建邮件服务回退。
 
 本项目不提供用户托管邮箱账号、收信/发信、网页邮箱、邮箱 DNS/转发、邮箱配额或邮箱积分兑换 API。账号邮箱仅用于账户资料、OAuth 和用户主动验证的系统通知收件地址。
  
 ## 网页账户登录
 
-网页登录需要在服务端配置至少 32 字节的随机 `QTDNS_AUTH_SECRET`。OAuth 应用回调地址需精确设置为 `GITHUB_CALLBACK_URL`（`https://dns.lynli.me/api/v1/auth/code-host/callback`），并仅将 OAuth 凭据保存在服务端环境变量中。生产环境保持 `QTDNS_AUTH_COOKIE_SECURE=true`；网页会话使用 HttpOnly、SameSite=Lax Cookie，并由服务端状态文件保存可撤销的会话记录。部署在可信反向代理后时，配置 `QTDNS_AUTH_TRUST_PROXY=true` 以正确执行客户端 IP 限流。邮箱验证码通过已配置的邮件 API 发送，需设置 `QTDNS_AUTH_EMAIL_FROM`；服务不可用时页面会明确提示，不会创建登录会话。首次验证邮箱会自动注册账户。网页账户与 SafeW 群成员身份相互独立，领取、签到、积分兑换等群成员权益仍要求通过机器人入口核验。
+网页登录需要在服务端配置至少 32 字节的随机 `QTDNS_AUTH_SECRET`。OAuth 应用回调地址需精确设置为 `GITHUB_CALLBACK_URL`（`https://dns.lynli.me/api/v1/auth/code-host/callback`），并仅将 OAuth 凭据保存在服务端环境变量中。生产环境保持 `QTDNS_AUTH_COOKIE_SECURE=true`；网页会话使用 HttpOnly、SameSite=Lax Cookie，并由服务端状态文件保存可撤销的会话记录。部署在可信反向代理后时，配置 `QTDNS_AUTH_TRUST_PROXY=true` 以正确执行客户端 IP 限流。邮箱验证码通过已配置的 Resend 第三方事务邮件服务发送，需设置 `QTDNS_AUTH_EMAIL_FROM`；服务不可用时页面会明确提示，不会创建登录会话。首次验证邮箱会自动注册账户。网页账户与 SafeW 群成员身份相互独立，领取、签到、积分兑换等群成员权益仍要求通过机器人入口核验。
 
 ## 积分商城商品配置
 
