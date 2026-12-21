@@ -573,7 +573,7 @@ test("legacy domain service-application route is disabled and cannot create manu
 test("MX and SRV records are accepted while invalid SRV records are rejected",async t=>{
   const {request,server}=await setup(t);
   await request("/api/v1/domains");await server.locals.mutate(st=>{st.managedDomains["example.com"]={domain:"example.com",userId:"user-1",status:"active"};});
-  const valid=[{type:"MX",name:"@",address:"mail.example.com",ttl:3600,priority:10},{type:"SRV",name:"_sip._tcp",address:"10 5 5060 sip.example.com",ttl:3600}];
+  const valid=[{type:"MX",name:"@",address:"mx1.example.com",ttl:3600,priority:10},{type:"SRV",name:"_sip._tcp",address:"10 5 5060 sip.example.com",ttl:3600}];
   const ok=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items:valid}));
   assert.equal(ok.status,200);
   const bad=await request("/api/v1/domains/example.com/dns-records",json("PUT",{items:[{type:"SRV",name:"_sip._tcp",address:"invalid",ttl:300}]}));
