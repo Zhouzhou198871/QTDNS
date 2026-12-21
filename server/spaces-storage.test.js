@@ -18,5 +18,5 @@ test("S3 lifecycle reads existing rules and preserves unrelated raw rule XML",as
  const provider=createSpacesStorageProvider({env:{DO_SPACES_KEY:"test-access-key",DO_SPACES_SECRET:"test-secret-key",DO_SPACES_REGION:"nyc3",DO_SPACES_BUCKET:"qtdns-test",DO_SPACES_ENDPOINT:"https://nyc3.digitaloceanspaces.com"},fetchImpl:async(url,init)=>{calls.push({url:String(url),method:init.method,body:String(init.body||"")});if(init.method==="GET")return new Response("<LifecycleConfiguration><Rule><ID>keep-me</ID><Filter><Prefix>outside/</Prefix></Filter><Status>Enabled</Status><Expiration><Days>90</Days></Expiration></Rule></LifecycleConfiguration>",{status:200});return new Response("",{status:200});}});
  const existing=await provider.getLifecycleConfiguration();assert.equal(existing.length,1);assert.equal(existing[0].prefix,"outside/");assert.match(existing[0].rawXml,/keep-me/);
  await provider.putLifecycleConfiguration([...existing,{id:"qtdns-space-rule",prefix:"users/u1/s/s1/archive/",enabled:true,expirationDays:30}]);
- assert.match(calls[1].body,/keep-me/);assert.match(calls[1].body,/users\\/u1\\/s\\/s1\\/archive\\//);assert.equal(calls[1].method,"PUT");
+ assert.match(calls[1].body,/keep-me/);assert.ok(calls[1].body.includes("users/u1/s/s1/archive/"));assert.equal(calls[1].method,"PUT");
 });
