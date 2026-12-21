@@ -20,7 +20,6 @@ const { createStorageService } = require("./storage-service");
 const { createServerService } = require("./server-service");
 const { createBrowserAuth } = require("./browser-auth");
 const { createTransactionalMailService } = require("./transactional-mail");
-const { BRAND } = require("./mail-templates");
 
 const GROUPS = [
   { id: 10000964761, key:"loveso", name: "爱搜万能搜索神器", url: "https://sfw.bar/loveso" },
