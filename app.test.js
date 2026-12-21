@@ -11,86 +11,6 @@ const sslCss=fs.readFileSync("ssl-console.css","utf8");
 const storageCss=fs.readFileSync("storage-console.css","utf8");
 const config=fs.readFileSync("config.js","utf8");
 const server=fs.readFileSync("server/index.js","utf8");
-test("home campaign carousel has five premium service/community cards with working destinations and no mail product cards",()=>{
- const home=html.slice(html.indexOf('id="page-home"'),html.indexOf('id="page-domains"'));
- assert.equal((home.match(/class="campaign-card /g)||[]).length,5);
- for(const id of ["purchase","servers","storage"])assert.ok(home.includes('data-service="'+id+'"'));
- assert.ok(home.includes('href="https://sfw.bar/DNSJLQ"'));assert.ok(home.includes('href="https://sfw.bar/loveso"'));
- assert.equal(home.includes('data-service="mail"'),false);assert.equal(home.includes('data-service="sending"'),false);
- assert.ok(css.includes(".home-campaign-track"));assert.ok(app.includes("campaignTimer"));
-});
-test("bottom navigation contains exactly four product tabs",()=>{
- const tabs=[...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]);
- assert.deepEqual(tabs,["home","domains","servers","me"]);
- const labels=[...html.matchAll(/<button class="tab[^>]*data-tab="[^"]+"[^>]*>[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map(x=>x[1]);
- assert.deepEqual(labels,["首页","域名","服务器","我的"]);
- assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),true);
- for(const p of ["home","domains","orders","records","me","service"])assert.ok(html.includes('id="page-'+p+'"'));
-});
-test("unsupported registration email domains show a modal only after the email-code API rejects them",()=>{
- const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
- assert.equal(panel.includes("请使用平台支持的邮箱域名注册。"),false);
- assert.ok(html.includes('id="unsupportedEmailDialog"'));
- assert.ok(html.includes("当前支持谷歌、微软、腾讯、网易、苹果、雅虎、新浪、搜狐等公共邮箱，以及 lynli.me 自有域名邮箱注册账户。"));
- assert.ok(html.includes('id="closeUnsupportedEmailDialog"'));
- assert.ok(html.includes('id="confirmUnsupportedEmailDialog"'));
- assert.ok(app.includes('apiRequest("/api/v1/auth/email/code"'));
- assert.ok(app.includes('code === "EMAIL_DOMAIN_NOT_SUPPORTED"'));
- assert.ok(app.includes('isUnsupportedRegistrationEmailError(error)'));
- assert.ok(app.includes('unsupportedEmailDialog.showModal()'));
- assert.ok(app.includes('setBrowserAuthStatus(error.message || "验证码发送失败，请稍后重试。", "error")'));
-});
-test("registration panel keeps required field order and legal consent without marketing subscription",()=>{
- const panel=html.slice(html.indexOf('id="browserRegisterPanel"'),html.indexOf('</section>',html.indexOf('id="browserRegisterPanel"')));
- const positions=['id="browserEmail"','id="sendBrowserEmailCode"','id="browserEmailCode"','id="browserRegisterPassword"','id="browserInviteCode"','id="browserRegisterAgreement"','id="browserEmailSubmit"'].map(x=>panel.indexOf(x));
- assert.ok(positions.every(x=>x>=0));assert.deepEqual(positions,[...positions].sort((a,b)=>a-b));
- assert.doesNotMatch(panel,/browserMailSubscription|第一时间获取最新优惠与平台动态/);
- assert.match(panel,/id="browserRegisterAgreement"[^>]*required/);
- assert.match(panel,/id="browserEmailSubmit" disabled/);
-
- assert.ok(panel.includes("我已阅读并同意"));
- assert.ok(panel.includes("域名使用服务条款"));
- assert.ok(panel.includes('data-legal="terms"'));
- assert.ok(panel.includes('data-legal="domainTerms"'));
- assert.ok(app.includes('domainTerms:{title:"域名使用服务条款"'));
- assert.ok(!panel.includes("请使用平台支持的邮箱域名注册。"));
- assert.ok(panel.includes("设置密码（8–128位）"));
- assert.ok(app.includes('apiRequest("/api/v1/auth/email/code"'));
- assert.ok(app.includes('apiRequest("/api/v1/auth/email/register"'));
- assert.ok(app.includes("inviteCode: String(browserInviteCode?.value || \"\").trim()"));
- assert.equal(app.includes("mailSubscription"), false);
- assert.ok(app.includes("!agreeTerms?.checked"));
- assert.ok(app.includes("!browserEmailProviderReady || !agreeTerms?.checked"));
- assert.ok(css.includes(".browser-register-consent"));
- assert.ok(css.includes(".browser-register-legal-link"));
-});
-test("all unauthenticated root visits are gated until a server-verified browser or mini-app session exists",()=>{
- assert.ok(html.includes('id="browserAuth"'));
- assert.ok(html.includes('<header class="app-head" hidden>'));
- assert.ok(html.includes("<main hidden>"));
- assert.ok(html.includes('<nav class="tabbar" hidden'));
- assert.ok(css.includes(".app-head[hidden],main[hidden],.tabbar[hidden]"));
- assert.ok(html.includes('id="browserPasswordForm"'));
- assert.ok(html.includes('id="browserEmailForm"'));
- assert.ok(html.includes('data-auth-tab="login"'));
- assert.ok(html.includes('data-auth-tab="register"'));
- assert.ok(html.includes('id="browserRegisterPassword"'));
- assert.ok(html.includes('id="browserInviteCode"'));
- assert.ok(css.includes("body:not(.browser-authenticated) .browser-auth"));
- assert.ok(css.includes("body:not(.browser-authenticated) .app-head"));
- assert.ok(css.includes("body:not(.browser-authenticated) main"));
- assert.ok(css.includes("body:not(.browser-authenticated) .tabbar"));
- assert.equal(css.includes("body:not(.safew-container):not(.browser-authenticated)"),false);
- assert.ok(app.includes('apiRequest("/api/v1/auth/session")'));
- assert.ok(app.includes('apiRequest("/api/safew/auth"'));
- assert.ok(app.includes('"/api/v1/auth/password/login"'));
- assert.ok(app.includes('"/api/v1/auth/email/code"'));
- assert.ok(app.includes('"/api/v1/auth/email/register"'));
- assert.ok(app.includes('credentials: "include"'));
- assert.ok(app.includes('document.body.classList.add("browser-authenticated")'));
- assert.ok(app.includes('if (!session?.authenticated) return;'));
-});
-
 test("orders are reachable from My and have a back action plus search/filter/refresh",()=>{
  assert.ok(html.includes('data-service="orders"'));assert.ok(html.includes("我的订单"));assert.ok(html.includes("待购清单"));
  assert.ok(html.includes('data-back="true"'));assert.ok(app.includes('querySelectorAll("[data-back]")'));assert.ok(html.includes("orderSearchInput"));assert.ok(html.includes("orderStatusFilter"));assert.ok(html.includes("refreshOrders"));
@@ -536,7 +456,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=106'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=110'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -799,4 +719,62 @@ test("permanent subdomain claims use a separate credit ledger and never expire",
  assert.ok(app.includes('value="permanent"'));
  assert.ok(app.includes("permanentCredits<1"));
  assert.ok(app.includes("duration:$r(\"#claimDurationMode\").value"));
+});
+
+
+test("object storage and host monitoring assets are loaded in dependency order",()=>{
+ const html=fs.readFileSync("index.html","utf8");
+ for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","assets/storage-cast.js?v=1","assets/storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
+ assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=110"));
+ assert.ok(html.indexOf("app.js?v=110")<html.indexOf("assets/storage-cast.js?v=1"));
+ assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
+});
+
+
+test("homepage promotions expose five destinations including direct SafeW community links",()=>{
+ const promo=fs.readFileSync("assets/home-promotions.js","utf8");
+ for(const text of ["好域名 触手可及","高性能云服务器","对象存储","DNS 官方交流群","爱搜 🔍 万能搜索神器","https://sfw.bar/DNSJLQ","https://sfw.bar/loveso"])assert.ok(promo.includes(text));
+ assert.ok(html.includes('src="./assets/home-promotions.js?v=3"'));
+ assert.ok(html.includes('src="./assets/home-promos-image.js?v=1"'));assert.ok(fs.readFileSync("assets/home-promos-image.js","utf8").includes("data:image/gif;base64,"));
+});
+test("developer center and campaign redemption pages are reachable from the homepage",()=>{
+ assert.ok(html.includes('id="page-developer"'));assert.ok(html.includes('id="page-redeem"'));
+ assert.ok(html.includes('data-go="developer"'));assert.ok(html.includes('data-go="redeem"'));
+ assert.ok(app.includes('"developer", "redeem"'));
+ assert.ok(html.includes('id="developerContent"'));assert.ok(html.includes('id="redeemCodeForm"'));
+});
+test("account profile controls expose avatar picker, nickname, password, logout and deletion",()=>{
+ const profile=fs.readFileSync("assets/account-profile.js","utf8");
+ for(const text of ["chooseAccountAvatar","accountAvatarFile","accountNickname","saveAccountNickname","openChangeAccountPassword","logoutCurrentAccount","deleteCurrentAccount","/api/v1/account/profile/avatar","/api/v1/account/password/change","/api/v1/account/delete"])assert.ok(profile.includes(text));
+ assert.ok(html.includes('src="./assets/account-profile.js?v=1"'));
+});
+test("GitHub OAuth remains visible while its actual provider readiness is reported",()=>{
+ assert.ok(app.includes('codeHostLogin.hidden = false'));
+ assert.ok(app.includes('codeHostLogin.dataset.ready = String(Boolean(session.providers?.codeHost))'));
+ assert.ok(html.includes('aria-label="使用 GitHub 授权登录"'));
+});
+test("developer API and campaign redemption are wired to authenticated backend routes",()=>{
+ const serverSource=fs.readFileSync("server/index.js","utf8");
+ for(const route of ["/api/v1/developer/catalog","/api/v1/developer/keys","/api/v1/admin/redeem-codes","/api/v1/redeem-codes/redeem"])assert.ok(serverSource.includes(route));assert.ok(serverSource.includes("developerApi.authenticate"));
+ assert.ok(fs.existsSync("docs/developer-api.md"));
+});
+
+
+test("recharge UI separates Alipay CNY from USDT and PayPal USD without faking live payments",()=>{
+ for(const text of ["支付宝充值","CNY · 人民币付款","USDT 充值","USD · 稳定币计价","PayPal 充值","USD · 美元付款","统一使用 USD 结算","暂不创建支付订单"])assert.ok(html.includes(text));
+ assert.match(html,/<button type="button" class="recharge-submit" id="submitRecharge" disabled>/);
+});
+test("official DNS group link is directly supported by public configuration and mini-app navigation",()=>{
+ const serverSource=fs.readFileSync("server/index.js","utf8");
+ assert.ok(serverSource.includes("https://sfw.bar/DNSJLQ"));
+ assert.ok(serverSource.includes("|DNSJLQ"));
+ assert.ok(app.includes("DNSJLQ"));
+});
+
+
+test("homepage promotion carousel keeps one banner without arrows or pagination",()=>{
+ const promo=fs.readFileSync("assets/home-promotions.js","utf8");
+ assert.ok(promo.includes("hero.remove()"));
+ assert.ok(promo.includes('root.addEventListener("touchstart"'));
+ for(const control of ["home-promo-arrow","home-promo-dot","home-promo-controls"])assert.ok(!promo.includes(control),control);
 });

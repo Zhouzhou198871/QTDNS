@@ -328,11 +328,11 @@ jobs:
             echo "DEPLOY_ROLLBACK_SUCCEEDED=${rollback:-unknown}"
             {
               echo "### 部署接收端诊断"
-              echo "- HTTP：`$http_status`"
-              echo "- 阶段：`$stage`"
-              echo "- 错误码：`$error_code`"
+              printf -- '- HTTP：`%s`\n' "$http_status"
+              printf -- '- 阶段：`%s`\n' "$stage"
+              printf -- '- 错误码：`%s`\n' "$error_code"
               echo "- 脱敏原因：$safe_message"
-              echo "- 回滚成功：`${rollback:-unknown}`"
+              printf -- '- 回滚成功：`%s`\n' "${rollback:-unknown}"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi

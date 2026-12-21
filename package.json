@@ -11,5 +11,8 @@
     "test:core": "node --test app.test.js server/*.test.js",
     "test": "npm run test:core",
     "build": "npm run check"
+  },
+  "dependencies": {
+    "sharp": "^0.34.5"
   }
 }

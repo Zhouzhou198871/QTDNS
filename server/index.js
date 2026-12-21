@@ -17,13 +17,18 @@ const { createAcmeProvider } = require("./acme-provider");
 const { createAcmeStagingProvider } = require("./acme-staging");
 const { createSpacesStorageProvider } = require("./spaces-storage");
 const { createStorageService } = require("./storage-service");
+const { createStorageAdvanced } = require("./storage-advanced");
+const { createHostMetrics } = require("./host-metrics");
+const { createMonitoringControls } = require("./monitoring-controls");
 const { createServerService } = require("./server-service");
 const { createBrowserAuth } = require("./browser-auth");
 const { createTransactionalMailService } = require("./transactional-mail");
+const { createDeveloperApi } = require("./developer-api");
+const { BRAND } = require("./mail-templates");
 
 const GROUPS = [
   { id: 10000964761, key:"loveso", name: "爱搜万能搜索神器", url: "https://sfw.bar/loveso" },
-  { id: 10000981331, key:"qingtian", name: "DNS免费领取交流群", url: "" }
+  { id: 10000981331, key:"qingtian", name: "DNS官方交流群", url: "https://sfw.bar/DNSJLQ" }
 ];
 const ADMIN_ID = "14051706";
 const DEFAULT_SUBDOMAIN_POOLS = ["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
@@ -101,7 +106,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [] };
+  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [], developerKeys: {}, promoCodes: {} };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -124,6 +129,7 @@ function createApiServer(options = {}) {
   const dataFile = options.dataFile || env.QTDNS_STATE_FILE || "/var/lib/qtdns/state.json";
   const siteManager = options.siteManager || createStaticSiteManager({root:env.QTDNS_SITE_ROOT||"/var/lib/qtdns/sites",stateFile:env.QTDNS_SITES_STATE_FILE||"/var/lib/qtdns/qtdns-sites-state.json",baseUrl:(String(env.QTDNS_SITE_BASE_URL||"").replace(/\/+$/,"").endsWith("/api/v1/public/sites")?String(env.QTDNS_SITE_BASE_URL).replace(/\/+$/,""):"https://dns.lynli.me/api/v1/public/sites"),repositoryToken:env.QTDNS_REPOSITORY_TOKEN||""});
   const objectStorageProvider = options.objectStorageProvider || createSpacesStorageProvider({env,fetchImpl:options.fetchImpl||fetch});
+  if(String(env.S3_CONFIGURE_CORS_ON_START||"false")==="true"&&typeof objectStorageProvider?.configureCors==="function")objectStorageProvider.configureCors().catch(e=>console.warn("[storage] bucket CORS configuration failed",{code:String(e.message||"CORS_FAILED").slice(0,64)}));
   const storageDomainSecret=String(env.QTDNS_STORAGE_DOMAIN_SECRET||env.SAFEW_BOT_TOKEN||env.TELEGRAM_BOT_TOKEN||"");
   const storageDomainProvider=options.storageDomainProvider||(storageDomainSecret?{
     id:"dns-txt-verification",
@@ -134,6 +140,8 @@ function createApiServer(options = {}) {
   }:null);
   const storageCatalogProvider=options.storageCatalogProvider||{id:"internal-storage-catalog",getPlans:async()=>{let plans=[];try{const parsed=JSON.parse(String(env.QTDNS_STORAGE_CATALOG_JSON||"[]"));if(Array.isArray(parsed))plans=parsed;}catch{}return {provider:"internal",plans};}};
   const storageService = options.storageService || createStorageService({env,stateFile:env.QTDNS_STORAGE_STATE_FILE||"/var/lib/qtdns/qtdns-storage-state.json",provider:objectStorageProvider,catalogProvider:storageCatalogProvider,billingProvider:options.storageBillingProvider||null,domainProvider:storageDomainProvider,notify:async(userId,alert)=>queueNotice(userId,alert.metric==="expiry"?"存储空间已到期并冻结写入，请完成续费后恢复。":"存储"+(alert.metric==="capacity"?"容量":"流量")+"使用已达 "+alert.threshold+"%，请查看存储控制台。")});
+  const storageAdvanced = options.storageAdvanced || createStorageAdvanced({storageService,provider:objectStorageProvider,stateFile:env.QTDNS_STORAGE_AUDIT_FILE||"/var/lib/qtdns/qtdns-storage-audit.json",env});
+  const hostMetrics = options.hostMetrics || createHostMetrics({historyFile:env.QTDNS_METRICS_STATE_FILE||"/var/lib/qtdns/qtdns-host-metrics.json",diskPath:env.QTDNS_METRICS_DISK_PATH||"/"});
   const serverService = options.serverService || createServerService({env,stateFile:env.QTDNS_SERVERS_STATE_FILE||"/var/lib/qtdns/qtdns-servers-state.json",provider:options.serverProvider||null,billingProvider:options.serverBillingProvider||null});
   let transactionalMail=null;
   const monitorManager = options.monitorManager || createMonitorManager({stateFile:env.QTDNS_MONITOR_STATE_FILE||"/var/lib/qtdns/qtdns-monitor-state.json",fetchImpl:options.fetchImpl||fetch,resourceCheck:async(userId,type,id)=>{
@@ -234,6 +242,7 @@ function createApiServer(options = {}) {
   }
   transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:transactionalMailTransport,from:env.QTDNS_AUTH_EMAIL_FROM || ""});
   const browserAuth = createBrowserAuth({env,fetchImpl:options.fetchImpl||fetch,transactionalMail,read,mutate});
+  const monitoringControls = options.monitoringControls || createMonitoringControls({stateFile:env.QTDNS_MONITOR_CONTROLS_FILE||"/var/lib/qtdns/qtdns-monitor-controls.json",metrics:hostMetrics,notify:async(userId,notice)=>{try{const binding=await transactionalMail.getBinding(userId);if(!binding?.verified)return {sent:false,reason:"EMAIL_NOT_VERIFIED"};const result=await transactionalMail.sendTemplate(userId,{variant:"system",title:notice.title,subtitle:"晴天域礼系统资源监控",subject:"晴天域礼 · "+notice.title,intro:[notice.text]},{idempotencyKey:"host-monitor:"+String(notice.alertId)});return {sent:result?.status==="sent"||result?.status==="accepted"||result?.accepted===true||Boolean(result?.queueId),reason:result?.reason||null};}catch(e){return {sent:false,reason:String(e.message||"EMAIL_DELIVERY_FAILED")};}}});
   async function membership(userId) {
     if (options.membershipCheck) {
       const result = await options.membershipCheck(userId);
@@ -258,9 +267,13 @@ function createApiServer(options = {}) {
     if (!user) throw Object.assign(new Error("SAFEW_INIT_DATA_INVALID"), { status:401 });
     if (user.browserAuth) {
       if(user.authProvider==="email"&&user.email&&transactionalMail){const binding=await transactionalMail.getBinding(user.id);if(!binding.verified)await transactionalMail.setVerifiedEmail(user.id,user.email,"verified_email_login");}
+      const accountStatus=await read(st=>st.users[String(user.id)]?.accountStatus||"active");
+      if(accountStatus!=="active")throw Object.assign(new Error("ACCOUNT_CLOSED"),{status:403});
       user.membership = await read(st=>st.users[user.id]&&st.users[user.id].membership||{verified:false,status:"not_checked",message:"群成员权益需通过机器人入口核验",groups:[]});
       return user;
     }
+    const accountStatus=await read(st=>st.users[String(user.id)]?.accountStatus||"active");
+    if(accountStatus!=="active")throw Object.assign(new Error("ACCOUNT_CLOSED"),{status:403});
     if (configuredAdminIds.has(String(user.id))) { user.isAdmin=true; user.membership={verified:true,adminWhitelist:true,groups:[]}; return user; }
     const cached=await read(st=>st.users[user.id]&&st.users[user.id].membership||null);
     user.membership=cached||{verified:false,status:"not_checked",message:"群成员状态仅在权益操作时实时核验",groups:[]};
@@ -322,6 +335,7 @@ function createApiServer(options = {}) {
     const now=Date.now(),pending=await read(st=>Object.values(st.inviteBindings).filter(x=>x.status==="pending_settlement"&&Number(x.settleAfter||Infinity)<=now).map(x=>x.inviteeId));
     for(const inviteeId of pending){let m;try{m=await membership(inviteeId);}catch{continue;}await mutate(st=>{const b=st.inviteBindings[String(inviteeId)];if(!b||b.status!=="pending_settlement")return;const profile=st.users[String(inviteeId)]||{};if(!m.verified||profile.isBot||b.riskFlags?.length){revokeInviteRewards(st,inviteeId,!m.verified?"membership_not_active_at_settlement":profile.isBot?"bot_account":"risk_flag");return;}b.status="qualified";b.settledAt=new Date().toISOString();rewardInvite(st,inviteeId);});}
   }
+  const developerApi=createDeveloperApi({read,mutate,serverService,storageService});
   async function handleBotUpdate(update) {
     const memberUpdate=update && (update.chat_member || update.my_chat_member);
     if(memberUpdate && memberUpdate.chat && memberUpdate.new_chat_member && groups.some(g=>String(g.id)===String(memberUpdate.chat.id))) {
@@ -572,7 +586,7 @@ function createApiServer(options = {}) {
       }
       if((req.method==="GET"||req.method==="HEAD")&&p.startsWith("/api/v1/public/sites/")){const tail=p.slice("/api/v1/public/sites/".length),slash=tail.indexOf("/"),id=slash<0?tail:tail.slice(0,slash);let relative="";try{relative=slash<0?"":decodeURIComponent(tail.slice(slash+1));}catch{return send(res,404,{code:"SITE_NOT_FOUND"});}const asset=await siteManager.servePublic(id,relative);if(!asset)return send(res,404,{code:"SITE_NOT_FOUND"});res.writeHead(200,{"content-type":asset.contentType,"content-length":String(asset.bytes),"cache-control":"public, max-age=60, stale-while-revalidate=300","x-content-type-options":"nosniff"});return res.end(req.method==="HEAD"?undefined:asset.body);}
       if(req.method==="GET"&&(p==="/api/v1/public/config"||p==="/config.json")){
-        let officialGroupUrl="";try{const parsed=new URL(String(env.SAFEW_GROUP_URL||env.QTDNS_OFFICIAL_GROUP_URL||""));if(parsed.protocol==="https:"&&parsed.hostname==="sfw.bar"&&/^\/\+[A-Za-z0-9_-]+$/.test(parsed.pathname))officialGroupUrl=parsed.toString();}catch{}
+        let officialGroupUrl="";try{const parsed=new URL(String(env.SAFEW_GROUP_URL||env.QTDNS_OFFICIAL_GROUP_URL||"https://sfw.bar/DNSJLQ"));if(parsed.protocol==="https:"&&parsed.hostname==="sfw.bar"&&/^\/(?:\+[A-Za-z0-9_-]+|DNSJLQ)$/i.test(parsed.pathname))officialGroupUrl=parsed.toString();}catch{}
         return send(res,200,{officialGroupUrl});
       }
       if (req.method==="GET" && (p==="/version" || p==="/api/v1/version")) {
@@ -593,10 +607,136 @@ function createApiServer(options = {}) {
       if (req.method==="GET" && p==="/health") {
         return send(res,200,{status:"ok"});
       }
+      if(p==="/api/v1/account/profile"&&req.method==="GET"){
+        const user=await auth(req,{}),profile=await read(st=>st.users[String(user.id)]||{});
+        return send(res,200,{profile:{name:String(profile.name||user.name||"晴天用户"),avatarDataUrl:String(profile.avatarDataUrl||""),avatarUrl:String(profile.avatarUrl||user.avatarUrl||""),authProvider:String(user.authProvider||profile.authProvider||"") }});
+      }
+      if(p==="/api/v1/account/profile"&&req.method==="PATCH"){
+        const b=await bodyJson(req),user=await auth(req,b),name=String(b.name||"").trim();
+        if(!name||name.length>32||/[\\u0000-\\u001f<>]/.test(name))return send(res,400,{code:"PROFILE_NAME_INVALID",message:"昵称需为 1–32 个字符，不能包含控制字符或尖括号。"});
+        const profile=await mutate(st=>{st.users[String(user.id)]||={userId:String(user.id),accountStatus:"active"};st.users[String(user.id)].name=name;for(const session of Object.values(st.authSessions||{}))if(session.user&&String(session.user.id)===String(user.id))session.user.name=name;return {name};});
+        return send(res,200,{profile});
+      }
+      if(p==="/api/v1/account/profile/avatar"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b),dataUrl=String(b.dataUrl||""),m=dataUrl.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+        if(!m)return send(res,400,{code:"AVATAR_FORMAT_INVALID",message:"请选择 PNG、JPG 或 WebP 图片。"});
+        const bytes=Buffer.from(m[2],"base64"),valid=m[1]==="png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):m[1]==="jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP";
+        if(!valid||bytes.length<64||bytes.length>300000)return send(res,413,{code:"AVATAR_SIZE_OR_CONTENT_INVALID",message:"头像文件无效或超过 300 KB，请重新选择。"});
+        await mutate(st=>{st.users[String(user.id)]||={userId:String(user.id),accountStatus:"active"};st.users[String(user.id)].avatarDataUrl=dataUrl;for(const session of Object.values(st.authSessions||{}))if(session.user&&String(session.user.id)===String(user.id))session.user.avatarUrl="";});
+        return send(res,200,{saved:true,avatarDataUrl:dataUrl});
+      }
+      if(p==="/api/v1/account/password/change"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b);
+        if(!user.browserAuth)return send(res,409,{code:"PASSWORD_CHANGE_BROWSER_ONLY",message:"此账户通过 SafeW 身份验证；请在原登录渠道管理密码。"});
+        const current=String(b.currentPassword||""),next=String(b.newPassword||"");
+        if(next.length<8||next.length>128||!current)return send(res,400,{code:"PASSWORD_INPUT_INVALID",message:"请输入当前密码和 8–128 位新密码。"});
+        const account=await read(st=>st.users[String(user.id)]||null);
+        if(!account?.passwordSalt||!account?.passwordHash)return send(res,409,{code:"PASSWORD_NOT_SET",message:"当前账户未设置网页密码。"});
+        const derive=password=>new Promise((resolve,reject)=>crypto.scrypt(password,account.passwordSalt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+        const oldHash=await derive(current);
+        if(oldHash.length!==account.passwordHash.length||!crypto.timingSafeEqual(Buffer.from(oldHash),Buffer.from(account.passwordHash)))return send(res,403,{code:"CURRENT_PASSWORD_INVALID",message:"当前密码不正确。"});
+        const salt=crypto.randomBytes(16).toString("hex"),digest=await new Promise((resolve,reject)=>crypto.scrypt(next,salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+        await mutate(st=>{const row=st.users[String(user.id)];row.passwordSalt=salt;row.passwordHash=digest;});
+        return send(res,200,{updated:true,message:"密码已更新。"});
+      }
+      if(p==="/api/v1/account/delete"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b);
+        if(String(b.confirmation||"")!=="DELETE")return send(res,400,{code:"ACCOUNT_DELETE_CONFIRMATION_REQUIRED",message:"请输入 DELETE 确认注销。"});
+        if(user.browserAuth){
+          const account=await read(st=>st.users[String(user.id)]||null),current=String(b.password||"");
+          if(!account?.passwordSalt||!account?.passwordHash||!current)return send(res,403,{code:"ACCOUNT_DELETE_REAUTH_REQUIRED",message:"注销前请验证当前账户密码。"});
+          const digest=await new Promise((resolve,reject)=>crypto.scrypt(current,account.passwordSalt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+          if(digest.length!==account.passwordHash.length||!crypto.timingSafeEqual(Buffer.from(digest),Buffer.from(account.passwordHash)))return send(res,403,{code:"CURRENT_PASSWORD_INVALID",message:"当前密码不正确。"});
+        }
+        await mutate(st=>{const row=st.users[String(user.id)]||{userId:String(user.id)};row.accountStatus="closed";row.deletedAt=new Date().toISOString();row.name="已注销账户";row.avatarDataUrl="";row.avatarUrl="";st.users[String(user.id)]=row;for(const [key,session] of Object.entries(st.authSessions||{}))if(session.user&&String(session.user.id)===String(user.id))delete st.authSessions[key];});
+        return send(res,200,{closed:true,message:"账户已注销；订单、支付和已购服务记录按适用规则保留。"});
+      }
+      if(p==="/api/v1/developer/catalog"&&req.method==="GET"){
+        const user=await auth(req,{});return send(res,200,{baseUrl:"https://dns.lynli.me/api/gateway/v1",currency:"USD",scopes:await developerApi.availableScopes(user.id),endpoints:["GET /me","GET /domains","GET /servers","GET /storage"]});
+      }
+      if(p==="/api/v1/developer/keys"&&req.method==="GET"){
+        const user=await auth(req,{});return send(res,200,{items:await developerApi.listKeys(user.id)});
+      }
+      if(p==="/api/v1/developer/keys"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b);try{return send(res,201,{key:await developerApi.createKey(user.id,{name:b.name,scopes:b.scopes})});}catch(e){return send(res,e.status||400,{code:e.message,message:e.message==="DEVELOPER_NO_ACTIVE_PRODUCT"?"当前账户尚无可调用的已开通产品。":e.message==="DEVELOPER_SCOPE_NOT_OWNED"?"所选接口权限与当前已开通产品不匹配。":"无法创建 API 密钥。"});}
+      }
+      if(/^\/api\/v1\/developer\/keys\/[a-f0-9]{24}$/.test(p)&&req.method==="DELETE"){
+        const user=await auth(req,{});try{return send(res,200,await developerApi.revokeKey(user.id,p.split("/").pop()));}catch(e){return send(res,e.status||404,{code:e.message});}
+      }
+      if(/^\/api\/gateway\/v1\/(me|domains|servers|storage)$/.test(p)&&req.method==="GET"){
+        const bearer=String(req.headers.authorization||"").match(/^Bearer\s+(.+)$/i),key=bearer&&await developerApi.authenticate(bearer[1]);
+        if(!key)return send(res,401,{code:"API_KEY_INVALID",message:"API 密钥无效或已撤销。"});
+        const endpoint=p.split("/").pop();
+        if(endpoint==="me")return send(res,200,{userId:key.userId,scopes:key.scopes});
+        const scope=endpoint==="domains"?"domains:read":endpoint==="servers"?"servers:read":"storage:read";
+        if(!key.scopes.includes(scope))return send(res,403,{code:"API_SCOPE_NOT_GRANTED",message:"当前账户未购买或未开通此类服务权限。"});
+        if(endpoint==="domains"){
+          const items=await read(st=>[...Object.entries(st.claims||{}),...Object.entries(st.managedDomains||{})].filter(([,x])=>String(x.userId)===key.userId).map(([domain,x])=>({domain,status:String(x.status||"active"),expiresAt:x.expiresAt||null})));
+          return send(res,200,{items,currency:"USD"});
+        }
+        const items=endpoint==="servers"?await serverService.list(key.userId):await storageService.list(key.userId);
+        return send(res,200,{items:Array.isArray(items)?items:[],currency:"USD"});
+      }
+      if(p==="/api/v1/admin/redeem-codes"&&req.method==="POST"){
+        const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        const productId=String(b.productId||""),count=Math.max(1,Math.min(100,Math.floor(Number(b.count)||1))),maxUses=Math.max(1,Math.min(100,Math.floor(Number(b.maxUses)||1))),expiryMs=b.expiresAt?Date.parse(b.expiresAt):null;
+        if(b.expiresAt&&(!Number.isFinite(expiryMs)||expiryMs<=Date.now()))return send(res,400,{code:"PROMO_EXPIRY_INVALID"});
+        const expiresAt=expiryMs?new Date(expiryMs).toISOString():null;
+        const product=await read(st=>(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).find(x=>x.id===productId)||null);
+        if(!product||product.enabled===false||!["claim_qualification","mail_slot"].includes(product.rewardType))return send(res,400,{code:"PROMO_PRODUCT_UNAVAILABLE",message:"仅支持兑换当前已启用且可即时发放的站内权益商品。"});
+        if(expiresAt&&(!Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.now()))return send(res,400,{code:"PROMO_EXPIRY_INVALID"});
+        const codes=Array.from({length:count},()=>crypto.randomBytes(8).toString("hex").toUpperCase());
+        await mutate(st=>{st.promoCodes||={};for(const code of codes){const digest=crypto.createHash("sha256").update(code).digest("hex");st.promoCodes[digest]={id:crypto.randomUUID(),productId,productName:product.name,rewardType:product.rewardType,rewardValue:product.rewardValue,createdBy:String(admin.id),createdAt:new Date().toISOString(),expiresAt,maxUses,usedCount:0,uses:{}};}});
+        return send(res,201,{codes,product:{id:product.id,name:product.name},maxUses,expiresAt});
+      }
+      if(p==="/api/v1/redeem-codes/redeem"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b),code=String(b.code||"").replace(/[\s-]/g,"").toUpperCase();
+        if(!/^[A-F0-9]{16}$/.test(code))return send(res,400,{code:"PROMO_CODE_INVALID",message:"请输入有效的兑换码。"});
+        const digest=crypto.createHash("sha256").update(code).digest("hex");
+        const result=await mutate(st=>{
+          const promo=st.promoCodes?.[digest];if(!promo)return {error:"PROMO_CODE_INVALID"};
+          if(promo.expiresAt&&Date.parse(promo.expiresAt)<=Date.now())return {error:"PROMO_CODE_EXPIRED"};
+          if(Number(promo.usedCount||0)>=Number(promo.maxUses||1))return {error:"PROMO_CODE_EXHAUSTED"};
+          if(promo.uses?.[String(user.id)])return {error:"PROMO_CODE_ALREADY_USED"};
+          const product=(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).find(x=>x.id===promo.productId);if(!product||product.enabled===false)return {error:"PROMO_PRODUCT_UNAVAILABLE"};
+          st.users[String(user.id)]||={userId:String(user.id),accountStatus:"active"};
+          let rewardSummary="",reward={};
+          if(product.rewardType==="claim_qualification"){
+            const days=Number(product.rewardValue);if(![90,180].includes(days))return {error:"PROMO_PRODUCT_UNAVAILABLE"};
+            const entitlement={id:crypto.randomUUID(),userId:String(user.id),days,createdAt:new Date().toISOString(),source:"promo_code",promoCodeId:promo.id};
+            (st.users[String(user.id)].entitlements||=[]).push(entitlement);awardQualification(st,String(user.id),1,"promo_code_"+days,"promo:"+promo.id+":"+user.id);
+            reward={entitlementId:entitlement.id,days};rewardSummary=days+" 天域名领取资格已发放";
+          }else if(product.rewardType==="mail_slot"){
+            const slots=Math.max(1,Math.floor(Number(product.rewardValue)||1));st.users[String(user.id)].extraMailSlots=Number(st.users[String(user.id)].extraMailSlots||0)+slots;
+            reward={extraMailSlots:slots};rewardSummary="额外邮箱位额度已发放";
+          }else return {error:"PROMO_PRODUCT_UNAVAILABLE"};
+          promo.uses||={};promo.uses[String(user.id)]=new Date().toISOString();promo.usedCount=Number(promo.usedCount||0)+1;
+          const redemption={id:crypto.randomUUID(),userId:String(user.id),productId:product.id,productName:product.name,pointsSpent:0,rewardType:product.rewardType,reward,rewardSummary,status:"succeeded",source:"promo_code",promoCodeId:promo.id,createdAt:new Date().toISOString()};
+          st.pointsRedemptions||=[];st.pointsRedemptions.push(redemption);
+          return {redemption};
+        });
+        if(result.error){const status=result.error==="PROMO_CODE_INVALID"?404:result.error==="PROMO_PRODUCT_UNAVAILABLE"?409:400;return send(res,status,{code:result.error,message:result.error==="PROMO_CODE_EXPIRED"?"兑换码已过期。":result.error==="PROMO_CODE_EXHAUSTED"?"兑换码已达到使用次数上限。":result.error==="PROMO_CODE_ALREADY_USED"?"该兑换码已由当前账户使用。":"兑换码无效或暂不可用。"});}
+        return send(res,200,{redeemed:true,item:result.redemption});
+      }
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/thumbnail-ticket$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],key=String(u.searchParams.get("key")||""),result=await storageAdvanced.thumbnailTicket(user.id,id,key,{expiresIn:u.searchParams.get("expiresIn")||300});return send(res,200,result);}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/access-prefix$/.test(p)&&req.method==="PATCH"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,{item:await storageAdvanced.setPrefixAccess(user.id,id,b.access)});}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/preview-ticket$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],key=String(u.searchParams.get("key")||""),result=await storageAdvanced.previewTicket(user.id,id,key,{expiresIn:u.searchParams.get("expiresIn")||300});return send(res,200,result);}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/metadata$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],key=String(u.searchParams.get("key")||"");return send(res,200,{item:await storageAdvanced.metadata(user.id,id,key)});}
+      if(req.method==="GET"&&p==="/api/v1/storage/buckets"){const user=await auth(req,{});return send(res,200,await storageAdvanced.listBuckets(user.id));}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/copy$/.test(p)&&req.method==="POST"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,{item:await storageAdvanced.copy(user.id,id,b.source,b.destination)});}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/rename$/.test(p)&&req.method==="POST"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,{item:await storageAdvanced.rename(user.id,id,b.source,b.destination)});}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/access$/.test(p)&&req.method==="PATCH"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,{item:await storageAdvanced.setAccess(user.id,id,b.key,b.access)});}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/lifecycle$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4];return send(res,200,await storageAdvanced.getLifecycle(user.id,id));}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/lifecycle$/.test(p)&&req.method==="PUT"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,await storageAdvanced.setLifecycle(user.id,id,b.rules));}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/audit$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4];return send(res,200,{items:await storageAdvanced.listAudit(user.id,id,u.searchParams.get("limit")||100)});}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/multipart\/start$/.test(p)&&req.method==="POST"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,await storageAdvanced.multipartStart(user.id,id,b));}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/multipart\/part$/.test(p)&&req.method==="PUT"){const user=await auth(req,{}),id=p.split("/")[4],key=String(req.headers["x-object-key"]||""),uploadId=String(req.headers["x-upload-id"]||""),partNumber=Number(req.headers["x-part-number"]),chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>67108864)throw Object.assign(Error("STORAGE_MULTIPART_PART_TOO_LARGE"),{status:413});chunks.push(chunk);}return send(res,200,await storageAdvanced.multipartPart(user.id,id,{key,uploadId,partNumber,body:Buffer.concat(chunks)}));}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/multipart\/complete$/.test(p)&&req.method==="POST"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];const result=await storageAdvanced.multipartComplete(user.id,id,b);await storageAdvanced.applyInheritedAccess(user.id,id,String(result.key||""));return send(res,200,result);}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/multipart\/abort$/.test(p)&&req.method==="POST"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,await storageAdvanced.multipartAbort(user.id,id,b));}
       if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/objects$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],result=await storageService.listObjects(user.id,id,{limit:u.searchParams.get("limit")||50,cursor:u.searchParams.get("cursor")||"",search:u.searchParams.get("q")||""});return send(res,200,result);}
-      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/objects$/.test(p)&&req.method==="POST"){const user=await auth(req,{}),id=p.split("/")[4],limit=Math.max(1024,Math.min(1073741824,Math.floor(Number(env.QTDNS_STORAGE_MAX_UPLOAD_BYTES)||20971520))),declared=Number(req.headers["content-length"]||0);if(declared>limit){req.resume();return send(res,413,{code:"STORAGE_UPLOAD_TOO_LARGE",message:"文件超过当前上传限制。"});}const chunks=[];let total=0,tooLarge=false;await new Promise((resolve,reject)=>{req.on("data",chunk=>{total+=chunk.length;if(total>limit){tooLarge=true;return;}if(!tooLarge)chunks.push(chunk);});req.on("end",resolve);req.on("error",reject);});if(tooLarge)return send(res,413,{code:"STORAGE_UPLOAD_TOO_LARGE",message:"文件超过当前上传限制。"});const key=String(req.headers["idempotency-key"]||"");if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});const type=String(req.headers["content-type"]||"application/octet-stream").split(";")[0].toLowerCase();if(/^(text\/html|application\/(?:javascript|x-javascript|x-sh|x-msdownload)|text\/javascript|image\/svg\+xml)$/.test(type))return send(res,415,{code:"STORAGE_FILE_TYPE_NOT_ALLOWED",message:"该文件类型暂不支持上传。"});const result=await storageService.uploadObject(user.id,id,{name:(()=>{try{return decodeURIComponent(String(req.headers["x-file-name"]||"file"));}catch{return "file";}})(),body:Buffer.concat(chunks),contentType:type,idempotencyKey:key});return send(res,201,{item:result});}
-      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/objects$/.test(p)&&req.method==="DELETE"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4],result=await storageService.deleteObjects(user.id,id,b.keys);return send(res,200,result);}
-      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/object$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],key=String(u.searchParams.get("key")||""),asset=await storageService.readObject(user.id,id,key),filename=key.split("/").pop().replace(/[\r\n"\\]/g,"_");res.writeHead(200,{"content-type":asset.contentType||"application/octet-stream","content-length":String(asset.contentLength||asset.body.length),"content-disposition":'attachment; filename="'+filename+'"',"cache-control":"private, no-store","x-content-type-options":"nosniff"});return res.end(asset.body);}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/objects$/.test(p)&&req.method==="POST"){const user=await auth(req,{}),id=p.split("/")[4],limit=Math.max(1024,Math.min(1073741824,Math.floor(Number(env.QTDNS_STORAGE_MAX_UPLOAD_BYTES)||20971520))),declared=Number(req.headers["content-length"]||0);if(declared>limit){req.resume();return send(res,413,{code:"STORAGE_UPLOAD_TOO_LARGE",message:"文件超过当前上传限制。"});}const chunks=[];let total=0,tooLarge=false;await new Promise((resolve,reject)=>{req.on("data",chunk=>{total+=chunk.length;if(total>limit){tooLarge=true;return;}if(!tooLarge)chunks.push(chunk);});req.on("end",resolve);req.on("error",reject);});if(tooLarge)return send(res,413,{code:"STORAGE_UPLOAD_TOO_LARGE",message:"文件超过当前上传限制。"});const key=String(req.headers["idempotency-key"]||"");if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});const type=String(req.headers["content-type"]||"application/octet-stream").split(";")[0].toLowerCase();if(/^(text\/html|application\/(?:javascript|x-javascript|x-sh|x-msdownload)|text\/javascript|image\/svg\+xml)$/.test(type))return send(res,415,{code:"STORAGE_FILE_TYPE_NOT_ALLOWED",message:"该文件类型暂不支持上传。"});const result=await storageService.uploadObject(user.id,id,{name:(()=>{try{return decodeURIComponent(String(req.headers["x-file-name"]||"file"));}catch{return "file";}})(),body:Buffer.concat(chunks),contentType:type,idempotencyKey:key});await storageAdvanced.auditAction(user.id,id,"upload",String(result.key||result.objectKey||""),{bytes:total,contentType:type}).catch(()=>{});await storageAdvanced.applyInheritedAccess(user.id,id,String(result.key||result.objectKey||""));if(type.startsWith("image/"))await storageAdvanced.thumbnailTicket(user.id,id,String(result.key||result.objectKey||"")).catch(()=>{});return send(res,201,{item:result});}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/objects$/.test(p)&&req.method==="DELETE"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4],result=await storageService.deleteObjects(user.id,id,b.keys);await Promise.all((Array.isArray(b.keys)?b.keys:[]).map(async key=>{await storageAdvanced.deleteThumbnail(user.id,id,String(key)).catch(()=>{});await storageAdvanced.auditAction(user.id,id,"delete",String(key)).catch(()=>{});}));return send(res,200,result);}
+      if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/object$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],key=String(u.searchParams.get("key")||""),filename=key.split("/").pop().replace(/[\r\n"\\]/g,"_");let asset,status=200,headers={"cache-control":"private, no-store","x-content-type-options":"nosniff","accept-ranges":"bytes"};if(req.headers.range){const meta=await storageAdvanced.metadata(user.id,id,key),total=Number(meta.size||0),m=String(req.headers.range).match(/^bytes=(\d*)-(\d*)$/);if(!m||(!m[1]&&!m[2])||!total)return send(res,416,{code:"STORAGE_RANGE_INVALID"});const start=m[1]?Number(m[1]):Math.max(0,total-Number(m[2]));const end=m[2]&&m[1]?Number(m[2]):total-1;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||start>=total){res.writeHead(416,{"content-range":"bytes */"+total,"accept-ranges":"bytes","cache-control":"private, no-store"});return res.end();}asset=await storageService.readObjectRange(user.id,id,key,{start,end});status=206;headers["content-range"]=asset.contentRange||("bytes "+start+"-"+Math.min(end,total-1)+"/"+total);headers["content-length"]=String(asset.body.length);}else{asset=await storageService.readObject(user.id,id,key);headers["content-length"]=String(asset.contentLength||asset.body.length);}headers["content-type"]=asset.contentType||"application/octet-stream";headers["content-disposition"]=u.searchParams.get("inline")==="1"?"inline":'attachment; filename="'+filename+'"';await storageAdvanced.auditAction(user.id,id,"download",key,{bytes:asset.contentLength||asset.body?.length||0,range:Boolean(req.headers.range)}).catch(()=>{});res.writeHead(status,headers);return res.end(asset.body);}
       if(req.method==="GET"&&p==="/api/v1/storage/plans")return send(res,200,{...await storageService.plans(),features:storageService.features()});
       if(req.method==="GET"&&p==="/api/v1/storage"){const user=await auth(req,{});return send(res,200,{items:await storageService.list(user.id),currency:"USD"});}
       if(req.method==="POST"&&p==="/api/v1/storage"){const b=await bodyJson(req),user=await auth(req,b),key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");const order=await storageService.create(user.id,b.planId,key);return send(res,order.replayed?200:201,{order,currency:"USD"});}
@@ -616,6 +756,17 @@ function createApiServer(options = {}) {
       if (req.method==="GET" && p==="/api/v1/subdomains/options") {
         const pools=await read(st=>(st.subdomainPools||[]).map(({suffix,enabled})=>({suffix,enabled})).filter(x=>x.enabled));
         return send(res,200,{suffixes:pools.map(x=>x.suffix),pools});
+      }
+      if (req.method==="POST" && p==="/api/v1/admin/storage/cors") {
+        const b=await bodyJson(req),admin=await auth(req,b);
+        if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        if(typeof objectStorageProvider?.configureCors!=="function")return send(res,503,{code:"STORAGE_CORS_UNAVAILABLE"});
+        try {
+          const result=await objectStorageProvider.configureCors();
+          return send(res,200,{configured:true,origins:Array.isArray(result?.origins)?result.origins:[]});
+        } catch {
+          return send(res,502,{code:"STORAGE_CORS_CONFIGURATION_FAILED",message:"对象存储跨域配置暂不可用，请检查服务端配置后重试。"});
+        }
       }
       if (req.method==="GET" && p==="/api/v1/admin/subdomains/pools") {
         const user=await auth(req,{}); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
@@ -982,6 +1133,13 @@ function createApiServer(options = {}) {
       }
       if(req.method==="GET"&&p==="/api/v1/ai/usage"){ const user=await auth(req,{});return send(res,200,{enabled:aiService.enabled,usage:await aiService.usage(user.id)});}
       if(req.method==="POST"&&p==="/api/v1/ai/chat"){const b=await bodyJson(req,65536),user=await auth(req,b),idempotencyKey=String(req.headers["idempotency-key"]||b.idempotencyKey||"");try{return send(res,200,await aiService.chat(user.id,{...b,idempotencyKey}));}catch(e){const code=e.message||"AI_SERVICE_UNAVAILABLE",map={AI_NOT_CONFIGURED:[503,"能力未就绪：智能服务暂未配置。"],AI_INVALID_MESSAGES:[400,"请求内容格式不正确。"],AI_IDEMPOTENCY_KEY_REQUIRED:[400,"缺少有效的请求幂等键。"],AI_IDEMPOTENCY_CONFLICT:[409,"相同请求幂等键不能用于不同内容。"],AI_REQUEST_PENDING:[409,"请求正在处理中，请勿重复提交。"],AI_QUOTA_EXCEEDED:[429,"当前 USD 算力额度不足。"],AI_RATE_LIMITED:[429,"每个账号每小时最多调用 5 次，请稍后再试。"],AI_TIMEOUT:[503,"能力未就绪：当前服务暂不可用。"],AI_SERVICE_UNAVAILABLE:[503,"能力未就绪：当前 AI Provider 池暂不可用。"],AI_USAGE_INVALID:[503,"本次用量暂未确认，未计入账本。"]};const v=map[code]||map.AI_SERVICE_UNAVAILABLE;return send(res,v[0],{code,message:v[1]});}}
+      if(req.method==="GET"&&p==="/api/v1/monitoring/metrics"){const user=await auth(req,{}),latest=await hostMetrics.latest(),history=await hostMetrics.history(u.searchParams.get("limit")||120);return send(res,200,{latest,history,source:"host-os",sampledAt:latest.timestamp});}
+      if(req.method==="GET"&&p==="/api/v1/monitoring/rules"){const user=await auth(req,{});return send(res,200,await monitoringControls.list(user.id));}
+      if(req.method==="POST"&&p==="/api/v1/monitoring/rules"){const b=await bodyJson(req),user=await auth(req,b);return send(res,201,{item:await monitoringControls.create(user.id,b)});}
+      if(/^\/api\/v1\/monitoring\/rules\/[0-9a-f-]{36}$/.test(p)&&req.method==="PATCH"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/").pop(),item=await monitoringControls.update(user.id,id,b);return item?send(res,200,{item}):send(res,404,{code:"MONITOR_RULE_NOT_FOUND"});}
+      if(/^\/api\/v1\/monitoring\/rules\/[0-9a-f-]{36}$/.test(p)&&req.method==="DELETE"){const user=await auth(req,{}),id=p.split("/").pop(),deleted=await monitoringControls.remove(user.id,id);return deleted?send(res,200,{deleted:true}):send(res,404,{code:"MONITOR_RULE_NOT_FOUND"});}
+      if(req.method==="POST"&&p==="/api/v1/monitoring/silence"){const b=await bodyJson(req),user=await auth(req,b);return send(res,200,{item:await monitoringControls.silence(user.id,b)});}
+      if(/^\/api\/v1\/monitoring\/silence\/[0-9a-f-]{36}$/.test(p)&&req.method==="DELETE"){const user=await auth(req,{}),id=p.split("/").pop(),deleted=await monitoringControls.unsilence(user.id,id);return deleted?send(res,200,{deleted:true}):send(res,404,{code:"MONITOR_SILENCE_NOT_FOUND"});}
       if(req.method==="GET"&&p==="/api/v1/monitoring"){const user=await auth(req,{});const [domains,storage,servers]=await Promise.all([read(st=>[...Object.values(st.claims||{}),...Object.values(st.managedDomains||{})].filter(x=>x.userId===user.id&&x.status!=="reclaimed"&&x.source!=="admin_preseed").map(x=>({domain:String(x.domain||"").toLowerCase(),status:x.status||"active",expiresAt:x.expiresAt||x.expiryDate||null})).filter(x=>x.domain)),storageService.list(user.id).catch(()=>[]),serverService.listOwned(user.id).catch(()=>[])]);await monitorManager.syncResources(user.id,{domains,storage,servers});return send(res,200,await monitorManager.list(user.id));}
       if(req.method==="POST"&&p==="/api/v1/monitoring"){const b=await bodyJson(req),user=await auth(req,b);let host="";try{host=new URL(String(b.url||"")).hostname.toLowerCase();}catch{}if(host!=="dns.lynli.me"&&!await ownsDomain(user.id,host))return send(res,403,{code:"MONITOR_DOMAIN_NOT_OWNED",message:"仅可监控本人名下域名或本平台服务地址。"});const item=await monitorManager.create(user.id,b);return send(res,201,{item});}
       if(req.method==="PATCH"&&/^\/api\/v1\/monitoring\/[a-f0-9]{18}$/.test(p)){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/").pop();let host="";try{host=new URL(String(b.url||"")).hostname.toLowerCase();}catch{}if(host&&host!=="dns.lynli.me"&&!await ownsDomain(user.id,host))return send(res,403,{code:"MONITOR_DOMAIN_NOT_OWNED",message:"仅可监控本人名下域名或本平台服务地址。"});return send(res,200,{item:await monitorManager.update(user.id,id,b)});}
@@ -1313,12 +1471,12 @@ function createApiServer(options = {}) {
     }
   }
   const server=http.createServer((req,res)=>{route(req,res).catch(()=>send(res,500,{code:"INTERNAL_ERROR"}));});
-  const monitorWorker=setInterval(()=>monitorManager.runDue().catch(()=>{}),60000);monitorWorker.unref?.();
+  const monitorWorker=setInterval(()=>{monitorManager.runDue().catch(()=>{});monitoringControls.runDue().catch(()=>{});},60000);monitorWorker.unref?.();
   const storageExpiryWorker=setInterval(()=>storageService.sweepExpirations().catch(()=>{}),60000);storageExpiryWorker.unref?.();
   const serverExpiryWorker=setInterval(()=>serverService.sweepExpirations().catch(()=>{}),60000);serverExpiryWorker.unref?.();
   const sslRenewWorker=setInterval(()=>{if(String(env.ENABLE_REAL_SSL_ISSUANCE||"false")==="true"&&sslProvider.ready)sslProvider.renewCertificates().catch(()=>{});},24*60*60*1000);sslRenewWorker.unref?.();
   server.on("close",()=>{clearInterval(serverExpiryWorker);clearInterval(storageExpiryWorker);clearInterval(sslRenewWorker);clearInterval(monitorWorker);if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(domainExpiryEmailWorker)clearInterval(domainExpiryEmailWorker);});
-  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepDomainExpiryEmails,sendPurchaseEmail,transactionalMail,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService};
+  server.locals={provider,storageAdvanced,hostMetrics,monitoringControls,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepDomainExpiryEmails,sendPurchaseEmail,transactionalMail,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService};
   return server;
 }
 if(require.main===module){
