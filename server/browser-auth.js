@@ -2,7 +2,7 @@
 
 const crypto = require("node:crypto");
 const net = require("node:net");
-const { BRAND, renderMailTemplate } = require("./mail-templates");
+const { BRAND } = require("./mail-templates");
 
 const SESSION_COOKIE = "qtdns_web_session";
 const OAUTH_STATE_COOKIE = "qtdns_oauth_state";
