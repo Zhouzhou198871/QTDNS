@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   frontend-tests:
-    name: Source/build checks and frontend unit tests
+    name: Source/build checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -50,11 +50,11 @@ jobs:
         shell: bash
         run: |
           set +e
-          npm run build > /tmp/qtdns-build.log 2>&1
+          npm run check > /tmp/qtdns-build.log 2>&1
           result=$?
           cat /tmp/qtdns-build.log
           {
-            echo "### Source/build diagnostics"
+            echo "### npm run check diagnostics"
             echo '~~~text'
             tail -n 200 /tmp/qtdns-build.log
             echo '~~~'
