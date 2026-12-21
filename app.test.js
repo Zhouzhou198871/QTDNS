@@ -882,7 +882,8 @@ test("object storage and host monitoring assets are loaded in dependency order",
 test("homepage promotions expose five destinations including direct SafeW community links",()=>{
  const promo=fs.readFileSync("assets/home-promotions.js","utf8");
  for(const text of ["好域名 触手可及","高性能云服务器","对象存储","DNS 官方交流群","爱搜 🔍 万能搜索神器","https://sfw.bar/DNSJLQ","https://sfw.bar/loveso"])assert.ok(promo.includes(text));
- assert.ok(html.includes('src="./assets/home-promotions.js?v=1"'));
+ assert.ok(html.includes('src="./assets/home-promotions.js?v=2"'));
+ assert.ok(html.includes('src="./assets/home-promos-image.js?v=1"'));assert.ok(fs.readFileSync("assets/home-promos-image.js","utf8").includes("data:image/gif;base64,"));
 });
 test("developer center and campaign redemption pages are reachable from the homepage",()=>{
  assert.ok(html.includes('id="page-developer"'));assert.ok(html.includes('id="page-redeem"'));
