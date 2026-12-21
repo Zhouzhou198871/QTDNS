@@ -1,5 +1,5 @@
-/* QT DNS asset build: 2026.12.21-site-experience-release7 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
+/* QT DNS asset build: 2026.12.21-site-experience-release8 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release8";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
