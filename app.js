@@ -1386,48 +1386,48 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
     list.append(empty);
   }
 
-  function renderDomainAssets() {
-    const list = $("#domainList");
-    list.replaceChildren();
-    $("#domainCount").textContent = `${serverDomains.length} 个域名`;
-    if (serverDomains.length === 0) {
-      renderEmptyCommerceList("#domainList", "暂无已同步域名", "登录后即可查看域名资产。");
-      return;
-    }
-
-    serverDomains.forEach((item) => {
-      const card = document.createElement("article");
-      card.className = "commerce-card";
-      const heading = document.createElement("div");
-      heading.className = "commerce-card-heading";
-      const domain = document.createElement("b");
-      domain.textContent = item.domain;
-      const state = document.createElement("span");
-      state.className = "service-badge";
-      const statusLabels={preconfigured_external:"域名资产",active:"正常",expired:"已到期",pending_dns:"解析待验证"};
-      state.textContent = statusLabels[item.status] || String(item.status || "状态未知");
-      heading.append(domain, state);
-      const meta = document.createElement("p");
-      meta.className = "commerce-card-summary";
-      meta.textContent = item.expiresAt ? `到期时间：${String(item.expiresAt)}` : "到期信息暂不可用";
-      const actions = document.createElement("div");
-      actions.className = "commerce-card-actions";
-      const recordsButton = document.createElement("button");
-      recordsButton.type = "button";      recordsButton.className = "text-button";
-      recordsButton.textContent = "管理解析";
-      recordsButton.addEventListener("click", () => {
-        $("#recordDomain").value = item.domain;
-        updateRecordDomainHint();
-        $("#recordStatus").textContent = item.managementMode ? "该域名的解析状态需在当前解析服务中完成验证；本页面不会显示未经确认的同步结果。" : "已选择域名；点击刷新以读取实际 DNS 记录。";
-        showTab("records");
-      });
-      actions.append(recordsButton);
-      const detail=document.createElement("details");const summary=document.createElement("summary");summary.textContent="域名详情";const info=document.createElement("p");info.textContent="域名："+item.domain+" · 状态："+String(item.status||"未知")+" · "+(item.ownershipVerified===false?"域名控制权待验证":"到期："+String(item.expiresAt||"暂无数据"));detail.append(summary,info);actions.append(detail);
-      card.append(heading, meta, actions);
-      list.append(card);
-    });
+  const domainAssetUi={query:"",status:"",sort:"recent",visible:8};
+  function domainAssetStatus(item){
+    const raw=String(item.status||"unknown").toLowerCase();
+    if(["active","registered","normal"].includes(raw))return {key:"active",label:"正常",tone:"success"};
+    if(["pending","queued","pending_dns","processing","provisioning","awaiting_confirmation"].includes(raw))return {key:"pending",label:"处理中",tone:"pending"};
+    if(["expired","reclaimed"].includes(raw))return {key:"expired",label:raw==="reclaimed"?"已回收":"已到期",tone:"muted"};
+    if(["restricted","suspended","frozen","expired_frozen","risk_blocked"].includes(raw))return {key:"restricted",label:"受限 / 冻结",tone:"danger"};
+    return {key:"pending",label:"状态待确认",tone:"pending"};
   }
-
+  function domainExpiryText(item){
+    const value=item.expiresAt||item.expiryDate||null;if(!value)return "暂无到期信息";
+    const stamp=Date.parse(value);if(!Number.isFinite(stamp))return "到期信息待核验";
+    const days=Math.ceil((stamp-Date.now())/86400000);return days<0?"已超过有效期":days===0?"今天到期":days<=30?days+" 天后到期":"到期时间："+new Date(stamp).toLocaleDateString();
+  }
+  function renderDomainAssets(){
+    const list=$("#domainList");if(!list)return;list.replaceChildren();
+    const rows=serverDomains.map(item=>({...item,_state:domainAssetStatus(item)}));
+    const active=rows.filter(x=>x._state.key==="active").length,pending=rows.length-active;
+    $("#domainMetricTotal").textContent=String(rows.length);$("#domainMetricActive").textContent=String(active);$("#domainMetricPending").textContent=String(pending);
+    const query=domainAssetUi.query.toLowerCase();let filtered=rows.filter(item=>(!query||item.domain.toLowerCase().includes(query))&&(!domainAssetUi.status||item._state.key===domainAssetUi.status));
+    if(domainAssetUi.sort==="name")filtered.sort((x,y)=>x.domain.localeCompare(y.domain));
+    else if(domainAssetUi.sort==="expiry")filtered.sort((x,y)=>(Date.parse(x.expiresAt||x.expiryDate||"")||Infinity)-(Date.parse(y.expiresAt||y.expiryDate||"")||Infinity));
+    else filtered.sort((x,y)=>(Date.parse(y.createdAt||y.registeredAt||"")||0)-(Date.parse(x.createdAt||x.registeredAt||"")||0));
+    const count=$("#domainAssetResultCount");if(count)count.textContent="显示 "+Math.min(filtered.length,domainAssetUi.visible)+" / "+filtered.length+" 个域名";
+    if(!rows.length){renderEmptyCommerceList("#domainList",hasAccountSession()?"还没有域名资产":"登录后查看域名资产",hasAccountSession()?"领取免费二级域名或购买正式域名后，资产会自动出现在这里。":"请先从 SafeW 机器人入口登录，再查看本人名下的域名。");return;}
+    if(!filtered.length){renderEmptyCommerceList("#domainList","没有匹配的域名","请调整搜索关键词或筛选条件后重试。");return;}
+    filtered.slice(0,domainAssetUi.visible).forEach(item=>{
+      const card=document.createElement("article");card.className="commerce-card domain-asset-card";
+      const heading=document.createElement("div");heading.className="commerce-card-heading";
+      const domainBox=document.createElement("div");domainBox.className="domain-asset-name";
+      const domain=document.createElement("b");domain.textContent=item.domain;const type=document.createElement("small");type.textContent=item.type==="secondary"?"免费二级域名":item.type==="formal"?"正式域名":"域名资产";domainBox.append(domain,type);
+      const state=document.createElement("span");state.className="domain-state-badge is-"+item._state.tone;state.textContent=item._state.label;heading.append(domainBox,state);
+      const meta=document.createElement("div");meta.className="domain-asset-meta";const expiry=document.createElement("span");expiry.textContent=domainExpiryText(item);const lock=document.createElement("span");lock.textContent=item.locked?"转移锁已开启":item.ownershipVerified===false?"控制权待验证":"账户资产";meta.append(expiry,lock);
+      const actions=document.createElement("div");actions.className="commerce-card-actions domain-asset-actions";
+      const recordsButton=document.createElement("button");recordsButton.type="button";recordsButton.className="purchase-primary";recordsButton.textContent="管理 DNS 解析";recordsButton.addEventListener("click",()=>{$("#recordDomain").value=item.domain;updateRecordDomainHint();$("#recordStatus").textContent="已选择 "+item.domain+"；点击刷新读取服务端实际 DNS 记录。";showTab("records");});
+      const copyButton=document.createElement("button");copyButton.type="button";copyButton.className="text-button";copyButton.textContent="复制域名";copyButton.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(item.domain);toast("域名已复制");}catch{toast("复制暂不可用，请长按域名复制");}});actions.append(recordsButton,copyButton);
+      const detail=document.createElement("details");detail.className="domain-asset-details";const summary=document.createElement("summary");summary.textContent="查看资产详情";
+      const info=document.createElement("p");const created=item.createdAt||item.registeredAt;const expires=item.expiresAt||item.expiryDate;info.textContent=["域名："+item.domain,"类型："+type.textContent,"状态："+String(item.status||"未知"),"创建时间："+(created?new Date(created).toLocaleString():"暂无记录"),"到期："+(expires?new Date(expires).toLocaleString():"暂无数据"),item.ownershipVerified===false?"域名控制权尚未验证":"控制权信息以平台记录为准"].join(" · ");detail.append(summary,info);
+      card.append(heading,meta,actions,detail);list.append(card);
+    });
+    if(filtered.length>domainAssetUi.visible){const more=document.createElement("button");more.type="button";more.className="domain-load-more";more.textContent="加载更多域名";more.addEventListener("click",()=>{domainAssetUi.visible+=8;renderDomainAssets();});list.append(more);}
+  }
   async function loadDomains() {
     if (!apiBase) {
       serverDomains = [];
@@ -1599,13 +1599,10 @@ const renderRecords=()=>{list.replaceChildren();const q=$("[data-mail-search]").
 
   $("#refreshDomains").addEventListener("click", loadDomains);
   $("#refreshOrders").addEventListener("click", loadOrders);
-  const domainAssetSearch=document.createElement("input");domainAssetSearch.type="search";domainAssetSearch.placeholder="搜索我的域名";domainAssetSearch.setAttribute("aria-label","搜索我的域名");
-  const domainAssetFilter=document.createElement("select");domainAssetFilter.setAttribute("aria-label","筛选域名状态");
-  domainAssetFilter.innerHTML='<option value="">全部状态</option><option value="active">正常</option><option value="expired">到期</option><option value="pending">处理中</option>';
-  const domainFilterRow=document.createElement("div");domainFilterRow.className="record-toolbar";domainFilterRow.append(domainAssetSearch,domainAssetFilter);
-  $("#domainList").before(domainFilterRow);
-  const applyDomainAssetFilter=()=>{document.querySelectorAll("#domainList .commerce-card").forEach(card=>{const t=card.textContent.toLowerCase();card.hidden=Boolean((domainAssetSearch.value&&!t.includes(domainAssetSearch.value.toLowerCase()))||(domainAssetFilter.value&&!t.toLowerCase().includes(domainAssetFilter.value)));});};
-  domainAssetSearch.addEventListener("input",applyDomainAssetFilter);domainAssetFilter.addEventListener("change",applyDomainAssetFilter);
+  $("#domainAssetSearch")?.addEventListener("input",event=>{domainAssetUi.query=event.target.value.trim();domainAssetUi.visible=8;renderDomainAssets();});
+  $("#domainAssetFilter")?.addEventListener("change",event=>{domainAssetUi.status=event.target.value;domainAssetUi.visible=8;renderDomainAssets();});
+  $("#domainAssetSort")?.addEventListener("change",event=>{domainAssetUi.sort=event.target.value;renderDomainAssets();});
+  $("#clearDomainAssetFilters")?.addEventListener("click",()=>{domainAssetUi.query="";domainAssetUi.status="";domainAssetUi.sort="recent";domainAssetUi.visible=8;$("#domainAssetSearch").value="";$("#domainAssetFilter").value="";$("#domainAssetSort").value="recent";renderDomainAssets();});
   $("#openSubdomainDialog").addEventListener("click", () => openService("subdomains"));
   $("#openDedicatedSubdomainPage")?.addEventListener("click", () => openService("subdomains"));
   $("#closeSubdomainDialog").addEventListener("click", () => $("#subdomainDialog").close());
