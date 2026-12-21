@@ -521,11 +521,11 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
       await verifyEmailCode(res, await bodyJson(req));
       return true;
     }
-    if (req.method === "GET" && path === "/api/v1/auth/code-host") {
+    if (req.method === "GET" && (path === "/api/v1/auth/code-host" || path === "/api/v1/auth/github/start")) {
       await githubStart(res);
       return true;
     }
-    if (req.method === "GET" && path === "/api/v1/auth/code-host/callback") {
+    if (req.method === "GET" && (path === "/api/v1/auth/code-host/callback" || path === "/api/v1/auth/github/callback")) {
       await githubCallback(req, res, url);
       return true;
     }
