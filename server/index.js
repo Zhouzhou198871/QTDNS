@@ -237,7 +237,7 @@ function createApiServer(options = {}) {
   async function read(fn) {
     await writeChain; await load(); return fn(state);
   }
-  transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:hostedMailTransport,from:BRAND.from});
+  transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:hostedMailTransport,from:env.QTDNS_AUTH_EMAIL_FROM || BRAND.from});
   const browserAuth = createBrowserAuth({env,fetchImpl:options.fetchImpl||fetch,transactionalMail,read,mutate});
   async function membership(userId) {
     if (options.membershipCheck) {
