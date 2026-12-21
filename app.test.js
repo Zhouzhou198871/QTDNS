@@ -877,3 +877,31 @@ test("object storage and host monitoring assets are loaded in dependency order",
  assert.ok(html.indexOf("app.js?v=108")<html.indexOf("assets/storage-cast.js?v=1"));
  assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
 });
+
+
+test("homepage promotions expose five destinations including direct SafeW community links",()=>{
+ const promo=fs.readFileSync("assets/home-promotions.js","utf8");
+ for(const text of ["好域名 触手可及","高性能云服务器","对象存储","DNS 官方交流群","爱搜 🔍 万能搜索神器","https://sfw.bar/DNSJLQ","https://sfw.bar/loveso"])assert.ok(promo.includes(text));
+ assert.ok(html.includes('src="./assets/home-promotions.js?v=1"'));
+});
+test("developer center and campaign redemption pages are reachable from the homepage",()=>{
+ assert.ok(html.includes('id="page-developer"'));assert.ok(html.includes('id="page-redeem"'));
+ assert.ok(html.includes('data-go="developer"'));assert.ok(html.includes('data-go="redeem"'));
+ assert.ok(app.includes('"developer", "redeem"'));
+ assert.ok(html.includes('id="developerContent"'));assert.ok(html.includes('id="redeemCodeForm"'));
+});
+test("account profile controls expose avatar picker, nickname, password, logout and deletion",()=>{
+ const profile=fs.readFileSync("assets/account-profile.js","utf8");
+ for(const text of ["chooseAccountAvatar","accountAvatarFile","accountNickname","saveAccountNickname","openChangeAccountPassword","logoutCurrentAccount","deleteCurrentAccount","/api/v1/account/profile/avatar","/api/v1/account/password/change","/api/v1/account/delete"])assert.ok(profile.includes(text));
+ assert.ok(html.includes('src="./assets/account-profile.js?v=1"'));
+});
+test("GitHub OAuth remains visible while its actual provider readiness is reported",()=>{
+ assert.ok(app.includes('codeHostLogin.hidden = false'));
+ assert.ok(app.includes('codeHostLogin.dataset.ready = String(Boolean(session.providers?.codeHost))'));
+ assert.ok(html.includes('aria-label="使用 GitHub 授权登录"'));
+});
+test("developer API and campaign redemption are wired to authenticated backend routes",()=>{
+ const serverSource=fs.readFileSync("server/index.js","utf8");
+ for(const route of ["/api/v1/developer/catalog","/api/v1/developer/keys","/api/gateway/v1/","/api/v1/admin/redeem-codes","/api/v1/redeem-codes/redeem"])assert.ok(serverSource.includes(route));
+ assert.ok(fs.existsSync("docs/developer-api.md"));
+});
