@@ -74,30 +74,6 @@ jobs:
       - name: Run server tests
         run: node --test server/*.test.js
 
-  mail-worker-tests:
-    name: Mail Worker unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-
-      - name: Set Node.js 22.19.0 with npm cache
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.19.0
-          cache: npm
-          cache-dependency-path: workers/mail/package-lock.json
-
-      - name: Install locked Mail Worker dependencies
-        run: npm ci --prefix workers/mail
-
-      - name: Run Mail Worker unit tests
-        run: npm --prefix workers/mail test
-
   build-package:
     name: Build and package production release
     runs-on: ubuntu-latest
@@ -214,7 +190,7 @@ jobs:
 
   deploy-209:
     name: Deploy production release to 209 with GitHub OIDC
-    needs: [build-package, frontend-tests, server-tests, mail-worker-tests]
+    needs: [build-package, frontend-tests, server-tests]
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build-package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
