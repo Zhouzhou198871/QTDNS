@@ -266,6 +266,8 @@ function createApiServer(options = {}) {
     return {code:"GROUP_MEMBERSHIP_REQUIRED",message:m&&["unavailable","unauthenticated"].includes(m.status)?"群成员状态暂不可核验，请稍后重试；浏览、查询和内部申请不受影响。":"请先加入指定交流群并完成成员核验，之后即可使用领取、签到、兑换和消费权益。"};
   }
   function qualificationBalance(s,userId){return (s.qualificationLedger||[]).filter(x=>x.userId===String(userId)).reduce((n,x)=>n+Number(x.amount||0),0);}
+  function permanentClaimBalance(s,userId){return (s.permanentClaimLedger||[]).filter(x=>x.userId===String(userId)).reduce((n,x)=>n+Number(x.amount||0),0);}
+  function changePermanentClaimBalance(s,userId,amount,reason,ref,actorId){const key=String(ref||crypto.randomUUID());s.permanentClaimLedger ||= [];if(s.permanentClaimLedger.some(x=>x.key===key))return false;s.permanentClaimLedger.push({id:crypto.randomUUID(),key,userId:String(userId),amount:Number(amount),reason:String(reason||"admin_grant"),actorId:String(actorId||""),createdAt:new Date().toISOString()});return true;}
   function awardQualification(s,userId,amount,reason,ref){
     const key=String(ref||reason+":"+userId);
     s.qualificationLedger ||= [];
@@ -420,7 +422,7 @@ function createApiServer(options = {}) {
     for(const userId of users){
       let m;try{m=await membership(userId);}catch{continue;}
       const now=Date.now();
-      await mutate(st=>{for(const claim of Object.values(st.claims)){if(claim.userId!==userId||claim.status==="reclaimed")continue;const last=Date.parse(claim.lastMembershipCheck||claim.createdAt||new Date(now).toISOString());if(claim.status!=="frozen")claim.activeSeconds=Number(claim.activeSeconds||0)+Math.min(300,Math.max(0,(now-last)/1000));claim.lastMembershipCheck=new Date(now).toISOString();if(!m.verified){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date(now).toISOString();claim.freezeReason="membership_lost";claim.updatedAt=new Date(now).toISOString();if(now-Date.parse(claim.frozenAt)>=86400000){claim.status="reclaimed";claim.reclaimedAt=new Date(now).toISOString();st.reclaimedClaims.push({...claim});delete st.claims[claim.domain];st.notifications.push({id:crypto.randomUUID(),userId,text:"群成员资格未在 24 小时内恢复，二级域名已回收并释放："+claim.domain,status:"queued",attempts:0,createdAt:new Date(now).toISOString()});}}else if(claim.status==="frozen"){if(now-Date.parse(claim.frozenAt||now)<86400000){claim.status=claim.dnsStatus==="queued"?"pending_dns":"active";claim.unfrozenAt=new Date(now).toISOString();delete claim.frozenAt;claim.updatedAt=new Date(now).toISOString();}else{claim.status="reclaimed";claim.reclaimedAt=new Date(now).toISOString();st.reclaimedClaims.push({...claim});delete st.claims[claim.domain];continue;}}if(claim.status!=="frozen"){const days=Number(claim.activeSeconds||0)/86400;const target=days>=30?90:days>=7?60:30;if(target>Number(claim.durationDays||30)){claim.durationDays=target;claim.upgradeLevel=target;claim.expiresAt=now+target*86400000;claim.updatedAt=new Date(now).toISOString();st.notifications.push({id:crypto.randomUUID(),userId,text:"域名有效期已升级为 "+target+" 天："+claim.domain,status:"queued",attempts:0,createdAt:new Date(now).toISOString()});}}}});
+      await mutate(st=>{for(const claim of Object.values(st.claims)){if(claim.userId!==userId||claim.status==="reclaimed"||claim.isPermanent)continue;const last=Date.parse(claim.lastMembershipCheck||claim.createdAt||new Date(now).toISOString());if(claim.status!=="frozen")claim.activeSeconds=Number(claim.activeSeconds||0)+Math.min(300,Math.max(0,(now-last)/1000));claim.lastMembershipCheck=new Date(now).toISOString();if(!m.verified){claim.status="frozen";claim.frozenAt=claim.frozenAt||new Date(now).toISOString();claim.freezeReason="membership_lost";claim.updatedAt=new Date(now).toISOString();if(now-Date.parse(claim.frozenAt)>=86400000){claim.status="reclaimed";claim.reclaimedAt=new Date(now).toISOString();st.reclaimedClaims.push({...claim});delete st.claims[claim.domain];st.notifications.push({id:crypto.randomUUID(),userId,text:"群成员资格未在 24 小时内恢复，二级域名已回收并释放："+claim.domain,status:"queued",attempts:0,createdAt:new Date(now).toISOString()});}}else if(claim.status==="frozen"){if(now-Date.parse(claim.frozenAt||now)<86400000){claim.status=claim.dnsStatus==="queued"?"pending_dns":"active";claim.unfrozenAt=new Date(now).toISOString();delete claim.frozenAt;claim.updatedAt=new Date(now).toISOString();}else{claim.status="reclaimed";claim.reclaimedAt=new Date(now).toISOString();st.reclaimedClaims.push({...claim});delete st.claims[claim.domain];continue;}}if(claim.status!=="frozen"){const days=Number(claim.activeSeconds||0)/86400;const target=days>=30?90:days>=7?60:30;if(target>Number(claim.durationDays||30)){claim.durationDays=target;claim.upgradeLevel=target;claim.expiresAt=now+target*86400000;claim.updatedAt=new Date(now).toISOString();st.notifications.push({id:crypto.randomUUID(),userId,text:"域名有效期已升级为 "+target+" 天："+claim.domain,status:"queued",attempts:0,createdAt:new Date(now).toISOString()});}}}});
       const mailDomains=await read(st=>[...Object.values(st.managed?.mailboxes||{}),...Object.values(st.managed?.mailRoutes||{})].filter(x=>x.userId===userId&&x.status!=="deleted").map(x=>x.domain));
       for(const domain of new Set(mailDomains)){const a=await read(st=>domainAsset(st,userId,domain));const available=Boolean(a&&a.giftable&&a.status!=="frozen"&&a.status!=="reclaimed"&&(!a.expiresAt||Date.parse(a.expiresAt)>Date.now()));await syncMailForDomain(userId,domain,available);}
     }
@@ -683,6 +685,14 @@ function createApiServer(options = {}) {
         const user=await auth(req,{}); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
         return send(res,200,{pools:await read(st=>st.subdomainPools||[])});
       }
+      if (req.method==="POST" && p==="/api/v1/admin/users/permanent-claims/grant") {
+        const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        const userId=String(b.userId||"").trim(),amount=Math.floor(Number(b.amount||0)),reason=String(b.reason||"管理员发放永久次数").trim().slice(0,120),key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
+        if(!userId||!Number.isSafeInteger(amount)||amount<1||amount>10000)return send(res,400,{code:"INVALID_PERMANENT_CLAIM_GRANT"});
+        if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+        const result=await mutate(st=>{st.users[userId] ||= {userId};const changed=changePermanentClaimBalance(st,userId,amount,reason,"admin-grant:"+key,admin.id);return {changed,balance:permanentClaimBalance(st,userId)};});
+        return send(res,200,{userId,granted:result.changed?amount:0,permanentClaimCredits:result.balance,replayed:!result.changed});
+      }
       if (req.method==="PUT" && p==="/api/v1/admin/subdomains/pools") {
         const b=await bodyJson(req),user=await auth(req,b); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
         const requested=Array.isArray(b.pools)?b.pools:[];
@@ -716,7 +726,7 @@ function createApiServer(options = {}) {
         return send(res,200,{accountType:"account",membership:user.membership||{verified:false},...data});
       }
       if (req.method==="GET" && p==="/api/v1/account/overview") {
-        const user=await auth(req,{});const overview=await read(st=>{const u=st.users[user.id]||{};const claims=Object.values(st.claims).filter(x=>x.userId===user.id&&x.status!=="reclaimed");return {user:{id:user.id,name:user.name||"",username:user.username||"",isAdmin:Boolean(user.isAdmin)},membership:user.membership||{verified:false},points:st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0),walletBalance:st.walletLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0),claimCredits:qualificationBalance(st,user.id),domains:claims,checkins:Object.values(st.checkins).filter(x=>x.userId===user.id).slice(-30),invitees:Object.values(st.inviteBindings).filter(x=>x.inviterId===user.id),inviteCode:user.id};});return send(res,200,overview);
+        const user=await auth(req,{});const overview=await read(st=>{const u=st.users[user.id]||{};const claims=Object.values(st.claims).filter(x=>x.userId===user.id&&x.status!=="reclaimed");return {user:{id:user.id,name:user.name||"",username:user.username||"",isAdmin:Boolean(user.isAdmin)},membership:user.membership||{verified:false},points:st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0),walletBalance:st.walletLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0),claimCredits:qualificationBalance(st,user.id),permanentClaimCredits:permanentClaimBalance(st,user.id),domains:claims,checkins:Object.values(st.checkins).filter(x=>x.userId===user.id).slice(-30),invitees:Object.values(st.inviteBindings).filter(x=>x.inviterId===user.id),inviteCode:user.id};});return send(res,200,overview);
       }
       if (req.method==="GET" && p==="/api/v1/invites") {const user=await auth(req,{});const data=await read(st=>{const invitees=Object.values(st.inviteBindings).filter(x=>x.inviterId===user.id);const qualified=invitees.filter(x=>x.status==="qualified").length;const rewards=Object.values(st.inviteRewards).filter(x=>x.userId===user.id);return {code:user.id,total:invitees.length,qualified,rewards,nextMilestone:[5,10,15,20].find(x=>x>qualified)||null,cashbackEnabled:qualified>=5};});return send(res,200,data);}
       if (req.method==="GET" && p==="/api/v1/points/catalog") {
@@ -1213,10 +1223,12 @@ function createApiServer(options = {}) {
           const tokenState=s.claimTokens[claimToken];
           if(!tokenState || tokenState.userId!==user.id || tokenState.used || tokenState.expiresAt<Date.now()) return {invalidToken:true};
           s.users[user.id] ||= {userId:user.id,claimCredits:0};
-          const credits=qualificationBalance(s,user.id);
-          if(!user.isAdmin && credits<1) return {noQualification:true};
-          const entitlement=(s.users[user.id].entitlements||[]).find(x=>!x.usedAt);
-          const claimDays=entitlement?Number(entitlement.days||30):30;
+          const isPermanent=String(b.duration||"standard")==="permanent";
+          const credits=qualificationBalance(s,user.id),permanentCredits=permanentClaimBalance(s,user.id);
+          if(isPermanent){if(!user.isAdmin&&permanentCredits<1)return {noPermanentCredit:true};}
+          else if(!user.isAdmin&&credits<1)return {noQualification:true};
+          const entitlement=!isPermanent?(s.users[user.id].entitlements||[]).find(x=>!x.usedAt):null;
+          const claimDays=isPermanent?null:(entitlement?Number(entitlement.days||30):30);
           let dnsStatus="mock_created";
           if(provider.mode==="REAL") {
             dnsStatus="queued";
@@ -1227,8 +1239,8 @@ function createApiServer(options = {}) {
               dnsStatus="applied";
             }
           }
-          tokenState.used=true;tokenState.usedAt=new Date().toISOString();if(!user.isAdmin)awardQualification(s,user.id,-1,"subdomain_claim","claim:"+key);if(entitlement)entitlement.usedAt=new Date().toISOString();
-          const item={id:crypto.randomUUID(),domain,userId:user.id,status:dnsStatus==="queued"?"pending_dns":"active",dnsStatus,createdAt:new Date().toISOString(),durationDays:claimDays,expiresAt:Date.now()+claimDays*86400000,activeSeconds:0,upgradeLevel:claimDays,entitlementId:entitlement&&entitlement.id||null};
+          tokenState.used=true;tokenState.usedAt=new Date().toISOString();if(isPermanent){if(!user.isAdmin)changePermanentClaimBalance(s,user.id,-1,"permanent_subdomain_claim","permanent-claim:"+key,user.id);}else if(!user.isAdmin)awardQualification(s,user.id,-1,"subdomain_claim","claim:"+key);if(entitlement)entitlement.usedAt=new Date().toISOString();
+          const item={id:crypto.randomUUID(),domain,userId:user.id,status:dnsStatus==="queued"?"pending_dns":"active",dnsStatus,createdAt:new Date().toISOString(),isPermanent,durationDays:claimDays,expiresAt:isPermanent?null:Date.now()+claimDays*86400000,activeSeconds:0,upgradeLevel:claimDays,entitlementId:entitlement&&entitlement.id||null};
           s.claims[domain]=item;s.claimKeys[key]={userId:user.id,domain};
           if(provider.mode==="MOCK") s.dns[domain]=[{id:crypto.randomUUID(),type:"A",name:"@",address:"192.0.2.10",ttl:300}];
           s.notifications.push({id:crypto.randomUUID(),userId:user.id,text:"二级域名领取成功："+domain,status:"queued",attempts:0,createdAt:new Date().toISOString()});
@@ -1238,6 +1250,7 @@ function createApiServer(options = {}) {
         if(claim.conflict) return send(res,409,{code:"IDEMPOTENCY_CONFLICT"});
         if(claim.exists) return send(res,409,{code:"ALREADY_CLAIMED"});
         if(claim.noQualification) return send(res,403,{code:"FIRST_CHECKIN_REQUIRED",message:"完成指定交流群内首次签到后，即可获得 1 次免费领取资格。"});
+        if(claim.noPermanentCredit) return send(res,403,{code:"NO_PERMANENT_CLAIM_CREDIT",message:"永久领取次数不足，请联系管理员获取永久次数。"});
         if(claim.invalidToken) return send(res,401,{code:"CLAIM_TOKEN_INVALID_OR_USED"});
         return send(res,claim.replayed?200:201,{claim,dnsAutoCreated:provider.mode==="MOCK"||claim.dnsStatus==="applied",dnsPending:claim.dnsStatus==="queued"});
       }
