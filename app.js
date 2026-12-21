@@ -1,5 +1,5 @@
 /* QT DNS asset build: 2026.12.21-domain-asset-center-1 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.21-domain-asset-center-1";
+window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-monitoring-integration1";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
@@ -146,12 +146,13 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-domain-asset-center-1";
     const headers = { Accept: "application/json" };
     if (clientDeviceId) headers["X-Device-Id"] = clientDeviceId;
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
+    if (options.rawBody !== undefined && !options.headers?.["Content-Type"]) headers["Content-Type"] = "application/octet-stream";
     if (safeW && safeW.initData) headers["X-SafeW-Init-Data"] = safeW.initData;
     const response = await fetch(`${apiBase}${path}`, {
       ...options,
       credentials: "include",
       headers: { ...headers, ...options.headers },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.rawBody !== undefined ? options.rawBody : options.body === undefined ? undefined : JSON.stringify(options.body),
     });
     const responseText = await response.text();
     let data = {};

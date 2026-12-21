@@ -87,3 +87,13 @@ test("storage writes remain blocked when no real quota is recorded",async t=>{
  await assert.rejects(()=>service.reserveUpload("u1","s1",{bytes:1,idempotencyKey:"reserve-no-quota-0001"}),unavailable);
  await assert.rejects(()=>service.issueTicket("u1","s1",{method:"PUT",objectKey:"file.txt",idempotencyKey:"ticket-no-quota-0001"}),unavailable);
 });
+
+test("storage byte-range reads return only requested bytes and enforce per-user namespace",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-range-")),stateFile=path.join(dir,"state.json");t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ await fs.writeFile(stateFile,JSON.stringify({version:1,spaces:{s1:{id:"s1",userId:"u1",name:"media",prefix:"users/u1/s/s1/",quotaBytes:1024,trafficQuotaBytes:1024,usedBytes:4,trafficUsedBytes:0,status:"active",writeDisabled:false}}}));
+ const provider={enabled:true,bucket:"private",headObject:async()=>({contentLength:4,contentType:"video/mp4"}),getObjectRange:async(_key,{start,end})=>({body:Buffer.from("abcd").subarray(start,end+1),contentLength:end-start+1,contentRange:"bytes "+start+"-"+end+"/4",contentType:"video/mp4",status:206})};
+ const service=createStorageService({env:{ENABLE_OBJECT_STORAGE:"true"},stateFile,provider});
+ const result=await service.readObjectRange("u1","s1","objects/video.mp4",{start:1,end:2});
+ assert.equal(result.body.toString(),"bc");assert.equal(result.status,206);assert.equal(result.contentRange,"bytes 1-2/4");
+ await assert.rejects(()=>service.readObjectRange("other","s1","objects/video.mp4",{start:0,end:1}),e=>e.status===404);
+});
