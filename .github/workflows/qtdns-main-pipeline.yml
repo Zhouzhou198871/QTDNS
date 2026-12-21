@@ -65,7 +65,19 @@ jobs:
         run: node --test ops/github-deploy/dirty-file-policy.test.js
 
       - name: Run frontend tests
-        run: node --test app.test.js
+        shell: bash
+        run: |
+          set +e
+          node --test app.test.js > /tmp/qtdns-frontend-tests.log 2>&1
+          result=$?
+          cat /tmp/qtdns-frontend-tests.log
+          {
+            echo "### Frontend test diagnostics"
+            echo '~~~text'
+            tail -n 240 /tmp/qtdns-frontend-tests.log
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
 
   server-tests:
     name: Server unit tests
