@@ -1,0 +1,28 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs/promises");
+const os=require("node:os");
+const path=require("node:path");
+const {createStorageAdvanced}=require("./storage-advanced");
+test("storage advanced signs private previews, copies, renames and audits access",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-advanced-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const objects=new Map([["users/u1/s/s1/objects/a.png",Buffer.from("image")]]);
+ const provider={provider:"s3",bucket:"private",headObject:async k=>({contentLength:objects.get(k)?.length||0,contentType:"image/png",lastModified:"2026-01-01T00:00:00.000Z"}),presignUrl:async()=>({url:"https://s3.example.test/signed",expiresAt:new Date(Date.now()+300000).toISOString()}),copyObject:async(a,b)=>objects.set(b,Buffer.from(objects.get(a))),deleteObject:async k=>objects.delete(k),setObjectAccess:async()=>{},putLifecycleConfiguration:async()=>{}};
+ const storageService={get:async(uid,id)=>uid==="u1"&&id==="s1"?{id,prefix:"users/u1/s/s1/"}:null,list:async()=>[{id:"s1",name:"test",status:"active"}]};
+ const svc=createStorageAdvanced({storageService,provider,stateFile:path.join(dir,"audit.json")});
+ const preview=await svc.previewTicket("u1","s1","objects/a.png");assert.equal(preview.metadata.contentType,"image/png");assert.match(preview.url,/signed/);
+ await svc.copy("u1","s1","objects/a.png","objects/b.png");await svc.rename("u1","s1","objects/b.png","objects/c.png");
+ const audit=await svc.listAudit("u1","s1");assert.ok(audit.some(x=>x.action==="preview"));assert.ok(audit.some(x=>x.action==="copy"));assert.ok(audit.some(x=>x.action==="rename"));
+});
+
+test("large multipart uploads reserve quota, validate ownership and commit usage",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-multipart-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const uploads=new Map();const provider={provider:"s3",bucket:"private",createMultipartUpload:async(key)=>{uploads.set("upload-1",{key,parts:[]});return {uploadId:"upload-1"};},uploadPart:async(key,id,n,body)=>{uploads.get(id).parts.push({n,body});return {etag:"etag-"+n};},completeMultipartUpload:async(key,id,parts)=>({etag:"done"}),abortMultipartUpload:async(key,id)=>uploads.delete(id)};
+ let reserved=null,committed=false;const storageService={get:async(uid,id)=>uid==="u1"&&id==="s1"?{id,prefix:"users/u1/s/s1/"}:null,reserveUpload:async(uid,id,args)=>{reserved={...args,userId:uid,storageId:id};return {replayed:false};},commitUploadReservation:async(uid,id,key,obj,bytes)=>{assert.equal(bytes,reserved.bytes);committed=true;return {bytes,objectKey:obj};},releaseUploadReservation:async()=>true,list:async()=>[]};
+ const svc=createStorageAdvanced({storageService,provider,stateFile:path.join(dir,"state.json")});
+ const start=await svc.multipartStart("u1","s1",{name:"movie.mp4",contentType:"video/mp4",totalBytes:6*1024*1024,idempotencyKey:"multipart-key-000001"});
+ const part=await svc.multipartPart("u1","s1",{key:start.key,uploadId:start.uploadId,partNumber:1,body:Buffer.alloc(6*1024*1024)});
+ const result=await svc.multipartComplete("u1","s1",{key:start.key,uploadId:start.uploadId,parts:[part]});
+ assert.equal(result.bytes,6*1024*1024);assert.equal(committed,true);
+});
