@@ -132,11 +132,12 @@ test("default alert threshold waits for consecutive failures and clears on a suc
 
 test("platform sync creates deduplicated DNS, RDAP, storage and server monitors", async t => {
   let lookupCalls = 0;
+  let storageAlert = "STORAGE_CAPACITY_WARNING";
   const manager = await managerFor(t, {
     lookup: async () => { lookupCalls++; return [{ address: "203.0.113.10", family: 4 }]; },
     domainLookup: async () => ({ available: true, expiresAt: "2030-01-01T00:00:00.000Z", registrar: "Example Registrar", statuses: ["active"], nameservers: ["ns1.example.com"] }),
     resourceCheck: async (_userId, type, id) => type === "storage"
-      ? { ok: true, status: "active", capacityPct: 82, trafficPct: 12, alertReasons: ["STORAGE_CAPACITY_WARNING"] }
+      ? { ok: true, status: "active", capacityPct: storageAlert === "STORAGE_CAPACITY_WARNING" ? 82 : 97, trafficPct: 12, alertReasons: [storageAlert] }
       : { ok: true, status: "running", daysRemaining: 90, alertReasons: [] }
   });
   const resources = {
@@ -161,6 +162,15 @@ test("platform sync creates deduplicated DNS, RDAP, storage and server monitors"
   const storageSample = await manager.check("u1", storage.id);
   assert.equal(storageSample.ok, true);
   assert.deepEqual(storageSample.alertReasons, ["STORAGE_CAPACITY_WARNING"]);
+  let storageReport = await manager.report("u1", storage.id);
+  assert.equal(storageReport.alerts[0].severity, "warning");
+  const alertId = storageReport.alerts[0].id;
+  storageAlert = "STORAGE_CAPACITY_CRITICAL";
+  await manager.check("u1", storage.id);
+  storageReport = await manager.report("u1", storage.id);
+  assert.equal(storageReport.alerts.length, 1);
+  assert.equal(storageReport.alerts[0].id, alertId);
+  assert.equal(storageReport.alerts[0].severity, "critical");
   const serverSample = await manager.check("u1", server.id);
   assert.equal(serverSample.ok, true);
   assert.equal(serverSample.service.status, "running");
