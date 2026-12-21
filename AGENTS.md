@@ -73,3 +73,4 @@ Use the narrowest relevant test while iterating, then run the complete affected 
 - Campaign redemption UI is `assets/redeem-code.js`; user redemption is `POST /api/v1/redeem-codes/redeem`; admin batch generation is `POST /api/v1/admin/redeem-codes`. Only currently enabled instant-grant points products are eligible.
 - Recharge UI is `assets/recharge-center.css` plus the recharge dialog in `index.html`. Alipay is displayed as CNY; USDT and PayPal as USD. Do not enable order creation until real provider adapters and signed server callbacks exist in `server/payment.js`.
 - Public UI must not expose provider names or internal diagnostics. Keep the four bottom tabs unchanged; new pages are registered in the `pages` array in `app.js`.
+- The carousel's five animated poster panels are embedded as a compact GIF data asset in `assets/home-promos-image.js`; load this before `assets/home-promotions.js` and preserve the five horizontal poster crops.
