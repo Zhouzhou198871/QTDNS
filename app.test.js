@@ -50,7 +50,7 @@ test("registration panel keeps required field order and legal consent without ma
  assert.ok(app.includes('apiRequest("/api/v1/auth/email/code"'));
  assert.ok(app.includes('apiRequest("/api/v1/auth/email/register"'));
  assert.ok(app.includes("inviteCode: String(browserInviteCode?.value || \"\").trim()"));
- assert.ok(app.includes("mailSubscription: Boolean(mailSubscription?.checked)"));
+ assert.equal(app.includes("mailSubscription"), false);
  assert.ok(app.includes("!agreeTerms?.checked"));
  assert.ok(app.includes("!browserEmailProviderReady || !agreeTerms?.checked"));
  assert.ok(css.includes(".browser-register-consent"));
