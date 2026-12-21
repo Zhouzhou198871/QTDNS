@@ -674,7 +674,7 @@ function createApiServer(options = {}) {
       if(p==="/mail"||p.startsWith("/mail/"))return await proxyWorkerMail(req,res);
       if((req.method==="GET"||req.method==="HEAD")&&p.startsWith("/api/v1/public/sites/")){const tail=p.slice("/api/v1/public/sites/".length),slash=tail.indexOf("/"),id=slash<0?tail:tail.slice(0,slash);let relative="";try{relative=slash<0?"":decodeURIComponent(tail.slice(slash+1));}catch{return send(res,404,{code:"SITE_NOT_FOUND"});}const asset=await siteManager.servePublic(id,relative);if(!asset)return send(res,404,{code:"SITE_NOT_FOUND"});res.writeHead(200,{"content-type":asset.contentType,"content-length":String(asset.bytes),"cache-control":"public, max-age=60, stale-while-revalidate=300","x-content-type-options":"nosniff"});return res.end(req.method==="HEAD"?undefined:asset.body);}
       if(req.method==="GET"&&(p==="/api/v1/public/config"||p==="/config.json")){
-        let officialGroupUrl="";try{const parsed=new URL(String(env.SAFEW_GROUP_URL||env.QTDNS_OFFICIAL_GROUP_URL||""));if(parsed.protocol==="https:"&&parsed.hostname==="sfw.bar"&&/^\/\+[A-Za-z0-9_-]+$/.test(parsed.pathname))officialGroupUrl=parsed.toString();}catch{}
+        let officialGroupUrl="";try{const parsed=new URL(String(env.SAFEW_GROUP_URL||env.QTDNS_OFFICIAL_GROUP_URL||"https://sfw.bar/DNSJLQ"));if(parsed.protocol==="https:"&&parsed.hostname==="sfw.bar"&&/^\/(?:\+[A-Za-z0-9_-]+|DNSJLQ)$/i.test(parsed.pathname))officialGroupUrl=parsed.toString();}catch{}
         return send(res,200,{officialGroupUrl});
       }
       if (req.method==="GET" && (p==="/version" || p==="/api/v1/version")) {
@@ -706,7 +706,7 @@ function createApiServer(options = {}) {
         return send(res,200,{profile});
       }
       if(p==="/api/v1/account/profile/avatar"&&req.method==="POST"){
-        const b=await bodyJson(req),user=await auth(req,b),dataUrl=String(b.dataUrl||""),m=dataUrl.match(/^data:image\\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+        const b=await bodyJson(req),user=await auth(req,b),dataUrl=String(b.dataUrl||""),m=dataUrl.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
         if(!m)return send(res,400,{code:"AVATAR_FORMAT_INVALID",message:"请选择 PNG、JPG 或 WebP 图片。"});
         const bytes=Buffer.from(m[2],"base64"),valid=m[1]==="png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):m[1]==="jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP";
         if(!valid||bytes.length<64||bytes.length>300000)return send(res,413,{code:"AVATAR_SIZE_OR_CONTENT_INVALID",message:"头像文件无效或超过 300 KB，请重新选择。"});
@@ -748,11 +748,11 @@ function createApiServer(options = {}) {
       if(p==="/api/v1/developer/keys"&&req.method==="POST"){
         const b=await bodyJson(req),user=await auth(req,b);try{return send(res,201,{key:await developerApi.createKey(user.id,{name:b.name,scopes:b.scopes})});}catch(e){return send(res,e.status||400,{code:e.message,message:e.message==="DEVELOPER_NO_ACTIVE_PRODUCT"?"当前账户尚无可调用的已开通产品。":e.message==="DEVELOPER_SCOPE_NOT_OWNED"?"所选接口权限与当前已开通产品不匹配。":"无法创建 API 密钥。"});}
       }
-      if(/^\\/api\\/v1\\/developer\\/keys\\/[a-f0-9]{24}$/.test(p)&&req.method==="DELETE"){
+      if(/^\/api\/v1\/developer\/keys\/[a-f0-9]{24}$/.test(p)&&req.method==="DELETE"){
         const user=await auth(req,{});try{return send(res,200,await developerApi.revokeKey(user.id,p.split("/").pop()));}catch(e){return send(res,e.status||404,{code:e.message});}
       }
-      if(/^\\/api\\/gateway\\/v1\\/(me|domains|servers|storage)$/.test(p)&&req.method==="GET"){
-        const bearer=String(req.headers.authorization||"").match(/^Bearer\\s+(.+)$/i),key=bearer&&await developerApi.authenticate(bearer[1]);
+      if(/^\/api\/gateway\/v1\/(me|domains|servers|storage)$/.test(p)&&req.method==="GET"){
+        const bearer=String(req.headers.authorization||"").match(/^Bearer\s+(.+)$/i),key=bearer&&await developerApi.authenticate(bearer[1]);
         if(!key)return send(res,401,{code:"API_KEY_INVALID",message:"API 密钥无效或已撤销。"});
         const endpoint=p.split("/").pop();
         if(endpoint==="me")return send(res,200,{userId:key.userId,scopes:key.scopes});
@@ -778,7 +778,7 @@ function createApiServer(options = {}) {
         return send(res,201,{codes,product:{id:product.id,name:product.name},maxUses,expiresAt});
       }
       if(p==="/api/v1/redeem-codes/redeem"&&req.method==="POST"){
-        const b=await bodyJson(req),user=await auth(req,b),code=String(b.code||"").replace(/[\\s-]/g,"").toUpperCase();
+        const b=await bodyJson(req),user=await auth(req,b),code=String(b.code||"").replace(/[\s-]/g,"").toUpperCase();
         if(!/^[A-F0-9]{16}$/.test(code))return send(res,400,{code:"PROMO_CODE_INVALID",message:"请输入有效的兑换码。"});
         const digest=crypto.createHash("sha256").update(code).digest("hex");
         const result=await mutate(st=>{
