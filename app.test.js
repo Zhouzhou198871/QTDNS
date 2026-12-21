@@ -827,6 +827,19 @@ test("homepage account card uses the signed-in avatar and exposes a recharge ent
  assert.ok(app.includes('$("#homeBalanceAvatar").src = avatar'));
 });
 
+test("homepage recharge opens a dedicated, safe recharge panel without pretending payments are enabled",()=>{
+ assert.ok(html.includes('id="rechargeDialog"'));
+ assert.ok(html.includes('id="rechargeAmount"'));
+ assert.ok(html.includes('data-recharge-amount="100"'));
+ assert.ok(html.includes("支付宝"));
+ assert.ok(html.includes("USDT"));
+ assert.ok(html.includes('id="submitRecharge" disabled'));
+ assert.ok(html.includes("暂不创建支付订单"));
+ assert.ok(app.includes('rechargeDialog.showModal()'));
+ assert.ok(app.includes('data-recharge-amount'));
+ assert.ok(!app.includes("充值入口已添加；目前暂未开通真实充值"));
+});
+
 test("subdomain pool catalog replaces retired choices and adds the five requested aisou pools",()=>{
  for(const suffix of ["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"])assert.ok(app.includes(suffix));
  assert.ok(app.includes('const poolCatalog=["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"'));
