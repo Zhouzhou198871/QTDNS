@@ -27,10 +27,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  source-check:
-    name: Source and syntax checks
+  frontend-tests:
+    name: Source/build checks and frontend unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -48,22 +48,6 @@ jobs:
 
       - name: Run source and build validation
         run: npm run build
-
-  frontend-tests:
-    name: Frontend unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-
-      - name: Set Node.js 22.19.0
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.19.0
 
       - name: Run frontend tests
         run: node --test app.test.js
@@ -227,7 +211,7 @@ jobs:
 
   deploy-209:
     name: Deploy production release to 209 with GitHub OIDC
-    needs: [build-package, source-check, frontend-tests, server-tests, mail-worker-tests]
+    needs: [build-package, frontend-tests, server-tests, mail-worker-tests]
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build-package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
