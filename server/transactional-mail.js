@@ -125,6 +125,26 @@ function createTransactionalMailService({ read, mutate, transport = null, from =
     return result;
   }
 
+  async function sendAuthCode(email, code, purpose = 'register', { idempotencyKey = null } = {}) {
+    const normalized = String(email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(normalized) || normalized.length > 254 || !/^\\d{6}$/.test(String(code || ''))) throw fail('INVALID_AUTH_EMAIL_CODE', 400);
+    const variant = purpose === 'reset' ? 'reset' : 'register';
+    const userId = 'auth_' + crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 32);
+    const subject = SUBJECTS[variant];
+    const record = await addDelivery({ userId, email: normalized, variant, subject, idempotencyKey });
+    try {
+      if (!transport || typeof transport.send !== 'function') throw fail('EMAIL_TRANSPORT_UNAVAILABLE', 503);
+      const payload = { variant, title: variant === 'reset' ? '密码重置验证码' : '账户注册验证码', intro: [variant === 'reset' ? '我们收到了您的密码重置请求。' : '感谢您注册晴天域礼。'], code: String(code), note: '验证码 10 分钟内有效，请勿泄露给他人。' };
+      const result = await transport.send({ from, to: normalized, subject, text: (variant === 'reset' ? '你的晴天域礼密码重置验证码是 ' : '你的晴天域礼注册验证码是 ') + String(code) + '，10 分钟内有效。', html: renderMailTemplate(payload) });
+      if (result?.accepted !== true) throw fail('MAIL_SEND_NOT_CONFIRMED', 502);
+      await updateDelivery(record.id, { status: 'accepted', queueId: result.queueId || null, attempts: 1, acceptedAt: iso(), reason: null });
+      return { accepted: true, queueId: result.queueId || null, deliveryId: record.id };
+    } catch (error) {
+      await updateDelivery(record.id, { status: 'failed', attempts: 1, reason: safeReason(error), failedAt: iso() });
+      throw fail('EMAIL_DELIVERY_FAILED', 503);
+    }
+  }
+
   async function sendCode(userId, email) {
     const user = String(userId);
     const normalized = String(email || '').trim().toLowerCase();
@@ -256,7 +276,7 @@ function createTransactionalMailService({ read, mutate, transport = null, from =
     return sendTemplate(userId, record.payload, { idempotencyKey: record.idempotencyKey || undefined });
   }
 
-  return { getBinding, setVerifiedEmail, sendCode, verifyCode, sendTemplate, listDeliveries, retry, maskEmail };
+  return { getBinding, setVerifiedEmail, sendCode, sendAuthCode, verifyCode, sendTemplate, listDeliveries, retry, maskEmail, status: async () => transport && typeof transport.status === 'function' ? transport.status() : { ready: Boolean(transport && typeof transport.send === 'function') } };
 }
 
 module.exports = { createTransactionalMailService, maskEmail, EMAIL_RE, SUBJECTS };
