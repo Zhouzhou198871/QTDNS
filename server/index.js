@@ -29,7 +29,7 @@ const { BRAND } = require("./mail-templates");
 
 const GROUPS = [
   { id: 10000964761, key:"loveso", name: "爱搜万能搜索神器", url: "https://sfw.bar/loveso" },
-  { id: 10000981331, key:"qingtian", name: "DNS免费领取交流群", url: "" }
+  { id: 10000981331, key:"qingtian", name: "DNS官方交流群", url: "https://sfw.bar/DNSJLQ" }
 ];
 const ADMIN_ID = "14051706";
 const DEFAULT_SUBDOMAIN_POOLS = ["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
