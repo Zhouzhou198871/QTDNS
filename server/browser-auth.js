@@ -285,7 +285,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     return json(res, 202, { sent: true, message: purpose === "reset" ? "如该邮箱已注册，验证码将发送至邮箱。" : "验证码已提交邮件发送队列，请查收邮件。" });
   }
 
-  async function verifyEmailCode(res, body) {
+  async function verifyEmailCode(req, res, body) {
     if (!emailConfigured) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
@@ -422,7 +422,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     return password.length >= 8 && password.length <= 128;
   }
 
-  async function registerEmail(res, body) {
+  async function registerEmail(req, res, body) {
     if (!emailConfigured) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱注册暂未开放，请稍后重试。" });
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
@@ -574,7 +574,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/email/register") {
-      await registerEmail(res, await bodyJson(req));
+      await registerEmail(req, res, await bodyJson(req));
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/password/login") {
@@ -582,7 +582,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/email/verify") {
-      await verifyEmailCode(res, await bodyJson(req));
+      await verifyEmailCode(req, res, await bodyJson(req));
       return true;
     }
     if (req.method === "GET" && path === "/api/v1/auth/code-host") {
