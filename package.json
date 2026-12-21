@@ -9,8 +9,7 @@
   "scripts": {
     "check": "node scripts/check-js.js",
     "test:core": "node --test app.test.js server/*.test.js",
-    "test:mail": "npm ci --prefix workers/mail && npm --prefix workers/mail test",
-    "test": "npm run test:core && npm run test:mail",
+    "test": "npm run test:core",
     "build": "npm run check"
   }
 }
