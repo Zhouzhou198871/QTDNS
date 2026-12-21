@@ -27,3 +27,18 @@ test("large multipart uploads reserve quota, validate ownership and commit usage
  const result=await svc.multipartComplete("u1","s1",{key:start.key,uploadId:start.uploadId,parts:[part]});
  assert.equal(result.bytes,6*1024*1024);assert.equal(committed,true);
 });
+
+test("persistent thumbnails are generated once, prefix ACLs and lifecycle are audited",async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-thumbnail-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+ const original="users/u1/s/s1/objects/photo.png",objects=new Map([[original,Buffer.from("source-image")]]),acl=[],lifecycle=[];
+ const provider={provider:"s3",bucket:"private",headObject:async k=>{const b=objects.get(k);if(!b)throw Object.assign(Error("NOT_FOUND"),{status:404});return {contentLength:b.length,contentType:k.endsWith(".webp")?"image/webp":"image/png",etag:k===original?"source-v1":"thumb-v1"};},getObjectWithMetadata:async k=>({body:objects.get(k),contentLength:objects.get(k)?.length||0,contentType:"image/png",etag:"source-v1"}),putObject:async(k,b)=>{objects.set(k,Buffer.from(b));return {bytes:b.length};},presignUrl:async()=>({url:"https://s3.example.test/signed",expiresAt:new Date(Date.now()+300000).toISOString()}),listObjects:async p=>[...objects.keys()].filter(k=>k.startsWith(p)),setObjectAccess:async(k,mode)=>acl.push({key:k,mode}),putLifecycleConfiguration:async rows=>lifecycle.push(rows),publicUrl:k=>"https://cdn.example.test/"+k};
+ const storageService={get:async(uid,id)=>uid==="u1"&&id==="s1"?{id,prefix:"users/u1/s/s1/"}:null,list:async()=>[]};
+ const processor=()=>({rotate(){return this;},resize(){return this;},webp(){return this;},toBuffer:async()=>Buffer.from("persisted-webp")});
+ const svc=createStorageAdvanced({storageService,provider,stateFile:path.join(dir,"state.json"),thumbnailProcessor:processor});
+ const first=await svc.thumbnailTicket("u1","s1","objects/photo.png");assert.equal(first.available,true);assert.equal(objects.get("users/u1/s/s1/"+first.thumbnailKey).toString(),"persisted-webp");
+ await svc.thumbnailTicket("u1","s1","objects/photo.png");assert.equal([...objects.keys()].filter(k=>k.endsWith(".webp")).length,1);
+ const access=await svc.setPrefixAccess("u1","s1","public-read");assert.equal(access.access,"public-read");assert.equal(access.objectCount,2);
+ const preview=await svc.previewTicket("u1","s1","objects/photo.png");assert.equal(preview.mode,"public-read");
+ await svc.setLifecycle("u1","s1",[{prefix:"archives/",expirationDays:30}]);assert.equal(lifecycle.length,1);assert.equal(lifecycle[0][0].prefix,"users/u1/s/s1/archives/");
+ const logs=await svc.listAudit("u1","s1");assert.ok(logs.some(x=>x.action==="thumbnail"));assert.ok(logs.some(x=>x.action==="prefix-access"));assert.ok(logs.some(x=>x.action==="lifecycle"));
+});
