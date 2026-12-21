@@ -7,7 +7,7 @@ class EmailProvider {
     this.env = env;
     this.fetch = fetchImpl;
     this.mode = String(env.TRANSACTIONAL_MAIL_PROVIDER || env.EMAIL_PROVIDER_MODE || "").toLowerCase();
-    this.apiBase = String(env.EMAIL_API_BASE || "").replace(/\\/+$/, "");
+    this.apiBase = String(env.EMAIL_API_BASE || "").replace(/\/+$/, "");
     this.apiKey = String(env.EMAIL_API_KEY || "");
     this.resendApiKey = String(env.RESEND_API_KEY || "");
     this.resendDomain = String(env.RESEND_SENDING_DOMAIN || env.EMAIL_FROM_DOMAIN || "lynli.me").trim().toLowerCase();
