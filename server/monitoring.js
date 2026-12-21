@@ -212,7 +212,7 @@ function createMonitorManager({
       return false;
     }
     let delivery;
-    try { delivery = await notify(alert.userId, { title: alert.eventType === "resolved" ? "监控恢复通知" : "监控异常提醒", text: alert.text, eventType: alert.eventType, alertId: alert.id }); }
+    try { delivery = await notify(alert.userId, { title: alert.eventType === "resolved" ? "监控恢复通知" : alert.severity === "critical" ? "P1 严重故障告警" : "P2 监控异常提醒", text: (alert.severity === "critical" ? "【P1 严重】" : alert.severity === "warning" ? "【P2 警告】" : "") + alert.text, severity: alert.severity || "info", eventType: alert.eventType, alertId: alert.id }); }
     catch { delivery = { sent: false, reason: "DELIVERY_FAILED" }; }
     await mutate(s => {
       const current = s.alerts.find(x => x.id === alertId);
