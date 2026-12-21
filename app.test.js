@@ -833,6 +833,7 @@ test("homepage recharge opens a dedicated, safe recharge panel without pretendin
  assert.ok(html.includes('data-recharge-amount="100"'));
  assert.ok(html.includes("支付宝"));
  assert.ok(html.includes("USDT"));
+ assert.ok(html.includes("PayPal"));
  assert.ok(html.includes('id="submitRecharge" disabled'));
  assert.ok(html.includes("暂不创建支付订单"));
  assert.ok(app.includes('rechargeDialog.showModal()'));
