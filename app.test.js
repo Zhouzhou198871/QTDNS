@@ -872,8 +872,8 @@ test("permanent subdomain claims use a separate credit ledger and never expire",
 
 test("object storage and host monitoring assets are loaded in dependency order",()=>{
  const html=fs.readFileSync("index.html","utf8");
- for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","storage-cast.js?v=1","storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
+ for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","assets/storage-cast.js?v=1","assets/storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
  assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=108"));
- assert.ok(html.indexOf("app.js?v=108")<html.indexOf("storage-cast.js?v=1"));
- assert.ok(html.indexOf("storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
+ assert.ok(html.indexOf("app.js?v=108")<html.indexOf("assets/storage-cast.js?v=1"));
+ assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
 });

@@ -24,8 +24,8 @@ The primary runtime data file is configured by `QTDNS_STATE_FILE` (production de
 | `static-sites-dashboard.js` | Static-site management renderer |
 | `assets/monitoring-console.js` | Host metrics, threshold rules, monitor list, alert history, and silence UI |
 | `assets/storage-management-console.js` | Advanced object-storage management interactions |
-| `storage-media-console.js` | Media/file preview UI |
-| `storage-cast.js` | Public HTTPS media casting adapter; private signed URLs must not be cast |
+| `assets/storage-media-console.js` | Media/file preview UI |
+| `assets/storage-cast.js` | Public HTTPS media casting adapter; private signed URLs must not be cast |
 | `storage-console.css`, `assets/storage-monitor-enhancements.css` | Storage and monitoring presentation |
 
 Script order matters: base page renderers load first, the monitoring renderer wraps the shared automation renderer, `app.js` initializes authenticated API access, and storage scripts that depend on the shared API wrapper load afterward.
