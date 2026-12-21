@@ -728,6 +728,17 @@ function createApiServer(options = {}) {
         const pools=await read(st=>(st.subdomainPools||[]).map(({suffix,enabled})=>({suffix,enabled})).filter(x=>x.enabled));
         return send(res,200,{suffixes:pools.map(x=>x.suffix),pools});
       }
+      if (req.method==="POST" && p==="/api/v1/admin/storage/cors") {
+        const b=await bodyJson(req),admin=await auth(req,b);
+        if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        if(typeof objectStorageProvider?.configureCors!=="function")return send(res,503,{code:"STORAGE_CORS_UNAVAILABLE"});
+        try {
+          const result=await objectStorageProvider.configureCors();
+          return send(res,200,{configured:true,origins:Array.isArray(result?.origins)?result.origins:[]});
+        } catch {
+          return send(res,502,{code:"STORAGE_CORS_CONFIGURATION_FAILED",message:"对象存储跨域配置暂不可用，请检查服务端配置后重试。"});
+        }
+      }
       if (req.method==="GET" && p==="/api/v1/admin/subdomains/pools") {
         const user=await auth(req,{}); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
         return send(res,200,{pools:await read(st=>st.subdomainPools||[])});
