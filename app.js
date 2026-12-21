@@ -1,5 +1,5 @@
 /* QT DNS asset build: 2026.12.22-premium-campaign-release8 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
+window.__QTDNS_ASSET_BUILD__ = "2026.12.22-premium-campaign-release8";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const campaignTrack = $("#homeCampaignTrack");
