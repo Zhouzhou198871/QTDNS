@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createBrowserAuth } = require("./browser-auth");
+const { createTransactionalMailService } = require("./transactional-mail");
 
 function response() {
   return {
@@ -14,22 +15,18 @@ function response() {
   };
 }
 
-test("browser registration and password-reset codes use the QTDNS mail service", async () => {
+test("browser registration and password-reset codes use the QTDNS transactional mail service", async () => {
   const state = { users: {} };
   const delivered = [];
+  const read = fn => fn(state), mutate = fn => fn(state);
+  const transactionalMail = createTransactionalMailService({ read, mutate, from: "Boss@lynli.me", transport: {
+    status: async () => ({ ready: true }),
+    send: async message => { delivered.push(message); return { accepted: true, queueId: "transactional-mail-test-id" }; }
+  } });
   const auth = createBrowserAuth({
     env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    mailService: {
-      status: async () => ({ ready: true }),
-      send: async (_userId, message, options) => {
-        delivered.push(message);
-        assert.match(options.idempotencyKey, /^[a-f0-9]{64}$/);
-        return { record: { accepted: true, queueId: "mail-service-test-id" } };
-      }
-    },
-    read: fn => fn(state),
-    mutate: fn => fn(state)
+    transactionalMail, read, mutate
   });
   const call = async (method, path, body) => {
     const res = response();
