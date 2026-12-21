@@ -44,8 +44,10 @@ function cleanUserEmailProductResidue(value) {
 
 function isMailboxProduct(record) {
   if (!isRecord(record)) return false;
-  return productIds.has(String(record.id || record.productId || '')) ||
-    productTypes.has(String(record.rewardType || record.type || '')) ||
+  const identifiers = [record.id, record.productId].filter(value => value !== undefined && value !== null).map(String);
+  const types = [record.rewardType, record.type].filter(value => value !== undefined && value !== null).map(String);
+  return identifiers.some(value => productIds.has(value)) ||
+    types.some(value => productTypes.has(value)) ||
     String(record.category || '').toLowerCase() === 'mail_quota';
 }
 
