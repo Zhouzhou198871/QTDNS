@@ -818,3 +818,25 @@ test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sess
  const failed=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"},failDuringInit:true});
  assert.ok(failed.status.some(([message])=>message.includes("登录入口暂时无法初始化")));
 });
+
+
+test("homepage account card uses the signed-in avatar and exposes a recharge entry",()=>{
+ assert.ok(html.includes('id="homeBalanceAvatar"'));
+ assert.ok(html.includes('id="openRechargeEntry"'));
+ assert.ok(app.includes('$("#homeBalanceAvatar").src = safeUser.photo_url || safeUser.photoUrl'));
+ assert.ok(app.includes('$("#homeBalanceAvatar").src = avatar'));
+});
+
+test("subdomain pool catalog replaces retired choices and adds the five requested aisou pools",()=>{
+ for(const suffix of ["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"])assert.ok(app.includes(suffix));
+ assert.ok(!app.includes('"shuji.cc.cd"'));
+ assert.ok(!app.includes('"xiaochu.de5.net"'));
+ assert.ok(server.includes('"shuji.cc.cd","xiaochu.de5.net"'));
+ assert.ok(server.includes('legacy.enabled=false'));
+ assert.ok(app.includes('subpage-pool-icon" aria-hidden="true"><svg'));
+ assert.ok(css.includes('max-height:248px;overflow-y:auto'));
+});
+
+test("subdomain claims reject already claimed and managed domains server-side",()=>{
+ assert.ok(server.includes('if(s.claims[domain]||s.managedDomains[domain]) return {exists:true};'));
+});
