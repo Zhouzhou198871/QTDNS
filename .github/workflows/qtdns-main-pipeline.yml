@@ -3,23 +3,101 @@ name: QTDNS Main Build, Package and Deploy
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   workflow_dispatch:
 
 permissions:
   contents: read
   actions: read
 
+# Main releases are serialized: an in-flight deploy is never interrupted, and
+# GitHub retains only the newest pending run in this group. PR validation runs
+# are isolated per PR and stale runs are cancelled as new commits arrive.
 concurrency:
-  group: qtdns-main-${{ github.ref }}
-  cancel-in-progress: false
+  group: qtdns-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  backend:
+  source-check:
+    name: Source and syntax checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set Node.js 22.19.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+
+      - name: Verify Node.js version
+        run: test "$(node --version)" = "v22.19.0"
+
+      - name: Check server source
+        run: npm run check
+
+  core-tests:
+    name: Core and server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set Node.js 22.19.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+
+      - name: Run core and server unit tests
+        run: npm run test:core
+
+  mail-worker-tests:
+    name: Mail Worker unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set Node.js 22.19.0 with npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+          cache: npm
+          cache-dependency-path: workers/mail/package-lock.json
+
+      - name: Install locked Mail Worker dependencies
+        run: npm ci --prefix workers/mail
+
+      - name: Run Mail Worker unit tests
+        run: npm --prefix workers/mail test
+
+  build-package:
     name: Build and package production release
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    needs: [source-check, core-tests, mail-worker-tests]
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     outputs:
       archive_sha256: ${{ steps.manifest.outputs.archive_sha256 }}
     steps:
@@ -27,26 +105,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set Node.js 22.19.0
         uses: actions/setup-node@v4
         with:
           node-version: 22.19.0
-          cache: npm
-          cache-dependency-path: workers/mail/package-lock.json
 
       - name: Verify Node.js version
-        run: |
-          set -euo pipefail
-          test "$(node --version)" = "v22.19.0"
-          npm --version
-
-      - name: Check server source
-        run: npm run check
-
-      - name: Run core and mail Worker tests
-        run: npm test
+        run: test "$(node --version)" = "v22.19.0"
 
       - name: Build and validate server
         run: npm run build
@@ -65,7 +132,7 @@ jobs:
           allowed = {".html", ".htm", ".css", ".js", ".mjs", ".json", ".webmanifest", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".avif"}
           stage = pathlib.Path("release/package")
           selected = []
-          for item in raw.split(b"\0"):
+          for item in raw.split(b"\\0"):
               if not item:
                   continue
               name = os.fsdecode(item)
@@ -121,9 +188,9 @@ jobs:
               "fileCount": count,
               "nodeVersion": "22.19.0"
           }
-          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"archive_sha256={digest}\n")
+              output.write(f"archive_sha256={digest}\\n")
           print(json.dumps(manifest))
           PY
 
@@ -139,8 +206,8 @@ jobs:
 
   deploy-209:
     name: Deploy production release to 209 with GitHub OIDC
-    needs: backend
-    if: ${{ github.event_name != 'pull_request' && needs.backend.result == 'success' }}
+    needs: build-package
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build-package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -158,7 +225,7 @@ jobs:
         shell: bash
         env:
           GITHUB_SHA: ${{ github.sha }}
-          EXPECTED_SHA256: ${{ needs.backend.outputs.archive_sha256 }}
+          EXPECTED_SHA256: ${{ needs.build-package.outputs.archive_sha256 }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -181,21 +248,21 @@ jobs:
         shell: bash
         env:
           GITHUB_SHA: ${{ github.sha }}
-          ARTIFACT_SHA256: ${{ needs.backend.outputs.archive_sha256 }}
+          ARTIFACT_SHA256: ${{ needs.build-package.outputs.archive_sha256 }}
         run: |
           set -euo pipefail
-          oidc_response="$(curl --fail --silent --show-error \
-            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          oidc_response="$(curl --fail --silent --show-error \\
+            --header "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \\
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://qtdns-deploy")"
           oidc_token="$(printf '%s' "$oidc_response" | jq -er '.value')"
           echo "::add-mask::$oidc_token"
-          curl --fail-with-body --silent --show-error --max-time 900 \
-            --request POST "https://dns.lynli.me/api/v1/internal/deploy/github-actions" \
-            --header "Authorization: Bearer $oidc_token" \
-            --header "Content-Type: application/gzip" \
-            --header "X-QTDNS-Commit-SHA: $GITHUB_SHA" \
-            --header "X-QTDNS-Archive-SHA256: $ARTIFACT_SHA256" \
-            --data-binary @release/qtdns-release.tar.gz \
+          curl --fail-with-body --silent --show-error --max-time 900 \\
+            --request POST "https://dns.lynli.me/api/v1/internal/deploy/github-actions" \\
+            --header "Authorization: Bearer $oidc_token" \\
+            --header "Content-Type: application/gzip" \\
+            --header "X-QTDNS-Commit-SHA: $GITHUB_SHA" \\
+            --header "X-QTDNS-Archive-SHA256: $ARTIFACT_SHA256" \\
+            --data-binary @release/qtdns-release.tar.gz \\
             --output release/deploy-response.json
           jq -e --arg sha "$GITHUB_SHA" '.ok == true and .status == "success" and .commitSha == $sha' release/deploy-response.json >/dev/null
           jq '{ok, status, commitSha, deployedFileCount, skippedDirtyFiles, replayed}' release/deploy-response.json
