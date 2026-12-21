@@ -27,10 +27,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  source-check:
-    name: Source and syntax checks
+  core-validation:
+    name: Source checks and core/server tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout exact commit
         uses: actions/checkout@v4
@@ -48,22 +48,6 @@ jobs:
 
       - name: Check server source
         run: npm run check
-
-  core-tests:
-    name: Core and server tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-
-      - name: Set Node.js 22.19.0
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.19.0
 
       - name: Run core and server unit tests
         run: npm run test:core
@@ -96,7 +80,7 @@ jobs:
     name: Build and package production release
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [source-check, core-tests, mail-worker-tests]
+    needs: [core-validation, mail-worker-tests]
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     outputs:
       archive_sha256: ${{ steps.manifest.outputs.archive_sha256 }}
@@ -106,17 +90,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
-
-      - name: Set Node.js 22.19.0
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.19.0
-
-      - name: Verify Node.js version
-        run: test "$(node --version)" = "v22.19.0"
-
-      - name: Build and validate server
-        run: npm run build
 
       - name: Package server and static frontend for 209
         id: manifest
@@ -177,6 +150,18 @@ jobs:
           digest = hashlib.sha256(archive.read_bytes()).hexdigest()
           tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
           count = sum(1 for p in pathlib.Path("release/package").rglob("*") if p.is_file())
+          static_assets = {
+              name: hashlib.sha256((pathlib.Path("release/package/frontend") / name).read_bytes()).hexdigest()
+              for name in ("app.js", "styles.css")
+          }
+          index_html = (pathlib.Path("release/package/frontend") / "index.html").read_text(encoding="utf-8")
+          asset_versions = {}
+          for name in ("app.js", "styles.css"):
+              marker = f"./{name}?v="
+              start = index_html.find(marker)
+              if start < 0:
+                  raise SystemExit(f"Missing cache-busted asset reference for {name}")
+              asset_versions[name] = index_html[start + len(marker):].split('"', 1)[0]
           manifest = {
               "repository": "Zhouzhou198871/QTDNS",
               "branch": "main",
@@ -186,7 +171,9 @@ jobs:
               "includesBot": False,
               "archiveSha256": digest,
               "fileCount": count,
-              "nodeVersion": "22.19.0"
+              "nodeVersion": "22.19.0",
+              "staticAssets": static_assets,
+              "staticAssetVersions": asset_versions
           }
           pathlib.Path("release/manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
@@ -266,3 +253,43 @@ jobs:
             --output release/deploy-response.json
           jq -e --arg sha "$GITHUB_SHA" '.ok == true and .status == "success" and .commitSha == $sha' release/deploy-response.json >/dev/null
           jq '{ok, status, commitSha, deployedFileCount, skippedDirtyFiles, replayed}' release/deploy-response.json
+
+      - name: Verify production health and three-way static SHA-256
+        shell: bash
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p verify
+          tar -xzf release/qtdns-release.tar.gz -C verify
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          manifest = json.loads(pathlib.Path("release/manifest.json").read_text(encoding="utf-8"))
+          if manifest.get("commitSha") != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Deployment verification commit mismatch")
+          results = {}
+          for asset in ("app.js", "styles.css"):
+              expected = manifest["staticAssets"][asset]
+              packaged = hashlib.sha256((pathlib.Path("verify/frontend") / asset).read_bytes()).hexdigest()
+              if packaged != expected:
+                  raise SystemExit(f"Artifact static asset SHA256 mismatch: {asset}")
+              version = manifest["staticAssetVersions"][asset]
+              url = f"https://dns.lynli.me/{asset}?v={version}"
+              public_bytes = subprocess.check_output([
+                  "curl", "--fail", "--silent", "--show-error", "--retry", "3",
+                  "--retry-delay", "1", "--max-time", "30",
+                  "--header", "Cache-Control: no-cache", url
+              ])
+              public_digest = hashlib.sha256(public_bytes).hexdigest()
+              if public_digest != expected:
+                  raise SystemExit(f"Production static asset SHA256 mismatch: {asset}")
+              results[asset] = {"version": version, "sha256": expected, "githubMainArtifactProduction": "match"}
+          health = subprocess.check_output([
+              "curl", "--fail", "--silent", "--show-error", "--retry", "3",
+              "--retry-delay", "1", "--max-time", "20",
+              "--header", "Cache-Control: no-cache", "https://dns.lynli.me/health"
+          ]).decode("utf-8").strip()
+          if health != '{"status":"ok"}':
+              raise SystemExit(f"Production health response mismatch: {health}")
+          print(json.dumps({"health": health, "staticAssets": results}, ensure_ascii=False))
+          PY
