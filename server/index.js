@@ -159,7 +159,7 @@ function createApiServer(options = {}) {
     let changed=false;
     if (!Array.isArray(state.subdomainPools)) { state.subdomainPools=[]; changed=true; }
     for(const suffix of poolDefaults){if(!state.subdomainPools.some(x=>x.suffix===suffix)){state.subdomainPools.push({suffix,enabled:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});changed=true;}}
-    for(const suffix of ["shuji.cc.cd","xiaochu.de5.net"]){const legacy=state.subdomainPools.find(x=>normalizeSuffix(x.suffix)===suffix);if(legacy&&legacy.enabled!==false){legacy.enabled=false;legacy.updatedAt=new Date().toISOString();changed=true;}}
+    for(const suffix of ["shuji.cc.cd","xiaochu.de5.net"]){const legacy=state.subdomainPools.find(x=>normalizeSuffix(x.suffix)===normalizeSuffix(suffix));if(legacy&&legacy.enabled!==false){legacy.enabled=false;legacy.updatedAt=new Date().toISOString();changed=true;}}
     for(const [userId,user] of Object.entries(state.users)){const key="migration-opening:"+userId;if(Number(user.claimCredits||0)>0&&!state.qualificationLedger.some(x=>x.key===key)){state.qualificationLedger.push({id:crypto.randomUUID(),key,userId,amount:Number(user.claimCredits),reason:"legacy_qualification_balance",createdAt:new Date().toISOString()});changed=true;}}
     for (const [domain,item] of Object.entries(state.managedDomains)) if (item && item.source === "admin_preseed") { delete state.managedDomains[domain]; changed=true; }
     for (const [domain,item] of Object.entries(state.claims)) if (item && item.source === "admin_preseed") { delete state.claims[domain]; changed=true; }
