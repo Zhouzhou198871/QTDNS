@@ -321,9 +321,9 @@ jobs:
               fi
             fi
             if [ -z "$rollback" ]; then
-              rollback="$(printf '%s' "$error_text" | sed -nE 's/.*rollback=(true|false).*/\\1/p')"
+              rollback="$(printf '%s' "$error_text" | sed -nE 's/.*rollback=(true|false).*/\1/p')"
             fi
-            safe_message="$(python3 -c 'import re,sys; s=sys.argv[1].replace(chr(10)," ").replace(chr(13)," "); s=re.sub(r"(?i)(authorization\\s*[:=]\\s*bearer\\s+)\\S+",r"\\1[redacted]",s); s=re.sub(r"(?i)(token|secret|password|api[_ -]?key)(\\s*[:=]\\s*)\\S+",r"\\1\\2[redacted]",s); s=re.sub(r"/(?:[^\\s,;\\\"\\']+/?)+","[server-path]",s); s=re.sub(r"\\s+"," ",s).strip(); print(s[:320])' "$error_text")"
+            safe_message="$(python3 -c 'import re,sys; s=sys.argv[1].replace(chr(10)," ").replace(chr(13)," "); s=re.sub(r"(?i)authorization\s*[:=]\s*bearer\s+\S+","authorization: [redacted]",s); s=re.sub(r"(?i)(token|secret|password|api[_ -]?key)(\s*[:=]\s*)\S+",r"\1\2[redacted]",s); s=re.sub(r"/[^\s,;\"]+","[server-path]",s); s=re.sub(r"\s+"," ",s).strip(); print(s[:320])' "$error_text")"
             [ -n "$safe_message" ] || safe_message="接收端未返回可识别的错误详情。"
             echo "DEPLOY_ERROR_STAGE=$stage"
             echo "DEPLOY_ERROR_CODE=$error_code"
