@@ -278,17 +278,65 @@ jobs:
           set -e
           http_status="$(cat release/deploy-http-status.txt)"
           if [ "$curl_status" -ne 0 ] || [ "$http_status" != "200" ]; then
-            error_text="$(jq -r '.error // empty' release/deploy-response.json 2>/dev/null || true)"
-            case "$error_text" in
-              *"No clean server or frontend files"*) echo "DEPLOY_ERROR_CODE=NO_ELIGIBLE_FILES" ;;
-              *"Local API health check failed"*) echo "DEPLOY_ERROR_CODE=LOCAL_API_HEALTH_FAILED" ;;
-              *"Public API health HTTP"*) echo "DEPLOY_ERROR_CODE=PUBLIC_API_HEALTH_FAILED" ;;
-              *"Another deployment is in progress"*) echo "DEPLOY_ERROR_CODE=DEPLOY_LOCK_BUSY" ;;
-              *"Archive SHA256 mismatch"*) echo "DEPLOY_ERROR_CODE=ARCHIVE_DIGEST_MISMATCH" ;;
-              *"archive"*"path"*) echo "DEPLOY_ERROR_CODE=ARCHIVE_PATH_VALIDATION_FAILED" ;;
-              *"systemctl"*) echo "DEPLOY_ERROR_CODE=SERVICE_RESTART_FAILED" ;;
-              *) echo "DEPLOY_ERROR_CODE=RECEIVER_INTERNAL_ERROR" ;;
-            esac
+            response_file="release/deploy-response.json"
+            error_text="$(jq -r '.errorMessage // .error // empty' "$response_file" 2>/dev/null || true)"
+            stage="$(jq -r '.stage // empty' "$response_file" 2>/dev/null || true)"
+            error_code="$(jq -r '.errorCode // empty' "$response_file" 2>/dev/null || true)"
+            rollback="$(jq -r '.rollbackSucceeded // empty' "$response_file" 2>/dev/null || true)"
+            if [ -z "$stage" ]; then
+              case "$error_text" in
+                *"Archive SHA256 mismatch"*) stage="artifact_integrity" ;;
+                *"archive"*"path"*|*"archive member"*|*"tar"*) stage="archive_extraction" ;;
+                *"No clean server or frontend files"*) stage="file_selection" ;;
+                *"Another deployment is in progress"*) stage="deployment_lock" ;;
+                *"systemctl"*) stage="service_restart" ;;
+                *"Local API health check failed"*) stage="local_health_check" ;;
+                *"Public API health"*|*"Public API health payload"*) stage="public_health_check" ;;
+                *"ENOSPC"*) stage="filesystem_write" ;;
+                *"EACCES"*|*"EPERM"*) stage="filesystem_permissions" ;;
+                *"ENOENT"*) stage="filesystem_dependency" ;;
+                *"EADDRINUSE"*) stage="port_preflight" ;;
+                *) stage="receiver_internal" ;;
+              esac
+            fi
+            if [ -z "$error_code" ]; then
+              node_code="$(printf '%s' "$error_text" | grep -oE 'E[A-Z]+|ERR_[A-Z0-9_]+' | head -n 1 || true)"
+              if [ -n "$node_code" ]; then
+                error_code="$node_code"
+              else
+                case "$stage" in
+                  artifact_integrity) error_code="ARCHIVE_DIGEST_MISMATCH" ;;
+                  archive_extraction) error_code="ARCHIVE_VALIDATION_FAILED" ;;
+                  file_selection) error_code="NO_ELIGIBLE_FILES" ;;
+                  deployment_lock) error_code="DEPLOY_LOCK_BUSY" ;;
+                  service_restart) error_code="SERVICE_RESTART_FAILED" ;;
+                  local_health_check) error_code="LOCAL_API_HEALTH_FAILED" ;;
+                  public_health_check) error_code="PUBLIC_API_HEALTH_FAILED" ;;
+                  filesystem_write) error_code="DISK_OR_WRITE_FAILURE" ;;
+                  filesystem_permissions) error_code="DEPLOY_PERMISSION_DENIED" ;;
+                  filesystem_dependency) error_code="DEPLOY_PATH_OR_DEPENDENCY_MISSING" ;;
+                  port_preflight) error_code="TARGET_PORT_UNAVAILABLE" ;;
+                  *) error_code="RECEIVER_INTERNAL_ERROR" ;;
+                esac
+              fi
+            fi
+            if [ -z "$rollback" ]; then
+              rollback="$(python3 -c 'import re,sys; m=re.search("rollback=(true|false)",sys.argv[1]); print(m.group(1) if m else "")' "$error_text")"
+            fi
+            safe_message="$(python3 -c 'import re,sys; s=sys.argv[1].replace(chr(10)," ").replace(chr(13)," "); s=re.sub("(?i)(authorization|token|secret|password|api[_ -]?key)([:= ]+)[^ ]+",lambda m:m.group(1)+m.group(2)+"[redacted]",s); s=re.sub(r"/[^ ,;]+","[server-path]",s); s=" ".join(s.split()); print(s[:320])' "$error_text")"
+            [ -n "$safe_message" ] || safe_message="接收端未返回可识别的错误详情。"
+            echo "DEPLOY_ERROR_STAGE=$stage"
+            echo "DEPLOY_ERROR_CODE=$error_code"
+            echo "DEPLOY_ERROR_MESSAGE=$safe_message"
+            echo "DEPLOY_ROLLBACK_SUCCEEDED=${rollback:-unknown}"
+            {
+              echo "### 部署接收端诊断"
+              echo "- HTTP：`$http_status`"
+              echo "- 阶段：`$stage`"
+              echo "- 错误码：`$error_code`"
+              echo "- 脱敏原因：$safe_message"
+              echo "- 回滚成功：`${rollback:-unknown}`"
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           jq -e --arg sha "$GITHUB_SHA" '.ok == true and .status == "success" and .commitSha == $sha' release/deploy-response.json >/dev/null
