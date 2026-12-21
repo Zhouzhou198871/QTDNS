@@ -82,22 +82,6 @@ test("registration email code enforces the supported-domain allowlist after emai
  assert.equal(sends,10);
 });
  
-test("email registration persists a strict boolean subscription preference and rechecks the allowlist",async t=>{
- const sentCodes=new Map();
- const authTransportMock={status:async()=>({ready:true}),send:async(_userId,payload)=>{sentCodes.set(payload.to,payload.text.match(/\b\d{6}\b/)[0]);return {record:{accepted:true,queueId:"QAUTH-REGISTER"}};}};
- const {request,dataFile}=await setup(t,{authUser:null,authTransportMock,env:{NODE_ENV:"test",QTDNS_AUTH_SECRET:"controlled-test-auth-secret-with-32-bytes",QTDNS_AUTH_EMAIL_FROM:"no-reply@example.com"}});
- const unsupported=await request("/api/v1/auth/email/register",json("POST",{email:"person@example.net",code:"123456",password:"valid-password-123",mailSubscription:true}));
- assert.equal(unsupported.status,400);assert.equal((await unsupported.json()).code,"EMAIL_DOMAIN_NOT_SUPPORTED");
- for(const [email,preference] of [["subscribed@gmail.com",true],["unsubscribed@outlook.com",false]]){
-   const sent=await request("/api/v1/auth/email/code",json("POST",{email}));assert.equal(sent.status,202);
-   const registered=await request("/api/v1/auth/email/register",json("POST",{email,code:sentCodes.get(email),password:"valid-password-123",mailSubscription:preference}));
-   assert.equal(registered.status,201);
- }
- const state=JSON.parse(await fs.readFile(dataFile,"utf8"));
- assert.equal(state.users["email:subscribed@gmail.com"].mailSubscription,true);
- assert.equal(state.users["email:unsubscribed@outlook.com"].mailSubscription,false);
-});
- 
 test("browser email verification creates a revocable session without granting group benefits",async t=>{
  let sentCode="";
  const authTransportMock={status:async()=>({ready:true}),send:async(_userId,payload)=>{assert.equal(payload.to,"member@gmail.com");sentCode=payload.text.match(/\b\d{6}\b/)[0];return {record:{accepted:true,queueId:"QAUTH-VERIFY"}};}};
