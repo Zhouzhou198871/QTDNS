@@ -118,10 +118,8 @@ function createApiServer(options = {}) {
         return { ready: result.verified, sendReady: result.verified, domainVerified: result.verified, channel: "resend_api", sendingDomain: result.domain };
       }
       if (!emailProvider.ready) return { ready: false, sendReady: false, channel: "unconfigured" };
-      try {
-        const health = await emailProvider.request("/health");
-        return { ready: health.sendReady === true, sendReady: health.sendReady === true, channel: "transactional_api" };
-      } catch { return { ready: false, sendReady: false, channel: "transactional_api" }; }
+      try { const health = await emailProvider.request("/health"); return { ready: health.sendReady === true, sendReady: health.sendReady === true, channel: "transactional_api" }; }
+      catch { return { ready: false, sendReady: false, channel: "transactional_api" }; }
     },
     send: message => emailProvider.sendTransactional(message)
   };
@@ -189,10 +187,8 @@ function createApiServer(options = {}) {
     if (loaded) return;
     try { state = { ...defaultState(), ...JSON.parse(await fs.readFile(dataFile,"utf8")) }; }
     catch (e) { if (e.code !== "ENOENT") throw e; }
-    try { const configured=JSON.parse(await fs.readFile(pointsCatalogFile,"utf8")); if(Array.isArray(configured)) state.pointsProducts=configured.filter(x=>x&&/^[a-z0-9_-]{2,64}$/i.test(String(x.id||""))&&["claim_qualification"].includes(x.rewardType)&&String(x.name||"").trim()&&Number(x.points)>0).map(x=>({...x,id:String(x.id),name:String(x.name).slice(0,80),category:String(x.category||"other"),points:Math.floor(Number(x.points)),rewardValue:Number(x.rewardValue||0),stock:Number.isFinite(Number(x.stock))?Math.floor(Number(x.stock)):-1,limitPerUser:Math.max(0,Math.floor(Number(x.limitPerUser||0))),enabled:x.enabled!==false,description:String(x.description||"").slice(0,240),icon:String(x.icon||"default"),sort:Number(x.sort||0)})); } catch(e) { if(e.code!=="ENOENT") throw e; await fs.mkdir(path.dirname(pointsCatalogFile),{recursive:true}); await fs.writeFile(pointsCatalogFile,JSON.stringify(DEFAULT_POINTS_PRODUCTS,null,2),{mode:0o600}); }
-    state.pointsProducts = (state.pointsProducts || DEFAULT_POINTS_PRODUCTS).filter(x => x && x.rewardType !== "mail_slot" && x.rewardType !== "mail_capacity" && x.category !== "mail_quota" && !["mail-slot-1","mail-capacity-1gb"].includes(String(x.id)));
-    state.pointsRedemptions = (state.pointsRedemptions || []).filter(x => x && x.rewardType !== "mail_slot" && x.rewardType !== "mail_capacity" && x.category !== "mail_quota" && !["mail-slot-1","mail-capacity-1gb"].includes(String(x.productId)));
-    state.userEmails ||= {}; state.emailBindingChallenges ||= {}; state.emailDeliveryLogs ||= []; state.managedDomains ||= {}; state.claims ||= {}; state.claimKeys ||= {}; state.users ||= {}; state.authSessions ||= {}; state.authOtpCodes ||= {}; state.authOtpRequests ||= {}; state.domainGifts ||= {}; state.domainGiftKeys ||= {}; state.domainGiftLinks ||= {}; state.domainGiftLinkKeys ||= {}; state.domainTransferRecords ||= {}; state.pointsLedger ||= []; state.walletLedger ||= []; state.qualificationLedger ||= []; state.checkins ||= {}; state.inviteBindings ||= {}; state.inviteRewards ||= {}; state.reclaimedClaims ||= [];
+    try { const configured=JSON.parse(await fs.readFile(pointsCatalogFile,"utf8")); if(Array.isArray(configured)) state.pointsProducts=configured.filter(x=>x&&/^[a-z0-9_-]{2,64}$/i.test(String(x.id||""))&&["claim_qualification","mail_slot","mail_capacity"].includes(x.rewardType)&&String(x.name||"").trim()&&Number(x.points)>0).map(x=>({...x,id:String(x.id),name:String(x.name).slice(0,80),category:String(x.category||"other"),points:Math.floor(Number(x.points)),rewardValue:Number(x.rewardValue||0),stock:Number.isFinite(Number(x.stock))?Math.floor(Number(x.stock)):-1,limitPerUser:Math.max(0,Math.floor(Number(x.limitPerUser||0))),enabled:x.enabled!==false,description:String(x.description||"").slice(0,240),icon:String(x.icon||"default"),sort:Number(x.sort||0)})); } catch(e) { if(e.code!=="ENOENT") throw e; await fs.mkdir(path.dirname(pointsCatalogFile),{recursive:true}); await fs.writeFile(pointsCatalogFile,JSON.stringify(DEFAULT_POINTS_PRODUCTS,null,2),{mode:0o600}); }
+    state.pointsProducts ||= DEFAULT_POINTS_PRODUCTS.map(x=>({...x})); state.pointsRedemptions ||= []; state.managedDomains ||= {}; state.claims ||= {}; state.claimKeys ||= {}; state.users ||= {}; state.authSessions ||= {}; state.authOtpCodes ||= {}; state.authOtpRequests ||= {}; state.domainGifts ||= {}; state.domainGiftKeys ||= {}; state.domainGiftLinks ||= {}; state.domainGiftLinkKeys ||= {}; state.domainTransferRecords ||= {}; state.pointsLedger ||= []; state.walletLedger ||= []; state.qualificationLedger ||= []; state.checkins ||= {}; state.inviteBindings ||= {}; state.inviteRewards ||= {}; state.reclaimedClaims ||= [];
     let changed=false;
     if (!Array.isArray(state.subdomainPools)) { state.subdomainPools=[]; changed=true; }
     for(const suffix of poolDefaults){if(!state.subdomainPools.some(x=>x.suffix===suffix)){state.subdomainPools.push({suffix,enabled:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});changed=true;}}
@@ -673,8 +669,8 @@ function createApiServer(options = {}) {
       }
       if (req.method==="GET" && p==="/api/v1/invites") {const user=await auth(req,{});const data=await read(st=>{const invitees=Object.values(st.inviteBindings).filter(x=>x.inviterId===user.id);const qualified=invitees.filter(x=>x.status==="qualified").length;const rewards=Object.values(st.inviteRewards).filter(x=>x.userId===user.id);return {code:user.id,total:invitees.length,qualified,rewards,nextMilestone:[5,10,15,20].find(x=>x>qualified)||null,cashbackEnabled:qualified>=5};});return send(res,200,data);}
       if (req.method==="GET" && p==="/api/v1/points/catalog") {
-        const user=await auth(req,{}),snapshot=await read(st=>({products:(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).filter(x=>x&&x.rewardType==="claim_qualification").slice().sort((a,b)=>Number(a.sort||0)-Number(b.sort||0)),points:st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+Number(x.amount||0),0),claimCredits:qualificationBalance(st,user.id),redemptions:(st.pointsRedemptions||[]).filter(x=>x.userId===user.id).slice(-50).reverse(),checkins:Object.values(st.checkins||{}).filter(x=>x.userId===user.id).slice(-50).reverse()}));
-        return send(res,200,snapshot);
+        const user=await auth(req,{}),snapshot=await read(st=>({products:(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).filter(Boolean).slice().sort((a,b)=>Number(a.sort||0)-Number(b.sort||0)),points:st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+Number(x.amount||0),0),claimCredits:qualificationBalance(st,user.id),redemptions:(st.pointsRedemptions||[]).filter(x=>x.userId===user.id).slice(-50).reverse(),checkins:Object.values(st.checkins||{}).filter(x=>x.userId===user.id).slice(-50).reverse(),mailUsage:mailUsage(st,user.id),mailboxes:Object.values(st.managed?.mailboxes||{}).filter(x=>x.userId===user.id&&x.status!=="deleted").map(x=>({id:x.id,address:x.address||x.email||"邮箱",status:x.status,capacityBytes:Number(x.capacityBytes||mailQuotaConfig.capacityBytes),capacityExpiresAt:x.capacityExpiresAt||null}))}));
+        const mailReady=Boolean(emailProvider.getStatus().mailboxEnabled);return send(res,200,{...snapshot,products:snapshot.products.map(x=>({...x,available:x.rewardType==="mail_capacity"?mailReady:x.rewardType==="mail_slot"?true:true,unavailableReason:x.rewardType==="mail_capacity"&&!mailReady?"邮箱服务尚未开放": ""})),mailProviderReady:mailReady});
       }
       if (req.method==="GET" && p==="/api/v1/points/ledger") {const user=await auth(req,{}),q=String(u.searchParams.get("q")||"").trim().toLowerCase(),kind=String(u.searchParams.get("type")||""),status=String(u.searchParams.get("status")||""),page=Math.max(1,Number(u.searchParams.get("page")||1)),size=Math.min(50,Math.max(1,Number(u.searchParams.get("pageSize")||20)));const all=await read(st=>st.pointsLedger.filter(x=>x.userId===user.id).slice().reverse());const rows=all.filter(x=>(!kind||String(x.reason||"").includes(kind))&&(!status||String(x.status||"succeeded")===status)&&(!q||[x.reason,x.productName,x.productId,x.key].join(" ").toLowerCase().includes(q)));return send(res,200,{items:rows.slice((page-1)*size,page*size),total:rows.length,page,pageSize:size,pages:Math.max(1,Math.ceil(rows.length/size)),balance:all.reduce((n,x)=>n+Number(x.amount||0),0)});}
       if (req.method==="GET" && p==="/api/v1/points/redemptions") {const user=await auth(req,{}),q=String(u.searchParams.get("q")||"").trim().toLowerCase(),status=String(u.searchParams.get("status")||"");const items=await read(st=>(st.pointsRedemptions||[]).filter(x=>x.userId===user.id).slice().reverse().filter(x=>(!status||x.status===status)&&(!q||[x.productName,x.productId,x.rewardSummary,x.reason].join(" ").toLowerCase().includes(q))).slice(0,100));return send(res,200,{items,total:items.length});}
@@ -684,24 +680,31 @@ function createApiServer(options = {}) {
         const key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
         const productId=String(b.productId|| (Number(b.days)===90?"domain-90":Number(b.days)===180?"domain-180":""));if(!productId)return send(res,400,{code:"INVALID_PRODUCT"});
         const scopedKey=user.id+":"+key;const product=await read(st=>(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).find(x=>x.id===productId)||null);if(!product||product.enabled===false)return send(res,409,{code:"PRODUCT_UNAVAILABLE",message:"该商品暂不可兑换。"});
+        if(product.rewardType==="mail_capacity"&&!emailProvider.getStatus().mailboxEnabled)return send(res,409,{code:"REWARD_NOT_READY",message:"邮箱服务尚未开放，暂不能兑换该商品。"});
+        if(product.rewardType==="mail_capacity") {const mailbox=await read(st=>st.managed?.mailboxes?.[String(b.mailboxId||"")]||null);if(!mailbox||mailbox.userId!==user.id||mailbox.status!=="active")return send(res,400,{code:"MAILBOX_REQUIRED",message:"请选择本人名下已开通的邮箱。"});}
         const result=await mutate(st=>{
           st.pointsRedemptions ||= [];st.pointsProducts ||= DEFAULT_POINTS_PRODUCTS.map(x=>({...x}));st.users[user.id] ||= {userId:user.id,claimCredits:0};
           const prior=st.pointsRedemptions.find(x=>x.key===scopedKey);if(prior)return prior.productId===productId?{replayed:true,redemption:prior,balance:st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+x.amount,0)}:{conflict:true};
           const item=st.pointsProducts.find(x=>x.id===productId);if(!item||item.enabled===false)return {unavailable:true};
           if(Number(item.stock)>=0&&Number(item.stock)<=0)return {outOfStock:true};
+          if(item.rewardType==="mail_capacity"&&st.pointsRedemptions.some(x=>x.userId===user.id&&x.reward?.mailboxId===String(b.mailboxId||"")&&x.status==="pending"))return {fulfillmentPending:true};
           const previous=st.pointsRedemptions.filter(x=>x.userId===user.id&&x.productId===productId&&x.status==="succeeded").length;if(Number(item.limitPerUser||0)>0&&previous>=Number(item.limitPerUser))return {limitReached:true};
           const balance=st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+Number(x.amount||0),0),cost=Math.max(0,Math.floor(Number(item.points)||0));if(balance<cost)return {insufficient:true,balance};
           const now=new Date().toISOString(),rid=crypto.randomUUID();let reward={},rewardSummary="";
           if(item.rewardType==="claim_qualification") {const days=Number(item.rewardValue);if(![90,180].includes(days))return {invalidReward:true};const entitlement={id:crypto.randomUUID(),userId:user.id,days,createdAt:now,source:"points_redemption",redemptionId:rid};(st.users[user.id].entitlements ||= []).push(entitlement);awardQualification(st,user.id,1,"points_redemption_"+days,scopedKey);reward={entitlementId:entitlement.id,claimCredits:qualificationBalance(st,user.id),days};rewardSummary=days+" 天域名领取资格已发放";}
+          else if(item.rewardType==="mail_slot") {const slots=Math.max(1,Math.floor(Number(item.rewardValue)||1));st.users[user.id].extraMailSlots=Number(st.users[user.id].extraMailSlots||0)+slots;reward={extraMailSlots:slots,totalExtraMailSlots:st.users[user.id].extraMailSlots};rewardSummary="额外邮箱位已记入账户配额";}
+          else if(item.rewardType==="mail_capacity") {const mailbox=st.managed?.mailboxes?.[String(b.mailboxId||"")];if(!mailbox||mailbox.userId!==user.id||mailbox.status!=="active")return {mailboxUnavailable:true};const addBytes=Math.max(1073741824,Number(item.rewardValue)||1073741824),base=Number(mailbox.capacityBytes||mailQuotaConfig.capacityBytes),previousCapacityExpiresAt=mailbox.capacityExpiresAt||null,until=new Date(Date.now()+Math.max(1,Number(item.termDays)||30)*86400000).toISOString();mailbox.capacityBytes=base+addBytes;mailbox.quotaChargedCapacityBytes=mailbox.capacityBytes;mailbox.capacityExpiresAt=until;mailbox.updatedAt=now;reward={mailboxId:mailbox.id,capacityBytes:mailbox.capacityBytes,previousCapacityBytes:base,previousCapacityExpiresAt,capacityExpiresAt:until};rewardSummary="邮箱容量扩展正在同步";}
           else return {invalidReward:true};
           if(Number(item.stock)>=0)item.stock=Number(item.stock)-1;
           st.pointsLedger.push({id:crypto.randomUUID(),key:scopedKey,userId:user.id,amount:-cost,reason:"points_redeem:"+productId,productId,productName:item.name,status:"succeeded",createdAt:now,redemptionId:rid});
-          const redemption={id:rid,key:scopedKey,userId:user.id,productId,productName:item.name,category:item.category,pointsSpent:cost,rewardType:item.rewardType,rewardSummary,reward,status:"succeeded",createdAt:now,updatedAt:now};st.pointsRedemptions.push(redemption);
-          return {redemption,balance:balance-cost,claimCredits:qualificationBalance(st,user.id)};
+          const redemption={id:rid,key:scopedKey,userId:user.id,productId,productName:item.name,category:item.category,pointsSpent:cost,rewardType:item.rewardType,rewardSummary,reward,status:item.rewardType==="mail_capacity"?"pending":"succeeded",createdAt:now,updatedAt:now};st.pointsRedemptions.push(redemption);
+          return {redemption,balance:balance-cost,claimCredits:qualificationBalance(st,user.id),mailUsage:mailUsage(st,user.id)};
         });
-        if(result.insufficient)return send(res,409,{code:"INSUFFICIENT_POINTS",message:"积分不足",balance:result.balance});
-        if(result.conflict)return send(res,409,{code:"IDEMPOTENCY_CONFLICT",message:"请求已处理，请刷新记录。"});
-        if(result.unavailable||result.outOfStock||result.limitReached||result.invalidReward)return send(res,409,{code:"REDEMPTION_UNAVAILABLE",message:"当前商品条件暂不满足，请刷新后重试。"});
+        if(result.insufficient)return send(res,409,{code:"INSUFFICIENT_POINTS",message:"积分不足",balance:result.balance});if(result.conflict)return send(res,409,{code:"IDEMPOTENCY_CONFLICT",message:"请求已处理，请刷新记录。"});if(result.unavailable||result.outOfStock||result.limitReached||result.invalidReward||result.mailboxUnavailable)return send(res,409,{code:"REDEMPTION_UNAVAILABLE",message:"当前商品条件暂不满足，请刷新后重试。"});if(result.fulfillmentPending)return send(res,409,{code:"FULFILLMENT_PENDING",message:"权益正在同步，请稍后查看记录。"});
+        if(!result.replayed&&product.rewardType==="mail_capacity"){
+          try{await emailProvider.updateMailboxCapacity(result.redemption.reward.mailboxId,result.redemption.reward.capacityBytes);await mutate(st=>{const row=st.pointsRedemptions.find(x=>x.id===result.redemption.id);if(row){row.status="succeeded";row.reward.providerSynced=true;row.rewardSummary="邮箱容量扩展已生效";row.updatedAt=new Date().toISOString();}});result.redemption.status="succeeded";result.redemption.reward.providerSynced=true;result.redemption.rewardSummary="邮箱容量扩展已生效";}
+          catch{await emailProvider.updateMailboxCapacity(result.redemption.reward.mailboxId,result.redemption.reward.previousCapacityBytes).catch(()=>{});await mutate(st=>{const row=st.pointsRedemptions.find(x=>x.id===result.redemption.id),mailbox=st.managed?.mailboxes?.[result.redemption.reward.mailboxId];if(row&&["pending","succeeded"].includes(row.status)){row.status="failed";row.reason="权益同步未完成，积分已退回";row.updatedAt=new Date().toISOString();if(mailbox){mailbox.capacityBytes=result.redemption.reward.previousCapacityBytes;mailbox.quotaChargedCapacityBytes=result.redemption.reward.previousCapacityBytes;mailbox.capacityExpiresAt=result.redemption.reward.previousCapacityExpiresAt;mailbox.updatedAt=new Date().toISOString();}const charge=st.pointsLedger.find(x=>x.redemptionId===row.id&&x.amount<0);if(charge)charge.status="rolled_back";if(charge&&!st.pointsLedger.some(x=>x.key===charge.key+":refund"))st.pointsLedger.push({id:crypto.randomUUID(),key:charge.key+":refund",userId:user.id,amount:Math.abs(charge.amount),reason:"points_redemption_refund",productId:row.productId,productName:row.productName,status:"succeeded",createdAt:new Date().toISOString(),redemptionId:row.id});const item=st.pointsProducts.find(x=>x.id===row.productId);if(item&&Number(item.stock)>=0)item.stock=Number(item.stock)+1;}});return send(res,503,{code:"REWARD_SYNC_FAILED",message:"权益暂未生效，积分已退回，请稍后重试。"});}
+        }
         if(result.replayed)return send(res,200,{...result,replayed:true});return send(res,201,result);
       }
       if (req.method==="POST" && p==="/api/v1/invites/bind") {
@@ -958,9 +961,11 @@ function createApiServer(options = {}) {
             ...own(s.managed?.certificates).map(x=>({...x,kind:"ssl",resource:x.domain||x.resource||x.name})),
             ...own(s.managed?.instances).map(x=>({...x,kind:"site",resource:x.domain||x.resource||x.name})),
             ...own(s.managed?.monitors).map(x=>({...x,kind:"monitoring",resource:x.domain||x.resource||x.name})),
+            ...own(s.emailSendRecords||s.mailSendRecords).map(x=>({...x,kind:"sending",resource:x.domain||x.recipient||x.resource}))
           ].map(x=>({id:String(x.id||""),kind:x.kind,domain:String(x.domain||""),resource:String(x.resource||""),email:String(x.email||x.recipient||""),status:String(x.status||"pending"),amount:x.amount,currency:x.currency,pointsSpent:x.pointsSpent,capacityExpiresAt:x.capacityExpiresAt||null,createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,summary:statusSummary(x.status)}));
+          const quotaRows=Object.values(s.mailQuotaReservations||{}).filter(x=>x&&String(x.userId)===user.id&&x.status==="committed").map(x=>({id:x.id||x.key||"quota-record",kind:"email_quota",status:"succeeded",resource:x.resource||"邮箱配额",pointsSpent:Number(x.pointsSpent||x.points||x.totalPoints||0),capacityExpiresAt:x.capacityExpiresAt||null,summary:x.kind==="alias"?"额外邮箱位兑换已记账。":x.kind==="capacity_upgrade"?"容量扩展已记账。":"邮箱配额变动已记账。",createdAt:x.createdAt||x.updatedAt||null,updatedAt:x.updatedAt||x.createdAt||null}));
           const pointsRows=(s.pointsRedemptions||[]).filter(x=>x&&x.userId===user.id).map(x=>({id:x.id,kind:"points",status:x.status||"pending",pointsSpent:Number(x.pointsSpent||0),resource:x.productName||"积分商品",summary:x.status==="failed"?"兑换未完成，积分已退回。":String(x.rewardSummary||"积分兑换已记录。"),createdAt:x.createdAt,updatedAt:x.updatedAt||x.createdAt,capacityExpiresAt:x.reward?.capacityExpiresAt||null}));
-          return [...domainOrders,...serviceRows,...pointsRows].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+          return [...domainOrders,...serviceRows,...quotaRows,...pointsRows].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
         });
         const resourceOrders=[...(await storageService.listOrders(user.id)).map(x=>({...x,kind:"storage",resource:x.resource||x.storageId||x.planSnapshot?.name||"对象存储",amount:x.amountUsd,currency:"USD",amountUsd:x.amountUsd,summary:statusSummary(x.status)})),...(await serverService.listOrders(user.id)).map(x=>({...x,kind:"server",resource:x.resource||x.instanceId||x.planSnapshot?.name||"云服务器",amount:x.amountUsd,currency:"USD",amountUsd:x.amountUsd,summary:statusSummary(x.status)}))];
         const merged=[...items,...resourceOrders].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
@@ -1036,6 +1041,265 @@ function createApiServer(options = {}) {
       if(req.method==="POST"&&/^\/api\/v1\/sites\/[a-f0-9]{18}\/domain\/verify$/.test(p)){const user=await auth(req,{}),id=p.split("/")[4],site=await siteManager.get(user.id,id);if(!site)return send(res,404,{code:"SITE_NOT_FOUND",message:"未找到该站点。"});const domain=String(site.domainBinding?.domain||site.config?.domain||"").toLowerCase();if(!domain)return send(res,400,{code:"SITE_DOMAIN_REQUIRED",message:"请先添加本人名下的域名。"});if(!await ownsDomain(user.id,domain))return send(res,403,{code:"SITE_DOMAIN_NOT_OWNED",message:"仅可绑定本人名下已验证的域名。"});let addresses=[],aliases=[],dnsVerified=false,httpVerified=false,httpStatus=0,servedHash="",expectedHash="",reason="";try{addresses=await dnsPromises.resolve4(domain);dnsVerified=addresses.includes("209.33.161.100");}catch{}try{aliases=await dnsPromises.resolveCname(domain);if(aliases.some(x=>String(x).replace(/\.$/,"").toLowerCase()==="dns.lynli.me"))dnsVerified=true;}catch{}try{const indexPath=require("node:path").join(siteManager.root,id,"current","index.html");const expected=require("node:crypto").createHash("sha256").update(await require("node:fs/promises").readFile(indexPath)).digest("hex");expectedHash=expected;const response=await fetch("https://"+domain+"/",{redirect:"manual",signal:AbortSignal.timeout(6000)});httpStatus=response.status;const body=Buffer.from(await response.arrayBuffer());servedHash=require("node:crypto").createHash("sha256").update(body).digest("hex");httpVerified=response.status===200&&servedHash===expected;}catch{}const bound=dnsVerified&&httpVerified;reason=bound?"DNS 解析与 HTTPS 页面内容均已验证。":!dnsVerified?"DNS 尚未指向本平台生产入口。":"DNS 已指向目标，但 HTTPS 返回内容与当前生产版本不一致；域名路由或证书仍需配置。";const records=[{type:"A",name:domain,value:"209.33.161.100",ttl:300}];const result={domain,status:bound?"bound":"pending",dnsVerified,httpVerified,httpStatus,addresses,aliases,records,checkedAt:new Date().toISOString(),reason};await siteManager.updateDomainBinding(user.id,id,result);return send(res,200,{result:{...result,message:reason,writeEnabled:String(env.ENABLE_REAL_DNS_WRITE||"false")==="true"}});}
       if(req.method==="PATCH"&&/^\/api\/v1\/sites\/[a-f0-9]{18}\/(pause|config)$/.test(p)){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4],action=p.split("/")[5];if(action==="config"&&b.config&&Object.prototype.hasOwnProperty.call(b.config,"domain")&&b.config.domain&&!await ownsDomain(user.id,String(b.config.domain).toLowerCase()))return send(res,403,{code:"SITE_DOMAIN_NOT_OWNED",message:"请选择本人名下已验证的域名。"});try{const site=action==="pause"?await siteManager.setPaused(user.id,id,b.paused!==false):await siteManager.updateConfig(user.id,id,b.config||{});return send(res,200,{site});}catch(e){if(e.message==="SITE_NOT_FOUND")return send(res,404,{code:e.message,message:"未找到该站点。"});throw e;}}
       if(req.method==="DELETE"&&/^\/api\/v1\/sites\/[a-f0-9]{18}$/.test(p)){const user=await auth(req,{}),id=p.split("/").pop(),ok=await siteManager.remove(user.id,id);return ok?send(res,200,{deleted:true}):send(res,404,{code:"SITE_NOT_FOUND",message:"未找到该站点。"});}
+      if(req.method==="GET"&&p==="/api/v1/mail/status"){
+        const user=await mailAuth(req,{}),result=await mailService.status(user.id,u.searchParams.get("refresh")==="1");
+        if(user.isMailApiKey&&!result.plan.api)return send(res,403,{code:"MAIL_API_KEY_PLAN_REQUIRED"});
+        return send(res,200,result);
+      }
+      if(req.method==="GET"&&p==="/api/v1/mail/domains"){
+        const user=await auth(req,{});return send(res,200,{items:await mailService.listSendingDomains(user.id)});
+      }
+      if(req.method==="POST"&&p==="/api/v1/mail/domains"){
+        const b=await bodyJson(req),user=await auth(req,b);try{return send(res,201,{item:await mailService.addSendingDomain(user.id,b.domain)});}catch(e){const map={MAIL_DOMAIN_INVALID:[400,"请输入有效的完整域名，例如 mail.example.com 或 example.com。"],MAIL_DOMAIN_ALREADY_CONFIGURED:[409,"该域名已是平台默认发信域名。"],MAIL_DOMAIN_PLAN_REQUIRED:[403,"绑定自定义发信域名需基础版或专业版。"],MAIL_DOMAIN_LIMIT_REACHED:[409,"当前套餐已达到发信域名绑定数量上限。"]};const v=map[e.message]||[Number(e.status)||400,"暂时无法绑定该域名，请检查输入后重试。"];return send(res,v[0],{code:e.message,message:v[1]});}
+      }
+      if(req.method==="POST"&&p==="/api/v1/mail/domains/verify"){
+        const b=await bodyJson(req),user=await auth(req,b);try{return send(res,200,{item:await mailService.verifySendingDomain(user.id,b.domain)});}catch(e){const v=e.message==="MAIL_DOMAIN_NOT_BOUND"?[404,"请先绑定该域名，再进行验证。"]:[Number(e.status)||503,"域名验证暂时无法完成，请稍后重试。"];return send(res,v[0],{code:e.message,message:v[1]});}
+      }
+      if(req.method==="POST"&&p==="/api/v1/mail/api-keys"){
+        const b=await bodyJson(req),user=await auth(req,b);
+        try{return send(res,201,{item:await mailService.issueApiKey(user.id)});}catch(e){if(e.message==="MAIL_API_KEY_PLAN_REQUIRED")return send(res,403,{code:e.message,message:"基础版或专业版可创建 API Key。"});throw e;}
+      }
+      if(req.method==="DELETE"&&/^\/api\/v1\/mail\/api-keys\/[a-f0-9-]+$/i.test(p)){
+        const user=await auth(req,{}),id=p.split("/").pop(),revoked=await mailService.revokeApiKey(user.id,id);
+        return revoked?send(res,200,{revoked:true}):send(res,404,{code:"MAIL_API_KEY_NOT_FOUND"});
+      }
+      if(req.method==="POST"&&p==="/api/v1/mail/admin/plans"){
+        const b=await bodyJson(req),user=await auth(req,b);if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        return send(res,200,{item:await mailService.setPlan(String(b.userId||""),String(b.plan||""))});
+      }
+      if(req.method==="POST"&&(p==="/api/v1/mail/send"||p==="/api/v1/mail/test")){
+        const b=await bodyJson(req,300000),user=await mailAuth(req,b),idem=String(req.headers["idempotency-key"]||"");
+        if(user.isMailApiKey&&!user.mailPlan?.match(/^(basic|pro)$/))return send(res,403,{code:"MAIL_API_KEY_PLAN_REQUIRED"});
+        try{
+          if(p.endsWith("/test")){
+            const result=await mailService.send(user.id,{...b,subject:"[QT DNS] 发信通道测试："+String(b.subject||"连接测试")},{idempotencyKey:idem,test:true});
+            return send(res,result.error?502:200,{...result,test:true});
+          }
+          const result=await mailService.send(user.id,b,{idempotencyKey:idem});
+          if(result.error)return send(res,502,result);
+          return send(res,result.pending?202:200,result);
+        }catch(e){const code=String(e.message||"MAIL_SEND_FAILED"),map={MAIL_QUOTA_EXCEEDED:[429,"已达到当前套餐发送配额。"],MAIL_RATE_LIMITED:[429,"发送过于频繁，请稍后再试。"],MAIL_CHANNEL_NOT_READY:[503,"发信通道尚未完成 DNS 与网络验证。"],MAIL_IDEMPOTENCY_CONFLICT:[409,"该幂等键已用于不同内容，请更换请求键。"],MAIL_IDEMPOTENCY_KEY_REQUIRED:[400,"请提供 Idempotency-Key 请求头。"],MAIL_INVALID_MESSAGE:[400,"邮件地址、主题或正文格式不正确。"],MAIL_SENDER_DOMAIN_NOT_ALLOWED:[400,"发件人必须使用已配置的发信域名。"],MAIL_RECIPIENT_BLOCKED:[403,"该收件地址当前不可发送。"],MAIL_SENDING_DOMAIN_NOT_VERIFIED:[423,"该发信域名的 DNS 认证尚未全部通过。"]};const v=map[code]||[Number(e.status)||502,"邮件发送未完成，请检查发信状态后重试。"] ;return send(res,v[0],{code,message:v[1]});}
+      }
+      if(req.method==="GET"&&/^\/api\/v1\/automation\/(ssl|sites|sending|monitoring)$/.test(p)){
+        const user=await auth(req,{}),key=p.split("/").pop();
+        let ready=false,notice="当前服务暂未开放。",rows=[];
+        let stagingTest=null;
+        if(key==="ssl"){ready=String(env.ENABLE_REAL_SSL_ISSUANCE||"false")==="true"&&sslProvider.ready===true&&typeof sslProvider.issueCertificate==="function";notice=ready?"证书服务已就绪。":"生产证书签发保持受控关闭；隔离验证使用独立测试环境。";rows=await read(s=>Object.values(s.managed?.certificates||{}).filter(x=>x.userId===user.id));try{stagingTest=JSON.parse(await fs.readFile(env.QTDNS_ACME_STAGING_RESULT_FILE||"/var/lib/qtdns/qtdns-acme-staging-test.json","utf8"));}catch{}}
+        if(key==="sites"){const siteData=await siteManager.list(user.id);ready=true;notice="站点托管服务已就绪。";rows=siteData.items;}
+        if(key==="sending"){
+          let health={};if(emailProvider.ready&&!emailProvider.mock){try{health=await emailProvider.request("/health");}catch{}}
+          ready=health.sendReady===true;notice=ready?"发信通道已通过状态检查。":"发信通道尚未完成验证，测试发送暂不可用。";
+          rows=await read(s=>Object.values(s.emailSendRecords||s.mailSendRecords||{}).filter(x=>x.userId===user.id));
+        }
+        if(key==="monitoring"){const monitorData=await monitorManager.list(user.id);ready=true;notice="实时探测服务已就绪。";rows=monitorData.items;}
+        const items=rows.map(x=>({id:String(x.id||""),domain:String(x.domain||""),resource:String(x.resource||x.hostname||""),name:String(x.name||""),status:String(x.status||"pending"),summary:({active:"服务运行正常。",succeeded:"服务已完成。",deployed:"站点已发布。",failed:"服务未完成，请检查设置后重试。",expired:"服务已到期。",processing:"服务正在处理中。",pending:"等待处理。",pending_verification:"等待验证。",pending_dns:"等待配置确认。"}[String(x.status||"").toLowerCase()]||"记录状态以本平台最新结果为准。"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,expiresAt:x.expiresAt||x.renewAt||null,lastCheckedAt:x.lastCheckedAt||null,certificateType:String(x.certificateType||x.type||""),autoRenew:x.autoRenew===true,validationMethod:String(x.validationMethod||""),issuedAt:x.issuedAt||null,fingerprint:String(x.fingerprint||""),dnsTxtStatus:String(x.dnsTxtStatus||""),httpsStatus:String(x.httpsStatus||""),timeline:Array.isArray(x.timeline)?x.timeline.slice(0,20).map(e=>({label:String((e&&e.label)||(e&&e.status)||""),at:e&&e.at||null})):[]}));
+        return send(res,200,{service:key,ready,actionAvailable:key==="sending"&&ready&&emailProvider.ready===true,notice,stagingTest:key==="ssl"?stagingTest:undefined,sendingDomain:key==="sending"?String(env.MAIL_FROM_DOMAIN||""):"",items,total:items.length});
+      }
+      if(req.method==="POST"&&p==="/api/v1/automation/sending/test"){
+        const user=await auth(req,{});if(!emailProvider.ready)return send(res,423,{code:"SENDING_NOT_READY",message:"发信通道尚未完成验证，暂不可测试。"});
+        let health={};try{health=await emailProvider.request("/health");}catch{}
+        if(health.sendReady!==true)return send(res,423,{code:"SENDING_NOT_READY",message:"发信通道尚未完成验证，暂不可测试。"});
+        let result;try{result=await emailProvider.testDelivery();}catch{result={tested:true,success:false,reason:"TEST_UNAVAILABLE"};}
+        const record=await mutate(st=>{st.emailSendRecords||={};const now=new Date().toISOString(),item={id:crypto.randomUUID(),userId:user.id,kind:"sending_test",status:result.success===true?"succeeded":"failed",summary:result.success===true?"测试发送已完成并收到确认。":"测试发送未完成，请检查发信设置后重试。",createdAt:now,updatedAt:now,receivedAt:result.receivedAt||null};st.emailSendRecords[item.id]=item;return {...item,userId:undefined};});
+        return send(res,result.success===true?200:503,{record,result:{tested:result.tested===true,success:result.success===true,receivedAt:result.receivedAt||null}});
+      }
+      if (req.method==="GET" && /^\/api\/v1\/domains\/[^/]+\/dns-records$/.test(p)) {
+        const user=await auth(req,{}), domain=decodeURIComponent(p.split("/")[4]);
+        if(!await ownsDomain(user.id,domain))return send(res,404,{code:"DOMAIN_NOT_FOUND"});
+        const local=await read(s=>s.dns[domain]);
+        if (provider.mode==="MOCK") return send(res,200,{domain,items:local||[]});
+        const result=await provider.listDnsRecords(domain,100,0);
+        return send(res,200,{domain,items:result.data.items||result.data.records||[]});
+      }
+      if (req.method==="PUT" && /^\/api\/v1\/domains\/[^/]+\/dns-records$/.test(p)) {
+        const b=await bodyJson(req), user=await auth(req,b), domain=decodeURIComponent(p.split("/")[4]);
+        if (!DOMAIN_RE.test(domain)) return send(res,400,{code:"INVALID_DOMAIN"});
+        if(!await ownsDomain(user.id,domain))return send(res,404,{code:"DOMAIN_NOT_FOUND"});
+        const items=Array.isArray(b.items)?b.items:[];
+        if (items.length>100 || items.some(x=>!validRecord(x))) return send(res,400,{code:"INVALID_DNS_RECORDS"});
+        const names=new Set();
+        for (const r of items) { const n=String(r.name).toLowerCase(); if (names.has(n) && (r.type==="CNAME" || items.some(x=>x.name===r.name && x.type==="CNAME"))) return send(res,409,{code:"DNS_CONFLICT"}); names.add(n); }
+        if (provider.mode==="REAL" && String(env.ENABLE_REAL_DNS_WRITE||"false")!=="true") return send(res,423,{code:"REAL_DNS_WRITE_DISABLED"});
+        const result=await provider.writeDnsRecords(domain,items);
+        await mutate(s=>{s.dns[domain]=items;});
+        await queueNotice(user.id,"DNS 解析已更新："+domain);
+        if(provider.mode==="REAL"&&result.dryRun!==true){try{const changeHash=crypto.createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0,16);await transactionalMail.sendTemplate(user.id,{variant:"domainUpdate",title:"DNS 更新通知",subtitle:"域名解析记录已更新",subject:"晴天域礼 DNS 更新通知",intro:["您名下域名的解析记录已成功更新。"],rows:[{label:"域名",value:domain},{label:"记录数量",value:String(items.length)},{label:"更新时间",value:new Date().toISOString()}],buttonLabel:"查看域名管理",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"dns-update:"+domain+":"+String(req.headers["idempotency-key"]||changeHash)});}catch{}}
+        return send(res,200,{domain,items,applied:!result.dryRun,dryRun:Boolean(result.dryRun)});
+      }
+      if (req.method==="DELETE" && /^\/api\/v1\/domains\/[^/]+\/dns-records\/[^/]+$/.test(p)) {
+        const user=await auth(req,{}), parts=p.split("/"), domain=decodeURIComponent(parts[4]), recordId=decodeURIComponent(parts[6]);
+        if(!await ownsDomain(user.id,domain))return send(res,404,{code:"DOMAIN_NOT_FOUND"});
+        const current=provider.mode==="MOCK"?await read(s=>s.dns[domain]||[]):((await provider.listDnsRecords(domain,500,0)).data.items||[]);
+        const target=current.find(x=>String(x.id||x.name+"|"+x.type+"|"+(x.address||x.text))===recordId);
+        if (!target) return send(res,404,{code:"DNS_RECORD_NOT_FOUND"});
+        if (provider.mode==="REAL" && String(env.ENABLE_REAL_DNS_WRITE||"false")!=="true") return send(res,423,{code:"REAL_DNS_WRITE_DISABLED"});
+        await provider.deleteDnsRecords(domain,[{type:target.type,name:target.name,address:target.address||target.text}]);
+        const next=current.filter(x=>x!==target);
+        await mutate(s=>{s.dns[domain]=next;});
+        await queueNotice(user.id,"DNS 解析记录已删除："+domain);
+        if(provider.mode==="REAL"){try{const changeHash=crypto.createHash("sha256").update(JSON.stringify(next)).digest("hex").slice(0,16);await transactionalMail.sendTemplate(user.id,{variant:"domainUpdate",title:"DNS 更新通知",subtitle:"域名解析记录已变更",subject:"晴天域礼 DNS 更新通知",intro:["您名下域名的一条解析记录已成功删除。"],rows:[{label:"域名",value:domain},{label:"记录类型",value:String(target.type||"")},{label:"记录名称",value:String(target.name||"")},{label:"更新时间",value:new Date().toISOString()}],buttonLabel:"查看域名管理",buttonUrl:"https://dns.lynli.me/"},{idempotencyKey:"dns-delete:"+domain+":"+recordId+":"+changeHash});}catch{}}
+        return send(res,200,{domain,items:next});
+      }
+      if (req.method==="GET" && p==="/api/v1/subdomains/token") {
+        const user=await auth(req,{}),gate=await requireMembership(user);if(gate)return send(res,403,gate);
+        const token=crypto.randomUUID();
+        await mutate(s=>{s.claimTokens ||= {};s.claimTokens[token]={userId:user.id,expiresAt:Date.now()+90000,used:false};});
+        return send(res,200,{claimToken:token,expiresIn:90});
+      }
+      if (req.method==="POST" && p==="/api/v1/subdomains/claims") {
+        const b=await bodyJson(req), user=await auth(req,b), gate=await requireMembership(user);if(gate)return send(res,403,gate);const domain=String(b.domain||"").trim().toLowerCase();
+        const activeSuffixes=await enabledPoolSuffixes();
+        const suffix=activeSuffixes.find(x=>domain.endsWith(x)), prefix=suffix?domain.slice(0,-suffix.length):"";
+        if (!suffix || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix) || RESERVED.has(prefix)) return send(res,400,{code:"INVALID_OR_RESERVED_SUBDOMAIN"});
+        const key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
+        if (!/^[A-Za-z0-9_-]{16,128}$/.test(key)) return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+        const claim=await mutate(async s=>{
+          s.claimTokens ||= {};
+          if(!(s.subdomainPools||[]).some(x=>x.suffix===suffix&&x.enabled))return {poolDisabled:true};
+          const old=s.claimKeys[key]; if(old) return old.userId===user.id?{...s.claims[old.domain],replayed:true}:{conflict:true};
+          if(s.claims[domain]||s.managedDomains[domain]) return {exists:true};
+          const claimToken=String(b.claimToken||"");
+          const tokenState=s.claimTokens[claimToken];
+          if(!tokenState || tokenState.userId!==user.id || tokenState.used || tokenState.expiresAt<Date.now()) return {invalidToken:true};
+          s.users[user.id] ||= {userId:user.id,claimCredits:0};
+          const isPermanent=String(b.duration||"standard")==="permanent";
+          const credits=qualificationBalance(s,user.id),permanentCredits=permanentClaimBalance(s,user.id);
+          if(isPermanent){if(!user.isAdmin&&permanentCredits<1)return {noPermanentCredit:true};}
+          else if(!user.isAdmin&&credits<1)return {noQualification:true};
+          const entitlement=!isPermanent?(s.users[user.id].entitlements||[]).find(x=>!x.usedAt):null;
+          const claimDays=isPermanent?null:(entitlement?Number(entitlement.days||30):30);
+          let dnsStatus="mock_created";
+          if(provider.mode==="REAL") {
+            dnsStatus="queued";
+            if(String(env.ENABLE_REAL_DNS_WRITE||"false")==="true") {
+              const target=String(env.QTDNS_CLAIM_TARGET||"").trim();
+              if(!target || net.isIP(target)!==4) throw Object.assign(new Error("CLAIM_DNS_TARGET_NOT_CONFIGURED"),{status:503});
+              await provider.writeDnsRecords(suffix.slice(1),[{type:"A",name:prefix,address:target,ttl:300}]);
+              dnsStatus="applied";
+            }
+          }
+          tokenState.used=true;tokenState.usedAt=new Date().toISOString();if(isPermanent){if(!user.isAdmin)changePermanentClaimBalance(s,user.id,-1,"permanent_subdomain_claim","permanent-claim:"+key,user.id);}else if(!user.isAdmin)awardQualification(s,user.id,-1,"subdomain_claim","claim:"+key);if(entitlement)entitlement.usedAt=new Date().toISOString();
+          const item={id:crypto.randomUUID(),domain,userId:user.id,status:dnsStatus==="queued"?"pending_dns":"active",dnsStatus,createdAt:new Date().toISOString(),isPermanent,durationDays:claimDays,expiresAt:isPermanent?null:Date.now()+claimDays*86400000,activeSeconds:0,upgradeLevel:claimDays,entitlementId:entitlement&&entitlement.id||null};
+          s.claims[domain]=item;s.claimKeys[key]={userId:user.id,domain};
+          if(provider.mode==="MOCK") s.dns[domain]=[{id:crypto.randomUUID(),type:"A",name:"@",address:"192.0.2.10",ttl:300}];
+          s.notifications.push({id:crypto.randomUUID(),userId:user.id,text:"二级域名领取成功："+domain,status:"queued",attempts:0,createdAt:new Date().toISOString()});
+          return item;
+        });
+        if(claim.poolDisabled) return send(res,409,{code:"SUBDOMAIN_POOL_DISABLED",message:"该基础池当前未开放领取。"});
+        if(claim.conflict) return send(res,409,{code:"IDEMPOTENCY_CONFLICT"});
+        if(claim.exists) return send(res,409,{code:"ALREADY_CLAIMED"});
+        if(claim.noQualification) return send(res,403,{code:"FIRST_CHECKIN_REQUIRED",message:"完成指定交流群内首次签到后，即可获得 1 次免费领取资格。"});
+        if(claim.noPermanentCredit) return send(res,403,{code:"NO_PERMANENT_CLAIM_CREDIT",message:"永久领取次数不足，请联系管理员获取永久次数。"});
+        if(claim.invalidToken) return send(res,401,{code:"CLAIM_TOKEN_INVALID_OR_USED"});
+        return send(res,claim.replayed?200:201,{claim,dnsAutoCreated:provider.mode==="MOCK"||claim.dnsStatus==="applied",dnsPending:claim.dnsStatus==="queued"});
+      }
+      if (req.method==="GET" && p==="/api/v1/subdomains/claims") {
+        const user=await auth(req,{}), claims=await read(s=>[...Object.values(s.claims).filter(x=>x.userId===user.id),...(s.reclaimedClaims||[]).filter(x=>x.userId===user.id).map(x=>({...x,status:"reclaimed"}))].sort((a,b)=>Date.parse(b.createdAt||0)-Date.parse(a.createdAt||0)));
+        return send(res,200,{claims});
+      }
+      if(req.method==="GET"&&p==="/api/v1/email/quota"){
+        const user=await auth(req,{}),local=await read(st=>mailUsage(st,user.id)),remote=await emailProvider.getQuota(user.id);
+        const points=await read(st=>st.pointsLedger.filter(x=>x.userId===user.id).reduce((n,x)=>n+Number(x.amount||0),0));
+        return send(res,200,{usedSlots:local.usedSlots,mailboxes:local.mailboxes,aliases:local.aliases,slotLimit:local.slotLimit,remainingSlots:Math.max(0,local.slotLimit-local.usedSlots),extraSlots:local.extraSlots,capacityBytesDefault:mailQuotaConfig.capacityBytes,capacityUsedBytes:Number(remote?.usedBytes??local.usedBytes),capacityAssignedBytes:Number(remote?.capacityBytes??local.capacityAssignedBytes),pointsBalance:points,extraSlotPoints:mailQuotaConfig.extraSlotPoints,extraCapacityPointsPerGb:mailQuotaConfig.extraCapacityPointsPerGb,attachmentsReady:Boolean(emailProvider.getStatus().attachmentsReady)});
+      }
+      if(req.method==="GET"&&p==="/api/v1/email/status"){
+        const user=await auth(req,{});await emailProvider.probe();const status=emailProvider.getStatus();const [permissions,manualDnsPermissions]=await Promise.all([emailProvider.dns.permissions().catch(()=>({checks:{},missing:['邮件服务权限暂不可核验'],writePermissionsVerified:false})),emailProvider.dnshe.permissions().catch(()=>({checks:{},missing:['手动解析服务权限暂不可核验'],readVerified:false,writeVerified:false}))]);
+        const groups={cloudManaged:["shuji.cc.cd","xiaochu.de5.net","mtproxy.de5.net"],manualDns:[]};
+        const owned=await read(st=>[...Object.values(st.claims||{}),...Object.values(st.managedDomains||{})].filter(x=>x.userId===user.id).map(x=>{const d=String(x.domain||"").toLowerCase();return {domain:d,type:st.claims?.[d]===x?"secondary":"formal",available:!x.locked&&!['frozen','reclaimed','suspended'].includes(String(x.status||'active'))&&(!x.expiresAt||Date.parse(x.expiresAt)>Date.now()),expiresAt:x.expiresAt||null,status:x.status||'active'};}));
+        const domains=await Promise.all(owned.map(async x=>({...x,control:await emailProvider.detectDnsControl(x.domain)})));
+        const publicProvider={mailboxEnabled:Boolean(status.mailboxEnabled),aliasEnabled:Boolean(status.aliasEnabled),attachmentsReady:Boolean(status.attachmentsReady),webmailReady:Boolean(status.webmailReady),notice:"域名邮箱待配置，登录后开通，暂未启用。"};
+        const publicPermissions={ready:Boolean(permissions.checks?.tokenActive&&permissions.checks?.zoneDnsRead&&permissions.checks?.emailRoutingRead),writeEnabled:Boolean(permissions.checks?.editScopes?.zoneDns&&permissions.checks?.editScopes?.emailRoutingRules)};
+        const publicManualPermissions={ready:Boolean(manualDnsPermissions.readVerified),writeEnabled:Boolean(manualDnsPermissions.writeVerified)};
+        return send(res,200,{provider:publicProvider,permissions:publicPermissions,manualDnsPermissions:publicManualPermissions,modes:{forward:publicProvider.aliasEnabled,mailbox:publicProvider.mailboxEnabled,external:false},domains:domains.map(({control,...x})=>x),groups});
+      }
+      if(req.method==="POST"&&p==="/api/v1/email/mailboxes"){
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").toLowerCase(),prefix=String(b.prefix||"").toLowerCase(),idem=String(req.headers["idempotency-key"]||b.idempotencyKey||"").trim();
+        if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+        const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||!asset.giftable)return send(res,409,{code:"DOMAIN_NOT_AVAILABLE",message:"该域名当前不可用。"});
+        const saved=await read(st=>{const id=st.managedKeys?.[user.id+":mailboxes:"+idem];return id?st.managed?.mailboxes?.[id]||null:null;});if(saved)return send(res,200,{item:{...saved,userId:undefined},replayed:true,webmailReady:Boolean(emailProvider.getStatus().webmailReady)});
+        await emailProvider.probe();if(!emailProvider.getStatus().mailboxEnabled)return send(res,503,{code:"EMAIL_NOT_CONFIGURED",message:"该邮箱域名暂待配置，当前未开通真实邮箱。"});
+        const capacityBytes=Math.max(mailQuotaConfig.capacityBytes,Math.min(Number(b.capacityBytes)||mailQuotaConfig.capacityBytes,10737418240));
+        const reserved=await mutate(st=>reserveMailQuota(st,user.id,{kind:"mailbox",capacityBytes,key:idem}));
+        if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,slotPoints:reserved.slotPoints,capacityPoints:reserved.capacityPoints,message:"邮箱资源超出免费额度，请充值或兑换积分后再开通。"});
+        try{
+          const created=await emailProvider.createMailbox(domain,prefix,{capacityBytes,userRef:user.id}),{password:oneTimePassword,...safeCreated}=created;
+          const item={...safeCreated,status:"pending_verification",userId:user.id,kind:"mailbox",mode:"mailbox",capacityBytes,quotaChargedCapacityBytes:capacityBytes,capacityExpiresAt:capacityBytes>mailQuotaConfig.capacityBytes?new Date(Date.now()+30*86400000).toISOString():null,usedBytes:0,expiresAt:asset.expiresAt||null,providerStatus:created.status};
+          await mutate(st=>{st.managed||={};st.managed.mailboxes||={};st.managedKeys||={};st.managed.mailboxes[item.id]=item;st.managedKeys[user.id+":mailboxes:"+idem]=item.id;settleMailQuota(st,user.id,idem,"committed");});
+          return send(res,201,{item:{...item,userId:undefined},oneTimePassword:oneTimePassword||undefined,webmailReady:Boolean(emailProvider.getStatus().webmailReady)});
+        }catch(e){await mutate(st=>settleMailQuota(st,user.id,idem,"refunded",e.message));return send(res,e.status||503,{code:e.message==="EMAIL_PROVIDER_NOT_READY"?"EMAIL_NOT_CONFIGURED":"EMAIL_OPERATION_FAILED",message:"当前无法创建邮箱，请稍后重试。"});}
+      }
+      if(/^\/api\/v1\/email\/mailboxes\/[A-Za-z0-9-]+\/(suspend|resume|reset-password|delete|upgrade)$/.test(p)&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b),parts=p.split("/"),id=parts[5],action=parts[6];const item=await read(st=>st.managed?.mailboxes?.[id]||null);if(!item||item.userId!==user.id)return send(res,404,{code:"MAILBOX_NOT_FOUND"});
+        try{
+          let result;
+          if(action==="suspend")result=await emailProvider.suspend(id,{domain:item.domain,providerRuleId:item.providerRuleId});
+          else if(action==="resume")result=await emailProvider.resume(id,{domain:item.domain,providerRuleId:item.providerRuleId});
+          else if(action==="reset-password")result=await emailProvider.resetPassword(id);
+          else if(action==="upgrade"){
+            const capacityBytes=Math.floor(Number(b.capacityBytes)||0),current=Number(item.capacityBytes||mailQuotaConfig.capacityBytes);
+            if(capacityBytes<current||capacityBytes>10737418240||capacityBytes<1073741824)return send(res,400,{code:"INVALID_MAIL_CAPACITY"});
+            if(capacityBytes===mailQuotaConfig.capacityBytes&&current===mailQuotaConfig.capacityBytes)return send(res,200,{result:{id,capacityBytes:current},replayed:true});
+            const idem=String(req.headers["idempotency-key"]||"").trim();if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+            const extraGb=Math.ceil(Math.max(0,capacityBytes-mailQuotaConfig.capacityBytes)/1073741824),chargeCapacity=mailQuotaConfig.capacityBytes+extraGb*1073741824;
+            const quotaKey="upgrade:"+id+":"+idem;
+            const prior=await read(st=>st.mailQuotaReservations?.[user.id+":mail-quota:"+quotaKey]||null);if(prior?.status==="committed"&&Number(item.capacityBytes)===capacityBytes)return send(res,200,{result:{id,capacityBytes,capacityExpiresAt:item.capacityExpiresAt},replayed:true});
+            const reserved=await mutate(st=>reserveMailQuota(st,user.id,{kind:"capacity_upgrade",capacityBytes:chargeCapacity,key:quotaKey}));
+            if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,message:"积分不足，请充值或兑换后再扩容。"});
+            try{result=await emailProvider.updateMailboxCapacity(id,capacityBytes);const capacityExpiresAt=extraGb?new Date(Date.now()+30*86400000).toISOString():null;await mutate(st=>{const x=st.managed.mailboxes[id];x.capacityBytes=capacityBytes;x.quotaChargedCapacityBytes=chargeCapacity;x.capacityExpiresAt=capacityExpiresAt;x.updatedAt=new Date().toISOString();settleMailQuota(st,user.id,quotaKey,"committed");});return send(res,200,{result:{...result,capacityExpiresAt,termDays:extraGb?30:0}});}
+            catch(e){await mutate(st=>settleMailQuota(st,user.id,quotaKey,"refunded",e.message));throw e;}
+          }else result=await emailProvider.deleteMailbox(id,{domain:item.domain,providerRuleId:item.providerRuleId});
+          await mutate(st=>{const x=st.managed.mailboxes[id];if(action==="delete")x.status="deleted";else if(action==="suspend")x.status="disabled";else if(action==="resume")x.status="pending_verification";x.updatedAt=new Date().toISOString();});
+          return send(res,200,{result:action==="reset-password"?result:{status:result.status||action}});
+        }catch(e){return send(res,e.status||503,{code:"EMAIL_OPERATION_FAILED",message:"当前操作暂未完成。"});}
+      }
+      if(req.method==="POST"&&p==="/api/v1/email/test-delivery") {const b=await bodyJson(req),user=await auth(req,b);try{const result=await emailProvider.testDelivery();let activated={mailboxes:0,routes:0};if(result.success){const mailboxes=await read(st=>Object.values(st.managed?.mailboxes||{}).filter(x=>x.userId===user.id&&x.status!=="deleted"));for(const item of mailboxes){try{const dns=await emailProvider.verifyDns(item.domain),rule=await emailProvider.verifyMailbox(item);if(dns.verified&&rule.verified){await mutate(st=>{const x=st.managed?.mailboxes?.[item.id];if(x&&x.userId===user.id){x.status="active";x.dnsStatus="verified";x.deliveryVerifiedAt=result.receivedAt||new Date().toISOString();x.updatedAt=new Date().toISOString();}});activated.mailboxes++;}}catch{}}const routes=await read(st=>Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id&&x.status!=="deleted"&&x.providerId));for(const item of routes){try{const dns=await emailProvider.verifyDns(item.domain),rule=await emailProvider.verifyAlias(item.providerId,{domain:item.domain,address:item.address});if(dns.verified&&rule.verified){await mutate(st=>{const x=st.managed?.mailRoutes?.[item.id];if(x&&x.userId===user.id){x.status="active";x.dnsStatus="verified";x.mailServiceReady=true;x.updatedAt=new Date().toISOString();}});activated.routes++;}}catch{}}}return send(res,200,{...result,activated});}catch{return send(res,200,{tested:false,success:false,reason:"DELIVERY_TEST_UNAVAILABLE"});}}
+      if(req.method==="GET"&&p==="/api/v1/email/webmail/sso"){
+        const user=await auth(req,{}),id=String(u.searchParams.get("mailbox")||""),item=await read(st=>st.managed?.mailboxes?.[id]||null);if(!item||item.userId!==user.id||item.status!=="active")return send(res,404,{code:"MAILBOX_NOT_AVAILABLE"});const url=await emailProvider.getWebmailSsoUrl(item.address);if(!url)return send(res,503,{code:"WEBMAIL_NOT_CONFIGURED",message:"邮箱入口暂未启用。"});return send(res,200,{url});
+      }
+      if(req.method==="GET"&&p==="/api/v1/email/sending-dns"){
+        const user=await auth(req,{}),domain=String(u.searchParams.get("domain")||"").toLowerCase(),asset=await read(st=>domainAsset(st,user.id,domain));if(!asset)return send(res,404,{code:"DOMAIN_NOT_FOUND"});
+        try{return send(res,200,await emailProvider.verifySendingDomainDns(domain));}catch{return send(res,200,{domain,verified:false,mx:false,spf:false,dkim:false,dmarc:false,a:false,ptr:false,notice:"当前暂时无法完成检测。"});}
+      }
+      if(req.method==="GET"&&p==="/api/v1/email/dns"){
+        const user=await auth(req,{}),domain=String(u.searchParams.get("domain")||"").toLowerCase(),asset=await read(st=>domainAsset(st,user.id,domain));if(!asset)return send(res,404,{code:"DOMAIN_NOT_FOUND"});
+        try{const result=await emailProvider.verifyDns(domain);if(result.verified){const pending=await read(st=>Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id&&x.domain===domain&&x.providerId&&x.status==="pending_verification"));for(const item of pending){try{const rule=await emailProvider.verifyAlias(item.providerId,{domain,address:item.address});if(rule.verified)await mutate(st=>{const x=st.managed?.mailRoutes?.[item.id];if(x&&x.userId===user.id){x.status="active";x.dnsStatus="verified";x.mailServiceReady=true;x.updatedAt=new Date().toISOString();}});}catch{}}}return send(res,200,{...result,control:await emailProvider.detectDnsControl(domain)});}catch{return send(res,200,{domain,verified:false,status:"pending_verification",checks:{mx:false,spf:false,dkim:false,dmarc:false}});}
+      }
+      if(req.method==="GET"&&p==="/api/v1/email/dns/records"){
+        const user=await auth(req,{}),domain=String(u.searchParams.get("domain")||"").toLowerCase(),asset=await read(st=>domainAsset(st,user.id,domain));if(!asset)return send(res,404,{code:"DOMAIN_NOT_FOUND"});try{return send(res,200,await emailProvider.listMailDnsRecords(domain));}catch{return send(res,200,{domain,items:[],notice:"当前暂时无法读取解析记录。"});}
+      }
+      if(req.method==="POST"&&p==="/api/v1/email/dns/plan"){
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").toLowerCase(),asset=await read(st=>domainAsset(st,user.id,domain));if(!asset)return send(res,404,{code:"DOMAIN_NOT_FOUND"});try{return send(res,200,await emailProvider.planMailDns(domain,Array.isArray(b.records)?b.records:[]));}catch(e){return send(res,e.status||503,{code:"DNS_PLAN_UNAVAILABLE",message:"暂时无法读取解析记录。"});}
+      }
+      if(req.method==="POST"&&p==="/api/v1/email/dns/apply"){
+        const b=await bodyJson(req),user=await auth(req,b);if(String(env.ENABLE_REAL_DNS_WRITE||"false")!=="true")return send(res,423,{code:"DNS_WRITE_DISABLED",message:"真实解析写入当前保持关闭。"});const domain=String(b.domain||"").toLowerCase(),asset=await read(st=>domainAsset(st,user.id,domain));if(!asset)return send(res,409,{code:"DNS_CONTROL_UNAVAILABLE"});try{return send(res,200,await emailProvider.applyMailDns(domain,Array.isArray(b.records)?b.records:[]));}catch(e){return send(res,e.status||503,{code:"DNS_APPLY_FAILED",message:"解析配置暂未完成。"});}
+      }
+      if(req.method==="POST"&&p==="/api/v1/email/external/bind") {const b=await bodyJson(req);await auth(req,b);if(Object.hasOwn(b,"password")||Object.hasOwn(b,"passwd"))return send(res,400,{code:"PLAINTEXT_PASSWORD_NOT_ACCEPTED",message:"不接收邮箱明文密码，请使用安全授权方式。"});return send(res,503,{code:"EXTERNAL_MAIL_NOT_ENABLED",message:"外部邮箱绑定暂未启用，不会收集邮箱密码。"});}
+      if(req.method==="GET"&&p==="/api/v1/email/records") {const user=await auth(req,{}),mailDomains=await read(st=>[...Object.values(st.managed?.mailboxes||{}),...Object.values(st.managed?.mailRoutes||{})].filter(x=>x.userId===user.id&&x.status!=="deleted").map(x=>x.domain));for(const domain of new Set(mailDomains)){const a=await read(st=>domainAsset(st,user.id,domain));const available=Boolean(a&&a.giftable&&a.status!=="frozen"&&a.status!=="reclaimed"&&(!a.expiresAt||Date.parse(a.expiresAt)>Date.now()));await syncMailForDomain(user.id,domain,available);}const items=await read(st=>Object.values(st.managed?.mailboxes||{}).filter(x=>x.userId===user.id).concat(Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id)).map(x=>({...x,userId:undefined,target:undefined})));return send(res,200,{items});}
+      if(req.method==="GET"&&p==="/api/v1/mail-routes"){
+        const user=await auth(req,{}),q=String(u.searchParams.get("q")||"").toLowerCase(),status=String(u.searchParams.get("status")||"");
+        await mutate(st=>{for(const x of Object.values(st.managed?.mailRoutes||{})){if(x.userId!==user.id||x.status==="deleted")continue;const asset=domainAsset(st,user.id,x.domain);if(!asset||!asset.giftable||asset.status==="frozen"||asset.status==="reclaimed"||(asset.expiresAt&&Date.parse(asset.expiresAt)<Date.now())){if(x.status!=="frozen")x.statusBeforeFreeze=x.status;x.status="frozen";x.disabledReason="domain_unavailable";x.updatedAt=new Date().toISOString();}else{if(x.expiresAt!==asset.expiresAt)x.expiresAt=asset.expiresAt;if(x.status==="frozen"&&x.disabledReason==="domain_unavailable"){x.status=x.statusBeforeFreeze||"pending_verification";delete x.statusBeforeFreeze;delete x.disabledReason;x.updatedAt=new Date().toISOString();}}}});
+        const items=await read(st=>Object.values(st.managed?.mailRoutes||{}).filter(x=>x.userId===user.id&&(!status||x.status===status)&&(!q||(x.address+" "+x.domain+" "+x.target).toLowerCase().includes(q))).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).map(x=>({...x,displayDomain:domainToUnicode(String(x.domain||"")),displayAddress:String(x.alias||"")+"@"+domainToUnicode(String(x.domain||"")),targetMasked:x.target?String(x.target).slice(0,1)+"•••"+String(x.target).slice(String(x.target).lastIndexOf("@")):""})));
+        return send(res,200,{items,total:items.length,mailServiceReady:items.some(x=>x.mailServiceReady),fullMailboxEnabled:emailProvider.getStatus().mailboxEnabled});
+      }
+      if(req.method==="POST"&&p==="/api/v1/mail-routes"){
+        const b=await bodyJson(req),user=await auth(req,b),domain=String(b.domain||"").trim().toLowerCase(),alias=String(b.alias||"").trim().toLowerCase(),target=String(b.target||"").trim().toLowerCase();
+        if(!domain||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(alias)||alias.includes("..")||["admin","postmaster","root","abuse","webmaster","support","hostmaster","mailer-daemon"].includes(alias)||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))return send(res,400,{code:"INVALID_MAIL_ROUTE",message:"请检查域名、邮箱前缀和转发目标。"});
+        const asset=await read(st=>domainAsset(st,user.id,domain));if(!asset||asset.giftable===false||asset.locked||!["active","registered"].includes(asset.status||"active")||(asset.expiresAt&&Date.parse(asset.expiresAt)<Date.now()))return send(res,400,{code:"DOMAIN_NOT_AVAILABLE",message:"该域名不存在、不可用或不属于当前账号。"});
+        const idem=String(req.headers["idempotency-key"]||"").trim();if(!/^[A-Za-z0-9_-]{16,128}$/.test(idem))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});const prior=await read(st=>{const key=user.id+":mailRoutes:"+idem;const saved=idem&&st.managedKeys?.[key]?st.managed?.mailRoutes?.[st.managedKeys[key]]:null;const existing=Object.values(st.managed?.mailRoutes||{}).find(x=>x.userId===user.id&&x.domain===domain&&x.alias===alias&&x.status!=="deleted");return {saved,existing};});if(prior.saved)return send(res,200,{item:{...prior.saved,target:undefined,targetMasked:target.slice(0,1)+"•••"+target.slice(target.lastIndexOf("@"))},notice:"该转发配置已保存，当前状态以记录为准。"});if(prior.existing)return send(res,409,{code:"MAIL_ALIAS_EXISTS",message:"该域名下的邮箱前缀已存在。"});
+        await emailProvider.probe();let providerResult=null;const emailStatus=emailProvider.getStatus();if(!emailStatus.aliasEnabled)return send(res,503,{code:"MAIL_ROUTING_NOT_ENABLED",message:"该域名暂待配置，当前未启用真实转发。"});
+        const quotaKey=idem||crypto.randomUUID();const reserved=await mutate(st=>reserveMailQuota(st,user.id,{kind:"alias",capacityBytes:mailQuotaConfig.capacityBytes,key:quotaKey}));
+        if(!reserved.ok)return send(res,409,{code:reserved.code,balance:reserved.balance,requiredPoints:reserved.requiredPoints,message:"邮箱资源超出免费额度，请充值或兑换积分后再创建。"});
+        try{providerResult=await emailProvider.createAlias(domain,alias,target);}catch(e){await mutate(st=>settleMailQuota(st,user.id,quotaKey,"refunded",e.message));return send(res,e.status||503,{code:"MAIL_PROVIDER_UNAVAILABLE",message:"邮件服务暂时无法创建转发规则，请稍后重试。"});}
+        const result=await mutate(st=>{st.managed ||= {};st.managed.mailRoutes ||= {};st.managedKeys ||= {};if(idem){const key=user.id+":mailRoutes:"+idem;if(st.managedKeys[key])return {...st.managed.mailRoutes[st.managedKeys[key]],replayed:true};}const existing=Object.values(st.managed.mailRoutes).find(x=>x.userId===user.id&&x.domain===domain&&x.alias===alias&&x.status!=="deleted");if(existing)return {conflict:true};const now=new Date().toISOString(),item={id:crypto.randomUUID(),userId:user.id,kind:"mailRoutes",domain,alias,address:alias+"@"+domain,target,mode:"forward",status:"pending_verification",dnsStatus:"verification_required",mailServiceReady:Boolean(providerResult?.id&&providerResult?.destinationStatus==='verified'),targetStatus:providerResult?.destinationStatus||'pending_verification',fullMailboxEnabled:false,providerId:providerResult?.id||null,expiresAt:asset.expiresAt||null,createdAt:now,updatedAt:now,fulfillment:providerResult?"provider_rule_created":"alias_config_pending"};st.managed.mailRoutes[item.id]=item;if(idem)st.managedKeys[user.id+":mailRoutes:"+idem]=item.id;settleMailQuota(st,user.id,quotaKey,"committed");return item;});
+        if(result.conflict){await mutate(st=>settleMailQuota(st,user.id,quotaKey,"refunded","duplicate"));return send(res,409,{code:"MAIL_ALIAS_EXISTS",message:"该域名下的邮箱前缀已存在。"});}
+        return send(res,result.replayed?200:201,{item:{...result,target:undefined,targetMasked:target.slice(0,1)+"•••"+target.slice(target.lastIndexOf("@"))},notice:providerResult?.id?"转发规则已提交，仍需完成解析与投递验证。":"目标邮箱验证尚未完成，系统未创建转发规则。",dns:{status:"verification_required",message:"需完成域名邮件解析验证；当前未执行 DNS 写入。"},fullMailboxEnabled:false});
+      }
+      if(/^\/api\/v1\/mail-routes\/[A-Za-z0-9-]+$/.test(p)&&(req.method==="PATCH"||req.method==="DELETE")){
+        const b=await bodyJson(req),user=await auth(req,b),id=p.split("/").pop();const snapshot=await read(st=>st.managed?.mailRoutes?.[id]||null);if(snapshot&&snapshot.userId===user.id&&req.method==="DELETE"&&snapshot.providerId&&emailProvider.getStatus().aliasEnabled){try{await emailProvider.deleteAlias(snapshot.providerId,{domain:snapshot.domain});}catch{return send(res,503,{code:"MAIL_PROVIDER_UNAVAILABLE",message:"当前无法完成删除，请稍后重试。"});}}
+        if(snapshot&&snapshot.userId===user.id&&snapshot.providerId&&emailProvider.getStatus().aliasEnabled&&req.method==="PATCH"){if(b.status==="disabled"){try{await emailProvider.suspendAlias(snapshot.providerId,{domain:snapshot.domain});}catch{return send(res,503,{code:"MAIL_PROVIDER_UNAVAILABLE",message:"当前无法停用转发规则。"});}}else if(b.status==="pending_verification"){try{await emailProvider.resumeAlias(snapshot.providerId,{domain:snapshot.domain});}catch{return send(res,503,{code:"MAIL_PROVIDER_UNAVAILABLE",message:"当前无法启用转发规则。"});}}}
+        const item=await mutate(async st=>{const x=st.managed?.mailRoutes?.[id];if(!x||x.userId!==user.id)return null;if(req.method==="DELETE"){x.status="deleted";x.deletedAt=new Date().toISOString();}else if(b.status==="disabled")x.status="disabled";else if(b.status==="pending_verification")x.status="pending_verification";else if(b.target!==undefined){const target=String(b.target||"").trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))return {invalid:true};if(x.providerId&&emailProvider.getStatus().aliasEnabled){try{await emailProvider.updateAlias(x.providerId,target,{domain:x.domain,address:x.address});}catch{return {providerError:true};}}x.target=target;x.status="pending_verification";x.dnsStatus="verification_required";}else return {invalid:true};x.updatedAt=new Date().toISOString();return {...x,target:undefined};});
+        if(!item)return send(res,404,{code:"MAIL_ROUTE_NOT_FOUND"});if(item.invalid)return send(res,400,{code:"INVALID_MAIL_ROUTE_STATUS"});if(item.providerError)return send(res,503,{code:"MAIL_PROVIDER_UNAVAILABLE",message:"邮件服务暂时无法更新转发规则。"});return send(res,200,{item});
+      }
       if((req.method==="GET"&&p==="/api/v1/managed")||(req.method==="POST"&&p==="/api/v1/managed")||(req.method==="PUT"&&/^\/api\/v1\/managed\/[A-Za-z0-9-]+$/.test(p))||(req.method==="POST"&&/^\/api\/v1\/managed\/[A-Za-z0-9-]+\/(cancel|retry)$/.test(p))){await auth(req,req.method==="GET"?{}:await bodyJson(req));return send(res,410,{code:"SERVICE_REMOVED",message:"该服务入口已停止提供。"});}
       if (req.method==="POST" && /^\/api\/v1\/orders\/[A-Za-z0-9-]+\/cancel$/.test(p)) {
         const b=await bodyJson(req), user=await auth(req,b), id=p.split("/")[4];
@@ -1220,8 +1484,9 @@ function createApiServer(options = {}) {
   const storageExpiryWorker=setInterval(()=>storageService.sweepExpirations().catch(()=>{}),60000);storageExpiryWorker.unref?.();
   const serverExpiryWorker=setInterval(()=>serverService.sweepExpirations().catch(()=>{}),60000);serverExpiryWorker.unref?.();
   const sslRenewWorker=setInterval(()=>{if(String(env.ENABLE_REAL_SSL_ISSUANCE||"false")==="true"&&sslProvider.ready)sslProvider.renewCertificates().catch(()=>{});},24*60*60*1000);sslRenewWorker.unref?.();
-  server.on("close",()=>{clearInterval(serverExpiryWorker);clearInterval(storageExpiryWorker);clearInterval(sslRenewWorker);clearInterval(monitorWorker);if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(domainExpiryEmailWorker)clearInterval(domainExpiryEmailWorker);});
-  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepDomainExpiryEmails,sendPurchaseEmail,transactionalMail,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService};
+  const mailCleanupWorker=setInterval(()=>mailService.cleanup().catch(()=>{}),60*60*1000);mailCleanupWorker.unref?.();
+  server.on("close",()=>{clearInterval(mailCleanupWorker);clearInterval(serverExpiryWorker);clearInterval(storageExpiryWorker);clearInterval(sslRenewWorker);clearInterval(monitorWorker);if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(mailQuotaWorker)clearInterval(mailQuotaWorker);if(domainExpiryEmailWorker)clearInterval(domainExpiryEmailWorker);});
+  server.locals={provider,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepMailQuotaExpirations,sweepDomainExpiryEmails,sendPurchaseEmail,transactionalMail,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService,mailService};
   return server;
 }
 if(require.main===module){
