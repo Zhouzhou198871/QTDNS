@@ -128,3 +128,74 @@ test("default alert threshold waits for consecutive failures and clears on a suc
   assert.equal(fourth.consecutiveFailures, 0);
   assert.ok((await manager.list("u1")).alerts.some(x => x.eventType === "resolved"));
 });
+
+
+test("platform sync creates deduplicated DNS, RDAP, storage and server monitors", async t => {
+  let lookupCalls = 0;
+  let storageAlert = "STORAGE_CAPACITY_WARNING";
+  const manager = await managerFor(t, {
+    lookup: async () => { lookupCalls++; return [{ address: "203.0.113.10", family: 4 }]; },
+    domainLookup: async () => ({ available: true, expiresAt: "2030-01-01T00:00:00.000Z", registrar: "Example Registrar", statuses: ["active"], nameservers: ["ns1.example.com"] }),
+    resourceCheck: async (_userId, type, id) => type === "storage"
+      ? { ok: true, status: "active", capacityPct: storageAlert === "STORAGE_CAPACITY_WARNING" ? 82 : 97, trafficPct: 12, alertReasons: [storageAlert] }
+      : { ok: true, status: "running", daysRemaining: 90, alertReasons: [] }
+  });
+  const resources = {
+    domains: [{ domain: "example.com" }],
+    storage: [{ id: "space-1", name: "备份空间" }],
+    servers: [{ id: "vm-1", name: "云主机" }]
+  };
+  const first = await manager.syncResources("u1", resources);
+  assert.equal(first.items.length, 4);
+  const second = await manager.syncResources("u1", resources);
+  assert.equal(second.items.length, 4);
+  const dns = second.items.find(x => x.monitorType === "dns");
+  const whois = second.items.find(x => x.monitorType === "domain");
+  const storage = second.items.find(x => x.monitorType === "storage");
+  const server = second.items.find(x => x.monitorType === "server");
+  assert.ok(dns && whois && storage && server);
+  assert.equal(storage.managedBy, "platform");
+  const whoisSample = await manager.check("u1", whois.id);
+  assert.equal(whoisSample.ok, true);
+  assert.equal(whoisSample.domainWhois.registrar, "Example Registrar");
+  assert.deepEqual(whoisSample.domainWhois.nameservers, ["ns1.example.com"]);
+  const storageSample = await manager.check("u1", storage.id);
+  assert.equal(storageSample.ok, true);
+  assert.deepEqual(storageSample.alertReasons, ["STORAGE_CAPACITY_WARNING"]);
+  let storageReport = await manager.report("u1", storage.id);
+  assert.equal(storageReport.alerts[0].severity, "warning");
+  const alertId = storageReport.alerts[0].id;
+  storageAlert = "STORAGE_CAPACITY_CRITICAL";
+  await manager.check("u1", storage.id);
+  storageReport = await manager.report("u1", storage.id);
+  assert.equal(storageReport.alerts.length, 1);
+  assert.equal(storageReport.alerts[0].id, alertId);
+  assert.equal(storageReport.alerts[0].severity, "critical");
+  const serverSample = await manager.check("u1", server.id);
+  assert.equal(serverSample.ok, true);
+  assert.equal(serverSample.service.status, "running");
+  assert.equal(lookupCalls, 0);
+});
+
+test("platform sync removes monitors for resources no longer owned", async t => {
+  const manager = await managerFor(t, {
+    resourceCheck: async () => ({ ok: true, status: "active", alertReasons: [] })
+  });
+  await manager.syncResources("u1", { storage: [{ id: "space-1" }] });
+  let report = await manager.list("u1");
+  assert.equal(report.items.length, 1);
+  await manager.syncResources("u1", { storage: [] });
+  report = await manager.list("u1");
+  assert.equal(report.items.length, 0);
+});
+
+test("RDAP WHOIS lookup remains available when the domain has no DNS address", async t => {
+  const manager = await managerFor(t, {
+    lookup: async () => { throw Error("ENOTFOUND"); },
+    domainLookup: async () => ({ available: true, expiresAt: "2030-01-01T00:00:00.000Z", registrar: "Registrar", statuses: ["active"], nameservers: ["ns.example.com"] })
+  });
+  const item = await manager.create("u1", { url: "https://example.com/", monitorType: "domain" });
+  const sample = await manager.check("u1", item.id);
+  assert.equal(sample.ok, true);
+  assert.equal(sample.domainWhois.registrar, "Registrar");
+});
