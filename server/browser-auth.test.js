@@ -163,7 +163,7 @@ test("auth session reports email unavailable when mailService has no verified se
 test("browser login sessions record device metadata and support revoking other and current sessions", async () => {
   const f = fixture();
   await f.call("POST", "/api/v1/auth/email/code", { email: "sessions@gmail.com" });
-  const code = f.getDelivered().text.match(/是 (\\d{6})/)[1];
+  const code = f.getDelivered().text.match(/(\\d{6})/)[1];
   const registered = await f.call("POST", "/api/v1/auth/email/register", {
     email: "sessions@gmail.com", code, password: "correct-horse-battery"
   }, "", { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1" });
