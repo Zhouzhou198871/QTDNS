@@ -95,3 +95,12 @@ test('transactional mail idempotency prevents duplicate concurrent sends',async(
  assert.equal(sends,1);assert.equal(results.filter(x=>x.status==='accepted').length,1);
  assert.equal((await h.service.listDeliveries('user-1')).filter(x=>x.variant==='system').length,1);
 });
+
+test('registration and password-reset OTPs use the transactional transport and create delivery records', async () => {
+ const h=harness({transport:{status:async()=>({ready:true}),send:async message=>({accepted:true,queueId:'auth-otp-'+message.subject})}});
+ const register=await h.service.sendAuthCode('member@gmail.com','123456','register',{idempotencyKey:'register-otp-test-key'});
+ const reset=await h.service.sendAuthCode('member@gmail.com','654321','reset',{idempotencyKey:'reset-otp-test-key'});
+ assert.equal(register.accepted,true);assert.equal(reset.accepted,true);
+ const logs=await h.service.listDeliveries('auth_'+require('node:crypto').createHash('sha256').update('member@gmail.com').digest('hex').slice(0,32));
+ assert.equal(logs.length,2);assert.ok(logs.every(row=>row.status==='accepted'));
+});
