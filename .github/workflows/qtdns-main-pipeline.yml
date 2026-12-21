@@ -46,8 +46,8 @@ jobs:
       - name: Verify Node.js version
         run: test "$(node --version)" = "v22.19.0"
 
-      - name: Check server source
-        run: npm run check
+      - name: Run source and build validation
+        run: npm run build
 
   frontend-tests:
     name: Frontend unit tests
