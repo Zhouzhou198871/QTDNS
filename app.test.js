@@ -16,7 +16,7 @@ test("bottom navigation contains exactly four product tabs",()=>{
  assert.deepEqual(tabs,["home","domains","servers","me"]);
  const labels=[...html.matchAll(/<button class="tab[^>]*data-tab="[^"]+"[^>]*>[\s\S]*?<span>([^<]+)<\/span><\/button>/g)].map(x=>x[1]);
  assert.deepEqual(labels,["首页","域名","服务器","我的"]);
- assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),false);
+ assert.equal(html.includes('data-tab="orders"'),false);assert.equal(html.includes("账户充值"),true);
  for(const p of ["home","domains","orders","records","me","service"])assert.ok(html.includes('id="page-'+p+'"'));
 });
 test("unsupported registration email domains show a modal only after the email-code API rejects them",()=>{
