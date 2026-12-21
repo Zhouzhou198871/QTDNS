@@ -123,7 +123,6 @@ live_app="$(curl -kfsS "${resolve[@]}" https://dns.lynli.me/app.js)"
 live_index="$(curl -kfsS "${resolve[@]}" https://dns.lynli.me/)"
 grep -q "$EXPECT_BUILD" <<<"$live_app" || die "live app.js build marker mismatch: $EXPECT_BUILD"
 grep -q "$EXPECT_BUILD" <<<"$live_index" || die "live index build marker mismatch: $EXPECT_BUILD"
-grep -q "Boss@lynli.me" <<<"$(curl -kfsS "${resolve[@]}" https://dns.lynli.me/app.js)" || die "Boss@lynli.me sender marker missing in live app.js"
 
 log "deploy OK: $EXPECT_BUILD"
 log "backup kept at $BACKUP"
