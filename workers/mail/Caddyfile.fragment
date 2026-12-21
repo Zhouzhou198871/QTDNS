@@ -1,4 +1,0 @@
-# Same-origin Webmail route through the QTDNS API proxy.
-handle /mail* {
-  reverse_proxy 127.0.0.1:3210
-}
