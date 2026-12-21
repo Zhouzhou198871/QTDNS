@@ -79,25 +79,22 @@ Workflow 文件：`.github/workflows/qtdns-main-pipeline.yml`。
 
 Spaces、自定义资源域名及 CDN/DNS 相关基础设施配置由 209 服务器内部服务调用 DigitalOcean 与 Cloudflare 官方 API 完成。后端与 bot 的常驻运行环境位于 209；Cloudflare Pages 仅承载静态前端。
 
-## 邮件服务接入
+## 系统事务通知邮件
 
-邮件模块使用 `server/email-provider.js` 的 `EmailProvider` 抽象。未配置时只保存待验证的转发草稿，不创建真实邮箱，也不显示虚假的收发成功。`.env` 中预留：
+系统仅保留由平台发送的事务通知：注册/找回密码验证码、通知邮箱绑定验证、工单通知、订单通知和域名到期提醒。发送逻辑由 `server/transactional-mail.js`、模板由 `server/mail-templates.js`、发送 Provider 由 `server/email-provider.js` 提供。
 
-- `EMAIL_PROVIDER_MODE=http_mail_api`
-- `EMAIL_API_BASE`、`EMAIL_API_KEY`
-- `EMAIL_WEBMAIL_URL`、`EMAIL_WEBMAIL_SSO_SECRET`
-- `EMAIL_FROM_DOMAIN`、`EMAIL_ADMIN_MAILBOX`
-- `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_ZONE_MAP`
-- `ENABLE_REAL_MAIL_PROVISION=false`、`ENABLE_REAL_DNS_WRITE=false`；可选 IMAP/SMTP 连通性字段为 `EMAIL_IMAP_HOST`、`EMAIL_IMAP_PORT`、`EMAIL_SMTP_HOST`、`EMAIL_SMTP_PORT`
+可配置的发送通道：
+- `QTDNS_AUTH_EMAIL_FROM`：平台事务邮件发件地址。
+- `EMAIL_PROVIDER_MODE=http_mail_api`、`EMAIL_API_BASE`、`EMAIL_API_KEY`：兼容现有事务邮件 HTTP 发送接口（`GET /health`、`POST /send`）。
+- `TRANSACTIONAL_MAIL_PROVIDER=resend`、`RESEND_API_KEY`、`RESEND_SENDING_DOMAIN`：使用 Resend 发送事务通知。
+- `EMAIL_FROM_DOMAIN`：事务邮件发件域名回退配置。
 
-通用邮件服务适配约定：`GET /health` 返回 `{ "status": "ok" }`；`POST /mailboxes` 创建邮箱；`DELETE /mailboxes/{id}` 删除；`POST /mailboxes/{id}/suspend`、`resume`、`reset-password` 管理账号；`POST /aliases`、`PATCH /aliases/{id}`、`DELETE /aliases/{id}` 管理转发规则；`POST /health/delivery-test` 返回真实投递探测结果。邮箱登录地址应配置为本平台同源反向代理路径，接收 120 秒有效的 HMAC SSO token。服务 API 的返回对象需包含邮箱 `id`、`address` 和 `status`。
-
-真实邮箱创建要求 API 健康探测通过并显式开启 `ENABLE_REAL_MAIL_PROVISION=true`；真实 DNS 写入仍独立受 `ENABLE_REAL_DNS_WRITE` 控制。DNS 计划先查重，保留相同记录并跳过同名冲突，不覆盖已有非本平台记录。DNSHE 托管域名仅提供公开解析检测。外部邮箱绑定入口当前关闭；AES-256-GCM 加密工具已预留，不接收明文邮箱密码。
-
+本项目不提供用户托管邮箱账号、收信/发信、网页邮箱、邮箱 DNS/转发、邮箱配额或邮箱积分兑换 API。账号邮箱仅用于账户资料、OAuth 和用户主动验证的系统通知收件地址。
+ 
 ## 网页账户登录
 
 网页登录需要在服务端配置至少 32 字节的随机 `QTDNS_AUTH_SECRET`。OAuth 应用回调地址需精确设置为 `GITHUB_CALLBACK_URL`（`https://dns.lynli.me/api/v1/auth/code-host/callback`），并仅将 OAuth 凭据保存在服务端环境变量中。生产环境保持 `QTDNS_AUTH_COOKIE_SECURE=true`；网页会话使用 HttpOnly、SameSite=Lax Cookie，并由服务端状态文件保存可撤销的会话记录。部署在可信反向代理后时，配置 `QTDNS_AUTH_TRUST_PROXY=true` 以正确执行客户端 IP 限流。邮箱验证码通过已配置的邮件 API 发送，需设置 `QTDNS_AUTH_EMAIL_FROM`；服务不可用时页面会明确提示，不会创建登录会话。首次验证邮箱会自动注册账户。网页账户与 SafeW 群成员身份相互独立，领取、签到、积分兑换等群成员权益仍要求通过机器人入口核验。
 
 ## 积分商城商品配置
 
-积分商城商品目录保存在服务端 `/var/lib/qtdns/points-products.json`（文件权限 0600），首次启动自动生成默认商品。修改该 JSON 后重启 `qtdns-api.service` 即可更新商品，不需要修改页面。每项包含 `id`、`name`、`category`、`points`、`rewardType`、`rewardValue`、`termDays`、`stock`（-1 表示不限量）、`limitPerUser`（0 表示不限次）、`enabled`、`icon`、`description`、`sort`。当前可发放的权益类型为 `claim_qualification`、`mail_slot`、`mail_capacity`；容量扩展需要选择本人已开通的邮箱，并在邮箱服务可用时才允许兑换。
+积分商城商品目录保存在服务端 `/var/lib/qtdns/points-products.json`（文件权限 0600），首次启动自动生成默认商品。修改该 JSON 后重启 `qtdns-api.service` 即可更新商品，不需要修改页面。每项包含 `id`、`name`、`category`、`points`、`rewardType`、`rewardValue`、`termDays`、`stock`（-1 表示不限量）、`limitPerUser`（0 表示不限次）、`enabled`、`icon`、`description`、`sort`。当前可发放的权益类型为 `claim_qualification`。
