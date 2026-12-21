@@ -8,12 +8,12 @@ const {createStorageAdvanced}=require("./storage-advanced");
 test("storage advanced signs private previews, copies, renames and audits access",async t=>{
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-storage-advanced-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const objects=new Map([["users/u1/s/s1/objects/a.png",Buffer.from("image")]]);
- const provider={provider:"s3",bucket:"private",headObject:async k=>({contentLength:objects.get(k)?.length||0,contentType:"image/png",lastModified:"2026-01-01T00:00:00.000Z"}),presignUrl:async()=>({url:"https://s3.example.test/signed",expiresAt:new Date(Date.now()+300000).toISOString()}),copyObject:async(a,b)=>objects.set(b,Buffer.from(objects.get(a))),deleteObject:async k=>objects.delete(k),setObjectAccess:async()=>{},putLifecycleConfiguration:async()=>{}};
+ const provider={provider:"s3",bucket:"private",headObject:async k=>({contentLength:objects.get(k)?.length||0,contentType:k.endsWith(".mp3")?"audio/mpeg":k.endsWith(".mp4")?"video/mp4":"image/png",lastModified:"2026-01-01T00:00:00.000Z"}),presignUrl:async()=>({url:"https://s3.example.test/signed",expiresAt:new Date(Date.now()+300000).toISOString()}),publicUrl:k=>"https://cdn.example.test/"+k,copyObject:async(a,b)=>objects.set(b,Buffer.from(objects.get(a))),deleteObject:async k=>objects.delete(k),setObjectAccess:async()=>{},putLifecycleConfiguration:async()=>{}};
  const storageService={get:async(uid,id)=>uid==="u1"&&id==="s1"?{id,prefix:"users/u1/s/s1/"}:null,list:async()=>[{id:"s1",name:"test",status:"active"}]};
  const svc=createStorageAdvanced({storageService,provider,stateFile:path.join(dir,"audit.json")});
  const preview=await svc.previewTicket("u1","s1","objects/a.png");assert.equal(preview.metadata.contentType,"image/png");assert.match(preview.url,/signed/);
  await svc.copy("u1","s1","objects/a.png","objects/b.png");await svc.rename("u1","s1","objects/b.png","objects/c.png");
- const audit=await svc.listAudit("u1","s1");assert.ok(audit.some(x=>x.action==="preview"));assert.ok(audit.some(x=>x.action==="copy"));assert.ok(audit.some(x=>x.action==="rename"));
+ const audit=await svc.listAudit("u1","s1");assert.ok(audit.some(x=>x.action==="preview"));assert.ok(audit.some(x=>x.action==="copy"));assert.ok(audit.some(x=>x.action==="rename"));\n const access=await svc.setAccess("u1","s1","objects/a.png","public-read");assert.equal(access.access,"public-read");const publicPreview=await svc.previewTicket("u1","s1","objects/a.png");assert.equal(publicPreview.mode,"public-read");assert.match(publicPreview.url,/cdn\\.example\\.test/);\n const audio=await svc.metadata("u1","s1","objects/voice.mp3");const video=await svc.metadata("u1","s1","objects/movie.mp4");assert.equal(audio.contentType,"audio/mpeg");assert.equal(video.contentType,"video/mp4");
 });
 
 test("large multipart uploads reserve quota, validate ownership and commit usage",async t=>{
