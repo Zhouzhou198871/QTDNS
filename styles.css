@@ -124,7 +124,7 @@ main { width: min(100%, 680px); margin: 0 auto; padding: 18px 16px 30px; }
 .balance-card small { color: #273044; font-size: 12px; font-weight: 650; }
 .balance-card strong { margin: 7px 0 4px; color: #172d58; font-size: 29px; font-weight: 760; letter-spacing: -.7px; }
 .balance-card span { color: #30394a; font-size: 11px; font-weight: 500; }
-.balance-card img { z-index: 1; width: 54px; height: 54px; border: 4px solid rgb(255 255 255 / 70%); border-radius: 17px; object-fit: cover; }
+.balance-card-actions{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:8px;flex:none}.balance-card img { z-index: 1; width: 54px; height: 54px; border: 4px solid rgb(255 255 255 / 70%); border-radius: 17px; object-fit: cover; }.balance-recharge-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 10px;border:1px solid #c9d9f5;border-radius:9px;background:#fff;color:#285bc1;font-size:11px;font-weight:750;cursor:pointer}.balance-recharge-button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 .home-status { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
 .home-status-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
@@ -545,7 +545,7 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .subpage-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
 .subpage-tags span{padding:4px 8px;border:1px solid rgb(255 255 255 / 23%);border-radius:999px;background:rgb(255 255 255 / 11%);font-size:9px;font-weight:650}
 .subpage-hero-mark{position:relative;z-index:1;align-self:center;margin:36px 4px 0 0;color:rgb(255 255 255 / 14%);font-size:28px;font-weight:850;letter-spacing:-2px}
-.subpage-status-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.subpage-status-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
 .subpage-stat{min-width:0;padding:12px 10px;border:1px solid var(--line);border-radius:13px;background:var(--surface);box-shadow:0 5px 16px rgb(27 45 78 / 3%)}
 .subpage-stat small,.subpage-stat b{display:block;overflow-wrap:anywhere}
 .subpage-stat small{color:var(--muted);font-size:10px}
@@ -572,11 +572,11 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .subpage-field-tip{color:var(--muted);font-size:9px}
 .subpage-inline-action{padding:4px 2px;border:0;background:transparent;color:var(--brand);font-size:10px;font-weight:750}
 .subpage-inline-action:disabled{opacity:.55}
-.subpage-pool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.subpage-pool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(61px,auto);gap:8px;max-height:248px;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y proximity;-webkit-overflow-scrolling:touch;padding:2px 4px 2px 0;scrollbar-width:thin}
 .subpage-pool{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;align-items:center;min-width:0;min-height:61px;padding:9px;border:1px solid #e5eaf2;border-radius:12px;background:#fff;color:var(--ink);text-align:left;transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}
 .subpage-pool:disabled{opacity:.62}
 .subpage-pool.selected{border-color:#4d7de4;background:#f2f6ff;box-shadow:0 0 0 2px rgb(49 104 232 / 8%)}
-.subpage-pool-icon{grid-row:1/3;display:grid;width:26px;height:26px;place-items:center;border-radius:8px;background:#edf2fb;color:#496ba8;font-size:10px;font-weight:800}
+.subpage-pool-icon{grid-row:1/3;display:grid;width:26px;height:26px;place-items:center;border-radius:8px;background:#edf2fb;color:#496ba8}.subpage-pool-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .subpage-pool-name{min-width:0;overflow-wrap:anywhere;font-size:10px;font-weight:750}
 .subpage-pool small{margin-top:3px;color:var(--muted);font-size:9px}
 .subpage-pool.selected .subpage-pool-icon{background:#dfe9ff;color:#285bc1}
@@ -1617,3 +1617,10 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
   .recovery-dialog{width:calc(100vw - 28px);max-height:84dvh}
   .recovery-dialog .legal-dialog-panel{max-height:84dvh;padding:18px}
 }
+
+/* Account card actions and vertically scrollable domain pool picker */
+.balance-card-actions .balance-recharge-button:focus-visible,.subpage-pool:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.subpage-pool{scroll-snap-align:start}
+@media(max-width:380px){.balance-card{padding:16px}.balance-card-actions{gap:6px}.balance-card img{width:48px;height:48px}.balance-recharge-button{min-height:29px;padding:0 8px}}
+
+.subpage-duration-select{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit}

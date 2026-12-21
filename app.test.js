@@ -209,7 +209,7 @@ test("contextual reminders appear near search, claim, checkout and points action
 
 test("dedicated subdomain page renders all six configured pools before asynchronous refresh",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
- const pools=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+ const pools=["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
  for(const pool of pools)assert.ok(branch.includes(pool),"missing pool "+pool);
  assert.ok(branch.indexOf('root.innerHTML=')<branch.indexOf('refreshPools();'));
  assert.ok(branch.includes('class="subpage-pool-grid"'));
@@ -817,4 +817,40 @@ test("auth bootstrap rejects ambiguous sessions, reveals validated mini-app sess
  assert.equal(miniApp.revealed,3);
  const failed=await run({session:{authenticated:true,miniApp:true},safeW:{initData:"server-verified-payload"},failDuringInit:true});
  assert.ok(failed.status.some(([message])=>message.includes("登录入口暂时无法初始化")));
+});
+
+
+test("homepage account card uses the signed-in avatar and exposes a recharge entry",()=>{
+ assert.ok(html.includes('id="homeBalanceAvatar"'));
+ assert.ok(html.includes('id="openRechargeEntry"'));
+ assert.ok(app.includes('$("#homeBalanceAvatar").src = safeUser.photo_url || safeUser.photoUrl'));
+ assert.ok(app.includes('$("#homeBalanceAvatar").src = avatar'));
+});
+
+test("subdomain pool catalog replaces retired choices and adds the five requested aisou pools",()=>{
+ for(const suffix of ["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"])assert.ok(app.includes(suffix));
+ assert.ok(app.includes('const poolCatalog=["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"'));
+ assert.ok(!app.includes('const poolCatalog=["shuji.cc.cd"'));
+ assert.ok(!app.includes('const poolCatalog=["xiaochu.de5.net"'));
+ assert.ok(server.includes('"shuji.cc.cd","xiaochu.de5.net"'));
+ assert.ok(server.includes('legacy.enabled=false'));
+ assert.ok(app.includes('subpage-pool-icon" aria-hidden="true"><svg'));
+ assert.ok(css.includes('max-height:248px;overflow-y:auto'));
+});
+
+test("subdomain claims reject already claimed and managed domains server-side",()=>{
+ assert.ok(server.includes('if(s.claims[domain]||s.managedDomains[domain]) return {exists:true};'));
+});
+
+
+test("permanent subdomain claims use a separate credit ledger and never expire",()=>{
+ assert.ok(server.includes("function permanentClaimBalance"));
+ assert.ok(server.includes("NO_PERMANENT_CLAIM_CREDIT"));
+ assert.ok(server.includes("permanentClaimCredits:permanentClaimBalance(st,user.id)"));
+ assert.ok(server.includes("isPermanent,durationDays:claimDays,expiresAt:isPermanent?null"));
+ assert.ok(server.includes("||claim.isPermanent)continue"));
+ assert.ok(server.includes("/api/v1/admin/users/permanent-claims/grant"));
+ assert.ok(app.includes('value="permanent"'));
+ assert.ok(app.includes("permanentCredits<1"));
+ assert.ok(app.includes("duration:$r(\"#claimDurationMode\").value"));
 });
