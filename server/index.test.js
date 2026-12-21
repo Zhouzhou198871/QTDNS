@@ -1477,7 +1477,7 @@ test("announcements are public, concise, pinned first, expiring, and admin-manag
  assert.equal(expired.status,201);
  const publicList=await request("/api/v1/public/announcements"),data=await publicList.json();
  assert.equal(publicList.status,200);assert.equal(data.total,2);assert.equal(data.items[0].title,"重要公告");assert.equal(data.items[1].title,"普通公告");
- const updated=await request("/api/v1/admin/announcements/"+pinned.json().then(x=>x.item.id),{method:"PUT",headers:admin,body:JSON.stringify({status:"archived"})});
+ const pinnedBody=await pinned.json();\n const updated=await request("/api/v1/admin/announcements/"+pinnedBody.item.id,{method:"PUT",headers:admin,body:JSON.stringify({status:"archived"})});
  assert.equal(updated.status,200);
  const after=await (await request("/api/v1/announcements")).json();
  assert.equal(after.total,1);assert.equal(after.items[0].title,"普通公告");
