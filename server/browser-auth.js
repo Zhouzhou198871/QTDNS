@@ -546,7 +546,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
       await revokeOtherSessions(req, res);
       return true;
     }
-    const revokeMatch = path.match(/^\\/api\\/v1\\/account\\/sessions\\/([a-f0-9]{64})$/);
+    const revokeMatch = path.match(/^\/api\/v1\/account\/sessions\/([a-f0-9]{64})$/);
     if (req.method === "DELETE" && revokeMatch) {
       await revokeSession(req, res, revokeMatch[1]);
       return true;
