@@ -77,16 +77,16 @@ test('delivery test returns a real send receipt without requiring receive routin
  const sent=await worker.fetch(new Request('https://mail.example.test/health/delivery-test',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({recipient:'admin@example.com'})}),env);const d=await sent.json();assert.equal(sent.status,200);assert.equal(d.success,true);assert.equal(d.messageId,'mail-receipt-123');
  const checked=await worker.fetch(new Request('https://mail.example.test/health/delivery-test/'+d.probeId,{headers:{authorization:'Bearer api-key'}}),env);const c=await checked.json();assert.equal(c.success,false);assert.equal(c.sendConfirmed,true);assert.equal(c.received,false);assert.equal(c.messageId,'mail-receipt-123');
 });
-test('normal API sends persist a real provider receipt and make sendReady true',async()=>{
+test('normal API send acceptance does not claim delivery readiness',async()=>{
  let probeRow=null;
  const env={QTDNS_MAIL_API_KEY:'api-key',QTDNS_MAIL_SSO_SECRET:'sso',MAIL_DB:{prepare(sql){if(sql.startsWith('SELECT 1 AS ok'))return {first:async()=>({ok:1})};if(sql.startsWith('SELECT sent_at,send_message_id FROM delivery_probes'))return {first:async()=>probeRow};return {bind(...args){if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>{probeRow={sent_at:args[2],send_message_id:args[3]};return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}},EMAIL:{send:async()=>({messageId:'normal-send-receipt'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com'};
  const sent=await worker.fetch(new Request('https://mail.example.test/send',{method:'POST',headers:{authorization:'Bearer api-key','content-type':'application/json'},body:JSON.stringify({from:'noreply@example.com',to:'target@example.net',subject:'test',text:'hello'})}),env);const d=await sent.json();assert.equal(sent.status,200);assert.equal(d.success,true);assert.equal(d.messageId,'normal-send-receipt');
- const health=await worker.fetch(new Request('https://mail.example.test/health'),env);assert.equal((await health.json()).sendReady,true);
+ const health=await worker.fetch(new Request('https://mail.example.test/health'),env);assert.equal((await health.json()).sendReady,false);
 });
 
-test('send readiness requires a recent real provider send receipt',async()=>{
+test('send readiness stays false without a delivery event',async()=>{
  const env={MAIL_DB:{prepare(sql){return {first:async()=>sql.includes('delivery_probes')?{sent_at:new Date().toISOString(),send_message_id:'message-123'}:{ok:1}};}},EMAIL:{send:async()=>({messageId:'m'})},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com',MAIL_RECEIVING_ROUTING_VERIFIED:'true',MAIL_RECEIVING_DOMAINS:'example.com'};
- const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,true);
+ const r=await worker.fetch(new Request('https://mail.example.test/health'),env);const d=await r.json();assert.equal(d.sendConfigured,true);assert.equal(d.sendReady,false);assert.equal(d.lastDeliveryReceiptAt,false);
 });
 test('R2 attachment store readiness is reported as a separate flag',async()=>{
  const env={MAIL_DB:{prepare(){return {first:async()=>({ok:1})};}},MAIL_ATTACHMENTS:{list:async()=>({objects:[]})}};
@@ -110,7 +110,7 @@ test('plain text send succeeds without attachment storage',async()=>{
  let sent=false,inserted=false,probeInserted=false,probeRow=null;
  const env={MAIL_DB:{prepare(sql){if(sql.startsWith('SELECT 1 AS ok'))return {first:async()=>({ok:1})};if(sql.startsWith('SELECT sent_at,send_message_id FROM delivery_probes'))return {first:async()=>probeRow};return {bind(...args){if(sql.startsWith('SELECT s.mailbox_id'))return {first:async()=>({id:'box-1',address:'user@example.com',status:'active',capacity_bytes:1073741824})};if(sql.startsWith('SELECT COALESCE(SUM(size_bytes)'))return {first:async()=>({n:0})};if(sql.startsWith('SELECT COALESCE(SUM(size_bytes)'))return {first:async()=>({n:0})};if(sql.startsWith('INSERT INTO messages'))return {run:async()=>{inserted=true;return {meta:{changes:1}};}};if(sql.startsWith('INSERT INTO delivery_probes'))return {run:async()=>{probeInserted=true;probeRow={sent_at:args[2],send_message_id:args[3]};return {meta:{changes:1}};}};throw new Error('unexpected query '+sql);}}}},EMAIL:{send:async()=>{sent=true;return {messageId:'sent-1'};}},MAIL_FROM_DOMAIN:'example.com',MAIL_SENDING_DOMAIN_VERIFIED:'true',MAIL_SENDING_DOMAINS:'example.com'};
  const r=await worker.fetch(new Request('https://mail.example.test/webmail/api/send',{method:'POST',headers:{authorization:'Bearer api-key',cookie:'qtdns_mail_session='+token,'content-type':'application/json'},body:JSON.stringify({to:'target@example.net',subject:'plain',text:'hello'})}),env);
- assert.equal(r.status,200);assert.equal(sent,true);assert.equal(inserted,true);assert.equal(probeInserted,true);const health=await worker.fetch(new Request('https://mail.example.test/health'),env);assert.equal((await health.json()).sendReady,true);assert.equal(env.MAIL_ATTACHMENTS,undefined);
+ assert.equal(r.status,200);assert.equal(sent,true);assert.equal(inserted,true);assert.equal(probeInserted,true);const health=await worker.fetch(new Request('https://mail.example.test/health'),env);assert.equal((await health.json()).sendReady,false);assert.equal(env.MAIL_ATTACHMENTS,undefined);
 });
 
 test('mailbox deletion and message metadata remain available without attachment storage',async()=>{
