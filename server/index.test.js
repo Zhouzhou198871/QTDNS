@@ -1116,16 +1116,6 @@ test("real transfer worker skips legacy pending records that were not explicitly
  assert.equal(calls,0);assert.equal(saved.status,"pending_review");
 });
 
-test("mail alias creation rejects frozen and unowned domains and reserved aliases",async t=>{
- const {request,server}=await setup(t);
- await server.locals.mutate(st=>{st.claims["frozen.lynli.me"]={id:"frozen-mail",userId:"user-1",domain:"frozen.lynli.me",status:"frozen",giftable:false};});
- assert.equal((await request("/api/v1/mail-routes",json("POST",{domain:"frozen.lynli.me",alias:"info",target:"owner@example.net"}))).status,400);
- assert.equal((await request("/api/v1/mail-routes",json("POST",{domain:"foreign.example",alias:"info",target:"owner@example.net"}))).status,400);
- await server.locals.mutate(st=>{st.claims["ok.lynli.me"]={id:"ok-mail",userId:"user-1",domain:"ok.lynli.me",status:"active",giftable:true};});
- const reserved=await request("/api/v1/mail-routes",json("POST",{domain:"ok.lynli.me",alias:"admin",target:"owner@example.net"}));assert.equal(reserved.status,400);
-});
-
-
 test("automation service pages return user-scoped real records and remain pending when capabilities are not enabled",async t=>{
  const {request,server}=await setup(t);
  await server.locals.mutate(st=>{
@@ -1139,7 +1129,7 @@ test("automation service pages return user-scoped real records and remain pendin
  });
  const siteResponse=await request("/api/v1/sites",json("POST",{html:"<h1>actual site</h1>"})),siteItem=(await siteResponse.json()).site;
  const monitorItem=await server.locals.monitorManager.create("user-1",{url:"https://dns.lynli.me/health",name:"monitor test",intervalMinutes:5});
- for(const key of ["ssl","sites","sending","monitoring"]){
+ for(const key of ["ssl","sites","monitoring"]){
   const r=await request("/api/v1/automation/"+key),d=await r.json();assert.equal(r.status,200);assert.equal(d.ready,key==="sites"||key==="monitoring");assert.equal(d.actionAvailable,false);assert.ok(Array.isArray(d.items));
   if(key==="ssl")assert.deepEqual(d.items.map(x=>x.id),["cert-1"]);
   if(key==="sites")assert.deepEqual(d.items.map(x=>x.id),[siteItem.id]);
@@ -1151,9 +1141,7 @@ test("automation service pages return user-scoped real records and remain pendin
  assert.equal(JSON.stringify(orders.orders).includes("do not expose"),false);
  assert.ok(orders.orders.some(x=>x.id==="site-1"&&x.kind==="site"));
  assert.ok(orders.orders.some(x=>x.id==="monitor-1"&&x.kind==="monitoring"));
- assert.ok(orders.orders.some(x=>x.id==="send-1"&&x.kind==="sending"));
- assert.ok(orders.orders.some(x=>x.id==="quota-1"&&x.kind==="email_quota"&&x.pointsSpent===500));
- assert.ok(orders.orders.some(x=>x.id==="points-1"&&x.kind==="points"&&x.pointsSpent===300));
+   assert.ok(orders.orders.some(x=>x.id==="points-1"&&x.kind==="points"&&x.pointsSpent===300));
  const other=await (await request("/api/v1/automation/ssl",{headers:{"x-test-user":"user-2"}})).json();
  assert.deepEqual(other.items.map(x=>x.id),["cert-2"]);
 });
@@ -1167,14 +1155,13 @@ test("points catalogue exposes only domain-duration products and supports persis
 
 test("points redemption rejects insufficient balance, handles concurrent requests once and isolates users",async t=>{
  const {request,server}=await setup(t);await server.locals.creditPoints("user-1",500,"test_seed","points-market-seed");
- const send=(key)=>request("/api/v1/points/redeem",json("POST",{productId:"mail-slot-1"},{"Idempotency-Key":key}));
- const [a,b]=await Promise.all([send("slot-redeem-concurrent-0001"),send("slot-redeem-concurrent-0002")]);
+ const send=key=>request("/api/v1/points/redeem",json("POST",{productId:"domain-90"},{"Idempotency-Key":key}));
+ const [a,b]=await Promise.all([send("domain-redeem-concurrent-0001"),send("domain-redeem-concurrent-0002")]);
  assert.deepEqual([a.status,b.status].sort(),[201,409]);
- const winner=a.status===201?"slot-redeem-concurrent-0001":"slot-redeem-concurrent-0002";
+ const winner=a.status===201?"domain-redeem-concurrent-0001":"domain-redeem-concurrent-0002";
  const replay=await send(winner);assert.equal(replay.status,200);assert.equal((await replay.json()).replayed,true);
- const quota=await (await request("/api/v1/email/quota")).json();assert.equal(quota.slotLimit,6);assert.equal(quota.extraSlots,1);
  const other=await (await request("/api/v1/points/catalog",{headers:{"x-test-user":"user-2"}})).json();assert.equal(other.points,0);assert.equal(other.redemptions.length,0);
- const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));assert.equal(data.pointsRedemptions.filter(x=>x.userId==="user-1"&&x.productId==="mail-slot-1").length,1);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1"&&x.reason==="points_redeem:mail-slot-1"&&x.amount<0).length,1);
+ const data=JSON.parse(await fs.readFile(server.locals.dataFile,"utf8"));assert.equal(data.pointsRedemptions.filter(x=>x.userId==="user-1"&&x.productId==="domain-90").length,1);assert.equal(data.pointsLedger.filter(x=>x.userId==="user-1"&&x.reason==="points_redeem:domain-90"&&x.amount<0).length,1);
 });
 
 test("domain duration products deduct the exact configured points and issue 90/180-day qualifications",async t=>{
