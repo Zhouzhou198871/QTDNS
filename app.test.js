@@ -905,3 +905,15 @@ test("developer API and campaign redemption are wired to authenticated backend r
  for(const route of ["/api/v1/developer/catalog","/api/v1/developer/keys","/api/gateway/v1/","/api/v1/admin/redeem-codes","/api/v1/redeem-codes/redeem"])assert.ok(serverSource.includes(route));
  assert.ok(fs.existsSync("docs/developer-api.md"));
 });
+
+
+test("recharge UI separates Alipay CNY from USDT and PayPal USD without faking live payments",()=>{
+ for(const text of ["支付宝充值","CNY · 人民币付款","USDT 充值","USD · 稳定币计价","PayPal 充值","USD · 美元付款","统一使用 USD 结算","暂不创建支付订单"])assert.ok(html.includes(text));
+ assert.match(html,/<button type="button" class="recharge-submit" id="submitRecharge" disabled>/);
+});
+test("official DNS group link is directly supported by public configuration and mini-app navigation",()=>{
+ const serverSource=fs.readFileSync("server/index.js","utf8");
+ assert.ok(serverSource.includes("https://sfw.bar/DNSJLQ"));
+ assert.ok(serverSource.includes("|DNSJLQ"));
+ assert.ok(app.includes("DNSJLQ"));
+});
