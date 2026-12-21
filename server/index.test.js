@@ -715,8 +715,9 @@ test("legacy generic domain action endpoint cannot accept credentials or create 
 });
 
 test("admin whitelist bypasses membership and six free pools persist without becoming owned domains",async t=>{
-  const expected=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
-  const {request,dataFile}=await setup(t,{freeSubdomainSuffixes:expected,authUser:()=>({id:"14051706",name:"晴天",username:"nannan555"}),membershipCheck:async()=>{throw new Error("membership should not be called");}});
+  const configured=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+  const expected=["lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net","aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"];
+  const {request,dataFile}=await setup(t,{freeSubdomainSuffixes:configured,authUser:()=>({id:"14051706",name:"晴天",username:"nannan555"}),membershipCheck:async()=>{throw new Error("membership should not be called");}});
   const auth=await request("/api/safew/auth",json("POST",{initData:"test"}));
   assert.equal(auth.status,200);assert.equal((await auth.json()).membership.adminWhitelist,true);
   const pools=await request("/api/v1/subdomains/options"),poolBody=await pools.json();
@@ -724,21 +725,21 @@ test("admin whitelist bypasses membership and six free pools persist without bec
   const domains=await request("/api/v1/domains"),body=await domains.json();
   assert.equal(domains.status,200);assert.equal(body.domains.length,0);
   const claims=await request("/api/v1/subdomains/claims");assert.equal((await claims.json()).claims.length,0);
-  const check=await request("/api/v1/subdomains/check?prefix=alice&suffix=.shuji.cc.cd");
+  const check=await request("/api/v1/subdomains/check?prefix=alice&suffix=.aisou.ccwu.cc");
   assert.equal((await check.json()).available,true);
-  const reserved=await request("/api/v1/subdomains/check?prefix=admin&suffix=.shuji.cc.cd");
+  const reserved=await request("/api/v1/subdomains/check?prefix=admin&suffix=.aisou.ccwu.cc");
   assert.equal((await reserved.json()).available,false);
   const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
-  const created=await request("/api/v1/subdomains/claims",json("POST",{domain:"alice.shuji.cc.cd",claimToken:token},{"Idempotency-Key":"admin-pool-claim-idempotency-01"}));
+  const created=await request("/api/v1/subdomains/claims",json("POST",{domain:"alice.aisou.ccwu.cc",claimToken:token},{"Idempotency-Key":"admin-pool-claim-idempotency-01"}));
   assert.equal(created.status,201);
   const after=await request("/api/v1/domains"),afterBody=await after.json();
-  assert.deepEqual(afterBody.domains.map(x=>x.domain),["alice.shuji.cc.cd"]);
+  assert.deepEqual(afterBody.domains.map(x=>x.domain),["alice.aisou.ccwu.cc"]);
   const adminPools=await request("/api/v1/admin/subdomains/pools");assert.equal(adminPools.status,200);
-  const toggled=await request("/api/v1/admin/subdomains/pools",json("PUT",{pools:[{suffix:"shuji.cc.cd",enabled:false}]}));assert.equal(toggled.status,200);
-  const unavailable=await request("/api/v1/subdomains/check?prefix=bob&suffix=.shuji.cc.cd");assert.equal((await unavailable.json()).available,false);
+  const toggled=await request("/api/v1/admin/subdomains/pools",json("PUT",{pools:[{suffix:"aisou.ccwu.cc",enabled:false}]}));assert.equal(toggled.status,200);
+  const unavailable=await request("/api/v1/subdomains/check?prefix=bob&suffix=.aisou.ccwu.cc");assert.equal((await unavailable.json()).available,false);
   const persisted=JSON.parse(await fs.readFile(dataFile,"utf8"));
   assert.equal(Object.keys(persisted.managedDomains).length,0);
-  assert.equal(persisted.subdomainPools.length,6);
+  assert.equal(persisted.subdomainPools.length,11);
   assert.equal(persisted.subdomainPools.find(x=>x.suffix===".shuji.cc.cd").enabled,false);
 });
 
