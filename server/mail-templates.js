@@ -10,8 +10,6 @@ const BRAND = Object.freeze({
   siteUrl: "https://dns.lynli.me",
   support: "qingtian_boss",
   copyright: "© 2026 晴天域礼 · 专注于更好的域名服务",
-  // 平台通知邮件统一使用此官方发件人地址。
-  from: "Boss@lynli.me"
 });
 
 const VARIANTS = Object.freeze({
