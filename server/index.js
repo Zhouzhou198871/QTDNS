@@ -105,7 +105,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailboxes: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, mailQuotaReservations: {}, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [] };
+  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], announcements: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailboxes: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, mailQuotaReservations: {}, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [] };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -155,7 +155,7 @@ function createApiServer(options = {}) {
     try { state = { ...defaultState(), ...JSON.parse(await fs.readFile(dataFile,"utf8")) }; }
     catch (e) { if (e.code !== "ENOENT") throw e; }
     try { const configured=JSON.parse(await fs.readFile(pointsCatalogFile,"utf8")); if(Array.isArray(configured)) state.pointsProducts=configured.filter(x=>x&&/^[a-z0-9_-]{2,64}$/i.test(String(x.id||""))&&["claim_qualification","mail_slot","mail_capacity"].includes(x.rewardType)&&String(x.name||"").trim()&&Number(x.points)>0).map(x=>({...x,id:String(x.id),name:String(x.name).slice(0,80),category:String(x.category||"other"),points:Math.floor(Number(x.points)),rewardValue:Number(x.rewardValue||0),stock:Number.isFinite(Number(x.stock))?Math.floor(Number(x.stock)):-1,limitPerUser:Math.max(0,Math.floor(Number(x.limitPerUser||0))),enabled:x.enabled!==false,description:String(x.description||"").slice(0,240),icon:String(x.icon||"default"),sort:Number(x.sort||0)})); } catch(e) { if(e.code!=="ENOENT") throw e; await fs.mkdir(path.dirname(pointsCatalogFile),{recursive:true}); await fs.writeFile(pointsCatalogFile,JSON.stringify(DEFAULT_POINTS_PRODUCTS,null,2),{mode:0o600}); }
-    state.pointsProducts ||= DEFAULT_POINTS_PRODUCTS.map(x=>({...x})); state.pointsRedemptions ||= []; state.managedDomains ||= {}; state.claims ||= {}; state.claimKeys ||= {}; state.users ||= {}; state.authSessions ||= {}; state.authOtpCodes ||= {}; state.authOtpRequests ||= {}; state.domainGifts ||= {}; state.domainGiftKeys ||= {}; state.domainGiftLinks ||= {}; state.domainGiftLinkKeys ||= {}; state.domainTransferRecords ||= {}; state.pointsLedger ||= []; state.walletLedger ||= []; state.qualificationLedger ||= []; state.checkins ||= {}; state.inviteBindings ||= {}; state.inviteRewards ||= {}; state.reclaimedClaims ||= [];
+    state.pointsProducts ||= DEFAULT_POINTS_PRODUCTS.map(x=>({...x})); state.announcements ||= []; state.pointsRedemptions ||= []; state.managedDomains ||= {}; state.claims ||= {}; state.claimKeys ||= {}; state.users ||= {}; state.authSessions ||= {}; state.authOtpCodes ||= {}; state.authOtpRequests ||= {}; state.domainGifts ||= {}; state.domainGiftKeys ||= {}; state.domainGiftLinks ||= {}; state.domainGiftLinkKeys ||= {}; state.domainTransferRecords ||= {}; state.pointsLedger ||= []; state.walletLedger ||= []; state.qualificationLedger ||= []; state.checkins ||= {}; state.inviteBindings ||= {}; state.inviteRewards ||= {}; state.reclaimedClaims ||= [];
     let changed=false;
     if (!Array.isArray(state.subdomainPools)) { state.subdomainPools=[]; changed=true; }
     for(const suffix of poolDefaults){if(!state.subdomainPools.some(x=>x.suffix===suffix)){state.subdomainPools.push({suffix,enabled:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});changed=true;}}
@@ -684,6 +684,25 @@ function createApiServer(options = {}) {
       if (req.method==="GET" && p==="/api/v1/admin/subdomains/pools") {
         const user=await auth(req,{}); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
         return send(res,200,{pools:await read(st=>st.subdomainPools||[])});
+      }
+      if (req.method==="GET" && p==="/api/v1/admin/announcements") {
+        const admin=await auth(req,{});if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        return send(res,200,{items:await read(st=>(st.announcements||[]).slice().sort((a,b)=>String(b.updatedAt||b.createdAt||"").localeCompare(String(a.updatedAt||a.createdAt||""))))});
+      }
+      if (req.method==="POST" && p==="/api/v1/admin/announcements") {
+        const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        const title=String(b.title||"").trim(),content=String(b.content||"").trim(),type=String(b.type||"system"),status=String(b.status||"draft"),endsAt=b.endsAt?Date.parse(b.endsAt):null;
+        if(!title||title.length>80||!content||content.length>3000||!["activity","system","maintenance","reward"].includes(type)||!["draft","published"].includes(status)||(endsAt!==null&&!Number.isFinite(endsAt)))return send(res,400,{code:"ANNOUNCEMENT_INVALID"});
+        const now=new Date().toISOString(),item={id:crypto.randomUUID(),title,content,type,status,pinned:Boolean(b.pinned),createdBy:String(admin.id),createdAt:now,updatedAt:now,publishedAt:status==="published"?now:null,endsAt:endsAt===null?null:new Date(endsAt).toISOString()};
+        await mutate(st=>{st.announcements ||= [];st.announcements.push(item);st.events ||= [];st.events.push({id:crypto.randomUUID(),type:"announcement_created",actorId:String(admin.id),targetId:item.id,createdAt:now});});
+        return send(res,201,{item});
+      }
+      if (req.method==="PUT" && /^\\/api\\/v1\\/admin\\/announcements\\/[A-Za-z0-9-]+$/.test(p)) {
+        const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        const id=p.split("/").pop(),title=b.title===undefined?undefined:String(b.title||"").trim(),content=b.content===undefined?undefined:String(b.content||"").trim(),type=b.type===undefined?undefined:String(b.type),status=b.status===undefined?undefined:String(b.status);
+        if((title!==undefined&&(!title||title.length>80))||(content!==undefined&&(!content||content.length>3000))||(type!==undefined&&!["activity","system","maintenance","reward"].includes(type))||(status!==undefined&&!["draft","published","archived"].includes(status)))return send(res,400,{code:"ANNOUNCEMENT_INVALID"});
+        const item=await mutate(st=>{const x=(st.announcements||[]).find(v=>v.id===id);if(!x)return null;if(title!==undefined)x.title=title;if(content!==undefined)x.content=content;if(type!==undefined)x.type=type;if(status!==undefined){if(status==="published"&&x.status!=="published")x.publishedAt=new Date().toISOString();x.status=status;}if(b.pinned!==undefined)x.pinned=Boolean(b.pinned);if(b.endsAt!==undefined){const ms=b.endsAt?Date.parse(b.endsAt):null;if(ms!==null&&!Number.isFinite(ms))return null;x.endsAt=ms===null?null:new Date(ms).toISOString();}x.updatedAt=new Date().toISOString();st.events ||= [];st.events.push({id:crypto.randomUUID(),type:"announcement_updated",actorId:String(admin.id),targetId:id,createdAt:x.updatedAt});return x;});
+        return item?send(res,200,{item}):send(res,404,{code:"ANNOUNCEMENT_NOT_FOUND"});
       }
       if (req.method==="POST" && p==="/api/v1/admin/users/permanent-claims/grant") {
         const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
@@ -1529,6 +1548,14 @@ function createApiServer(options = {}) {
         const b=await bodyJson(req), user=await auth(req,b);
         await queueNotice(user.id,"QT DNS 通知通道测试成功。");
         return send(res,202,{queued:true});
+      }
+      if (req.method==="GET" && p==="/api/v1/public/announcements") {
+        const now=Date.now(),items=await read(st=>(st.announcements||[]).filter(x=>x.status==="published"&&(!x.publishedAt||Date.parse(x.publishedAt)<=now)&&(!x.endsAt||Date.parse(x.endsAt)>now)).slice().sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned))||String(b.publishedAt||b.createdAt||"").localeCompare(String(a.publishedAt||a.createdAt||""))).slice(0,10).map(({id,title,content,type,pinned,publishedAt,endsAt})=>({id,title,content,type,pinned,publishedAt,endsAt})));
+        return send(res,200,{items,total:items.length});
+      }
+      if (req.method==="GET" && p==="/api/v1/announcements") {
+        const user=await auth(req,{}),now=Date.now(),items=await read(st=>(st.announcements||[]).filter(x=>x.status==="published"&&(!x.publishedAt||Date.parse(x.publishedAt)<=now)&&(!x.endsAt||Date.parse(x.endsAt)>now)).slice().sort((a,b)=>Number(Boolean(b.pinned))-Number(Boolean(a.pinned))||String(b.publishedAt||b.createdAt||"").localeCompare(String(a.publishedAt||a.createdAt||""))).slice(0,50).map(({id,title,content,type,pinned,publishedAt,endsAt})=>({id,title,content,type,pinned,publishedAt,endsAt})));
+        return send(res,200,{items,total:items.length,userId:user.id});
       }
       if (req.method==="GET" && p==="/api/v1/notifications") {
         const user=await auth(req,{}), items=await read(s=>s.notifications.filter(x=>x.userId===user.id&&!/(?:VPS|VPN|托管|代理)/i.test(String(x.text||""))).map(({id,text,status,attempts,createdAt})=>({id,text,status,attempts,createdAt})));
