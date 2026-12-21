@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=86">
+<link rel="stylesheet" href="./styles.css?v=87">
 <link rel="stylesheet" href="./assets/auth-ui-tweaks.css?v=2">
 <link rel="stylesheet" href="./cloud-console.css?v=12"><link rel="stylesheet" href="./storage-console.css?v=2"><link rel="stylesheet" href="./ssl-console.css?v=1">
 <script src="https://oauth.safew.bot/js/safew-web-app.js"></script>
@@ -69,7 +69,18 @@
 </section>
 <header class="app-head" hidden><div class="head-brand"><img src="./assets/qingtian-user-avatar.webp" alt="晴天域礼"><div><b>晴天域礼</b><small>域名与云端服务平台</small></div></div></header>
 <main hidden>
-<section class="page active" id="page-home" aria-hidden="false">
+<section class="page active" id="page-home" aria-hidden="false">\n<section class="home-campaign" aria-label="精选服务与官方社群">
+  <div class="home-campaign-head"><div><span>QT DNS · DISCOVER</span><h2>发现更多服务</h2></div><div class="home-campaign-controls"><button type="button" id="campaignPrev" aria-label="上一张">‹</button><button type="button" id="campaignNext" aria-label="下一张">›</button></div></div>
+  <div class="home-campaign-track" id="homeCampaignTrack" tabindex="0">
+    <article class="campaign-card campaign-card--domain"><div class="campaign-card-copy"><span class="campaign-eyebrow">QT DNS · DOMAIN</span><h3>好域名，从这里开始</h3><p>查询、领取与管理，一站式域名服务</p><button type="button" data-service="purchase">探索域名服务 <span>↗</span></button></div><div class="campaign-art campaign-art--domain" aria-hidden="true"><i></i><b>QT</b><span>.DNS</span></div></article>
+    <article class="campaign-card campaign-card--server"><div class="campaign-card-copy"><span class="campaign-eyebrow">CLOUD · COMPUTE</span><h3>让应用稳定运行</h3><p>探索云服务器与托管服务</p><button type="button" data-service="servers">了解云服务器 <span>↗</span></button></div><div class="campaign-art campaign-art--server" aria-hidden="true"><i></i><i></i><i></i><b>01</b></div></article>
+    <article class="campaign-card campaign-card--storage"><div class="campaign-card-copy"><span class="campaign-eyebrow">CLOUD · STORAGE</span><h3>文件与数据，安心存储</h3><p>了解对象存储服务与空间管理</p><button type="button" data-service="storage">了解对象存储 <span>↗</span></button></div><div class="campaign-art campaign-art--storage" aria-hidden="true"><i></i><i></i><b>DATA</b></div></article>
+    <article class="campaign-card campaign-card--community"><div class="campaign-card-copy"><span class="campaign-eyebrow">OFFICIAL · COMMUNITY</span><h3>加入 DNS 官方交流群</h3><p>获取公告、交流使用经验</p><a href="https://sfw.bar/DNSJLQ" target="_blank" rel="noopener noreferrer">进入官方交流群 <span>↗</span></a></div><div class="campaign-art campaign-art--community" aria-hidden="true"><b>DNS</b><i></i><i></i></div></article>
+    <article class="campaign-card campaign-card--search"><div class="campaign-card-copy"><span class="campaign-eyebrow">DISCOVER · SEARCH</span><h3>爱搜万能搜索神器</h3><p>发现更多实用搜索工具</p><a href="https://sfw.bar/loveso" target="_blank" rel="noopener noreferrer">立即体验 <span>↗</span></a></div><div class="campaign-art campaign-art--search" aria-hidden="true"><b>⌕</b><i></i><i></i></div></article>
+  </div>
+  <div class="home-campaign-foot"><span>精选推荐</span><div class="campaign-dots" id="campaignDots" aria-label="轮播页码"><button type="button" aria-label="第 1 张" aria-current="true"></button><button type="button" aria-label="第 2 张"></button><button type="button" aria-label="第 3 张"></button><button type="button" aria-label="第 4 张"></button><button type="button" aria-label="第 5 张"></button></div><span>左右滑动查看更多</span></div>
+</section>
+
 <section class="home-hero" aria-label="晴天域礼域名服务">
   <div class="home-hero-copy">
     <span class="home-hero-kicker"><i></i> 域名与云端服务平台</span>
@@ -286,7 +297,7 @@
 <script src="./config.js?v=9"></script>
 <script src="./cloud-console.js?v=14"></script>
 <script src="./static-sites-dashboard.js?v=6"></script>
-<script src="./app.js?v=106"></script>
+<script src="./app.js?v=107"></script>
 <script src="./ssl-console.js?v=4"></script>
   <!-- Registration consent preview build refresh -->
 </body></html>
