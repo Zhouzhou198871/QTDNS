@@ -416,6 +416,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     $("#homeMiniappState").textContent = safeW && safeW.initData ? "账户状态正常" : "未登录";
     if (safeUser.photo_url || safeUser.photoUrl) {
       $("#homeUserAvatar").src = safeUser.photo_url || safeUser.photoUrl;
+      $("#homeBalanceAvatar").src = safeUser.photo_url || safeUser.photoUrl;
       $("#profileAvatar").src = safeUser.photo_url || safeUser.photoUrl;
     }
     $("#accountSecurityText").textContent = "账户信息仅用于安全登录与服务管理。";
@@ -441,6 +442,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
   }
 
   const hasAccountSession = () => Boolean((safeW && safeW.initData) || browserUser);
+  $("#openRechargeEntry")?.addEventListener("click", () => toast("充值入口已添加；当前网站尚未接入可验证的真实充值接口，暂不能收款。"));
   function activateBrowserUser(user) {
     if (!user || typeof user !== "object") return false;
     browserUser = user;
@@ -462,6 +464,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     const avatar = String(user.avatarUrl || "");
     if (/^https:\/\/avatars\.githubusercontent\.com\//.test(avatar)) {
       $("#homeUserAvatar").src = avatar;
+      $("#homeBalanceAvatar").src = avatar;
       $("#profileAvatar").src = avatar;
     }
     const logout = $("#logoutBrowserAccount");
@@ -929,7 +932,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
         form.addEventListener("submit",async e=>{e.preventDefault();const domain=normalizeDomain(form.elements.domain.value);if(!domain){out.textContent="请输入有效域名。";return;}btn.disabled=true;out.textContent="正在查询…";try{const r=await apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/dns-records");rows=Array.isArray(r.items)?r.items:[];out.textContent="查询完成，共 "+rows.length+" 条记录。";render();}catch(err){rows=[];out.textContent=err.message||"查询服务暂不可用，请稍后重试。";render();}finally{btn.disabled=false;}});
         filter.addEventListener("input",render);root.append(form,list);
       }else if(key==="subdomains"){
-        const poolCatalog=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"].map(x=>"."+x);
+        const poolCatalog=["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"].map(x=>"."+x);
         const cachedPools=(()=>{try{const v=JSON.parse(localStorage.getItem("qtdns-subdomain-pools-v1")||"[]");return Array.isArray(v)?v:[];}catch{return [];}})();
         let activePools=cachedPools.filter(x=>poolCatalog.includes(x));let poolsFresh=false,poolsLoading=false;
         let points=0,credits=0,membership=null,accountReady=false,checking=false,checkTimer=null,checkSeq=0,checkResult=null,claims=[],claimsLoading=false,claimSubmitting=false;
@@ -940,7 +943,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
           <section class="subpage-section"><div class="subpage-section-heading"><div><span>简单四步</span><h3>领取流程</h3></div><small>清晰 · 快捷 · 可追踪</small></div><div class="subpage-steps"><div><i>01</i><b>选择基础池</b><small>挑选域名后缀</small></div><div><i>02</i><b>输入前缀</b><small>自定义名称</small></div><div><i>03</i><b>实时校验</b><small>确认可用状态</small></div><div><i>04</i><b>确认领取</b><small>查看领取结果</small></div></div></section>
           <section class="subpage-section subpage-claim-card"><div class="subpage-section-heading"><div><span>DOMAIN CLAIM</span><h3>创建你的专属域名</h3></div><span class="subpage-live-pill"><i></i>在线校验</span></div>
             <div class="subpage-field-heading"><label>选择基础池</label><button type="button" id="refreshClaimPools" class="subpage-inline-action">刷新列表</button></div>
-            <div class="subpage-pool-grid" id="claimPoolGrid">${poolCatalog.map((suffix,i)=>`<button type="button" class="subpage-pool ${i===0?'selected':''}" data-pool="${suffix}" aria-pressed="${i===0?'true':'false'}"><span class="subpage-pool-icon">域</span><span class="subpage-pool-name">${suffix.slice(1)}</span><small data-pool-state>${activePools.includes(suffix)?'已开放':'状态同步中'}</small><b class="subpage-pool-check">✓</b></button>`).join('')}</div>
+            <div class="subpage-pool-grid" id="claimPoolGrid">${poolCatalog.map((suffix,i)=>`<button type="button" class="subpage-pool ${i===0?'selected':''}" data-pool="${suffix}" aria-pressed="${i===0?'true':'false'}"><span class="subpage-pool-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg></span><span class="subpage-pool-name">${suffix.slice(1)}</span><small data-pool-state>${activePools.includes(suffix)?'已开放':'状态同步中'}</small><b class="subpage-pool-check">✓</b></button>`).join('')}</div>
             <div class="subpage-field-heading"><label for="claimPrefixInput">设置域名前缀</label><span class="subpage-field-tip">1–63 位 · 字母、数字或连字符</span></div>
             <div class="subpage-prefix-wrap"><input id="claimPrefixInput" type="text" maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如：my-project"><button type="button" id="clearClaimPrefix" aria-label="清空前缀">清空</button></div>
             <div class="subpage-domain-preview"><small>完整域名预览</small><strong id="claimDomainPreview">选择基础池并输入前缀</strong><button type="button" id="copyClaimPreview" disabled>复制</button></div>
