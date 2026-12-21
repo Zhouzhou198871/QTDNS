@@ -767,7 +767,9 @@ function createApiServer(options = {}) {
       }
       if(p==="/api/v1/admin/redeem-codes"&&req.method==="POST"){
         const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
-        const productId=String(b.productId||""),count=Math.max(1,Math.min(100,Math.floor(Number(b.count)||1))),maxUses=Math.max(1,Math.min(100,Math.floor(Number(b.maxUses)||1))),expiresAt=b.expiresAt?new Date(b.expiresAt).toISOString():null;
+        const productId=String(b.productId||""),count=Math.max(1,Math.min(100,Math.floor(Number(b.count)||1))),maxUses=Math.max(1,Math.min(100,Math.floor(Number(b.maxUses)||1))),expiryMs=b.expiresAt?Date.parse(b.expiresAt):null;
+        if(b.expiresAt&&(!Number.isFinite(expiryMs)||expiryMs<=Date.now()))return send(res,400,{code:"PROMO_EXPIRY_INVALID"});
+        const expiresAt=expiryMs?new Date(expiryMs).toISOString():null;
         const product=await read(st=>(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).find(x=>x.id===productId)||null);
         if(!product||product.enabled===false||!["claim_qualification","mail_slot"].includes(product.rewardType))return send(res,400,{code:"PROMO_PRODUCT_UNAVAILABLE",message:"仅支持兑换当前已启用且可即时发放的站内权益商品。"});
         if(expiresAt&&(!Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.now()))return send(res,400,{code:"PROMO_EXPIRY_INVALID"});
