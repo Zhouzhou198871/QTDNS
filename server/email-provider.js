@@ -62,7 +62,7 @@ class EmailProvider {
       this.sendReady = true;
       return { queueId: String(data.id), accepted: true, rejected: [] };
     }
-    if (!this.apiBase || !this.apiKey) throw Object.assign(new Error("TRANSACTIONAL_MAIL_PROVIDER_NOT_CONFIGURED"), { status: 503 });
+    if (!this.apiBase || !this.apiKey) throw Object.assign(new Error("EMAIL_TRANSPORT_UNAVAILABLE"), { status: 503 });
     const health = await this.request("/health");
     this.sendReady = health.sendReady === true;
     if (!this.sendReady) throw Object.assign(new Error("MAIL_SEND_NOT_READY"), { status: 503 });
