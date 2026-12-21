@@ -697,7 +697,7 @@ function createApiServer(options = {}) {
         await mutate(st=>{st.announcements ||= [];st.announcements.push(item);st.events ||= [];st.events.push({id:crypto.randomUUID(),type:"announcement_created",actorId:String(admin.id),targetId:item.id,createdAt:now});});
         return send(res,201,{item});
       }
-      if (req.method==="PUT" && /^\\/api\\/v1\\/admin\\/announcements\\/[A-Za-z0-9-]+$/.test(p)) {
+      if (req.method==="PUT" && /^\/api\/v1\/admin\/announcements\/[A-Za-z0-9-]+$/.test(p)) {
         const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
         const id=p.split("/").pop(),title=b.title===undefined?undefined:String(b.title||"").trim(),content=b.content===undefined?undefined:String(b.content||"").trim(),type=b.type===undefined?undefined:String(b.type),status=b.status===undefined?undefined:String(b.status);
         if((title!==undefined&&(!title||title.length>80))||(content!==undefined&&(!content||content.length>3000))||(type!==undefined&&!["activity","system","maintenance","reward"].includes(type))||(status!==undefined&&!["draft","published","archived"].includes(status)))return send(res,400,{code:"ANNOUNCEMENT_INVALID"});
