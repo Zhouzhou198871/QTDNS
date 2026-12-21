@@ -38,7 +38,7 @@ test("persistent thumbnails are generated once, prefix ACLs and lifecycle are au
  const first=await svc.thumbnailTicket("u1","s1","objects/photo.png");assert.equal(first.available,true);assert.equal(objects.get("users/u1/s/s1/"+first.thumbnailKey).toString(),"persisted-webp");
  await svc.thumbnailTicket("u1","s1","objects/photo.png");assert.equal([...objects.keys()].filter(k=>k.endsWith(".webp")).length,1);
  const access=await svc.setPrefixAccess("u1","s1","public-read");assert.equal(access.access,"public-read");assert.equal(access.objectCount,2);
- const preview=await svc.previewTicket("u1","s1","objects/photo.png");assert.equal(preview.mode,"public-read");
+ const preview=await svc.previewTicket("u1","s1","objects/photo.png");assert.equal(preview.mode,"public-read");objects.set("users/u1/s/s1/objects/new.png",Buffer.from("new-image"));await svc.applyInheritedAccess("u1","s1","objects/new.png");assert.ok(acl.some(x=>x.key.endsWith("objects/new.png")&&x.mode==="public-read"));
  await svc.setLifecycle("u1","s1",[{prefix:"archives/",expirationDays:30}]);assert.equal(lifecycle.length,1);assert.equal(lifecycle[0].length,2);assert.equal(lifecycle[0][0].prefix,"outside-space/");assert.equal(lifecycle[0][1].prefix,"users/u1/s/s1/archives/");
  const logs=await svc.listAudit("u1","s1");assert.ok(logs.some(x=>x.action==="thumbnail"));assert.ok(logs.some(x=>x.action==="prefix-access"));assert.ok(logs.some(x=>x.action==="lifecycle"));
 });
