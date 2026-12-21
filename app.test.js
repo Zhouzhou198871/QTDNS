@@ -1,4 +1,4 @@
-test("home campaign carousel has five premium service/community cards with working destinations and no mail product cards",()=>{\n const home=html.slice(html.indexOf('id="page-home"'),html.indexOf('id="page-domains"'));\n assert.equal((home.match(/class="campaign-card /g)||[]).length,5);\n for(const id of ["purchase","servers","storage"])assert.ok(home.includes('data-service="'+id+'"'));\n assert.ok(home.includes('href="https://sfw.bar/DNSJLQ"'));assert.ok(home.includes('href="https://sfw.bar/loveso"'));\n assert.equal(home.includes('data-service="mail"'),false);assert.equal(home.includes('data-service="sending"'),false);\n assert.ok(css.includes(".home-campaign-track"));assert.ok(app.includes("campaignTimer"));\n});\n\nconst test=require("node:test");
+const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const vm=require("node:vm");
@@ -11,6 +11,14 @@ const sslCss=fs.readFileSync("ssl-console.css","utf8");
 const storageCss=fs.readFileSync("storage-console.css","utf8");
 const config=fs.readFileSync("config.js","utf8");
 const server=fs.readFileSync("server/index.js","utf8");
+test("home campaign carousel has five premium service/community cards with working destinations and no mail product cards",()=>{
+ const home=html.slice(html.indexOf('id="page-home"'),html.indexOf('id="page-domains"'));
+ assert.equal((home.match(/class="campaign-card /g)||[]).length,5);
+ for(const id of ["purchase","servers","storage"])assert.ok(home.includes('data-service="'+id+'"'));
+ assert.ok(home.includes('href="https://sfw.bar/DNSJLQ"'));assert.ok(home.includes('href="https://sfw.bar/loveso"'));
+ assert.equal(home.includes('data-service="mail"'),false);assert.equal(home.includes('data-service="sending"'),false);
+ assert.ok(css.includes(".home-campaign-track"));assert.ok(app.includes("campaignTimer"));
+});
 test("bottom navigation contains exactly four product tabs",()=>{
  const tabs=[...html.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]);
  assert.deepEqual(tabs,["home","domains","servers","me"]);
