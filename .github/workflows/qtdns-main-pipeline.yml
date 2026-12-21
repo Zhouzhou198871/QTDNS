@@ -46,7 +46,7 @@ jobs:
       - name: Verify Node.js version
         run: test "$(node --version)" = "v22.19.0"
 
-      - name: Run source and build validation
+      - name: Run npm run check
         shell: bash
         run: |
           set +e
@@ -64,23 +64,8 @@ jobs:
       - name: Test deployment dirty-file policy
         run: node --test ops/github-deploy/dirty-file-policy.test.js
 
-      - name: Run frontend tests
-        shell: bash
-        run: |
-          set +e
-          node --test app.test.js > /tmp/qtdns-frontend-tests.log 2>&1
-          result=$?
-          cat /tmp/qtdns-frontend-tests.log
-          {
-            echo "### Frontend test diagnostics"
-            echo '~~~text'
-            tail -n 240 /tmp/qtdns-frontend-tests.log
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$result"
-
   server-tests:
-    name: Server unit tests
+    name: Core unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -95,17 +80,17 @@ jobs:
         with:
           node-version: 22.19.0
 
-      - name: Run server tests
+      - name: Run npm run test:core
         shell: bash
         run: |
           set +e
-          node --test server/*.test.js > /tmp/qtdns-server-tests.log 2>&1
+          npm run test:core > /tmp/qtdns-core-tests.log 2>&1
           result=$?
-          cat /tmp/qtdns-server-tests.log
+          cat /tmp/qtdns-core-tests.log
           {
-            echo "### Server test diagnostics"
+            echo "### Core test diagnostics"
             echo '~~~text'
-            tail -n 240 /tmp/qtdns-server-tests.log
+            tail -n 240 /tmp/qtdns-core-tests.log
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$result"
