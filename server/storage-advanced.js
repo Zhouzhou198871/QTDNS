@@ -5,7 +5,7 @@ const crypto=require("node:crypto");
 const {createHash}=crypto;
 let sharp=null;try{sharp=require("sharp");}catch{}
 const MIME={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".gif":"image/gif",".webp":"image/webp",".avif":"image/avif",".svg":"image/svg+xml",".mp3":"audio/mpeg",".m4a":"audio/mp4",".aac":"audio/aac",".ogg":"audio/ogg",".wav":"audio/wav",".flac":"audio/flac",".mp4":"video/mp4",".webm":"video/webm",".mov":"video/quicktime",".mkv":"video/x-matroska",".pdf":"application/pdf",".txt":"text/plain"};
-function safeKey(value){const key=String(value||"");if(!key||key.length>512||key.startsWith("/")||key.includes("\\")||key.split("/").some(p=>!p||p==="."||p===".."))throw Object.assign(Error("INVALID_OBJECT_KEY"),{status:400});return key;}
+function safeKey(value){const key=String(value||"");if(!key||key.length>512||key.startsWith("/")||key.startsWith(".qtdns-internal/")||key.includes("\\")||key.split("/").some(p=>!p||p==="."||p===".."))throw Object.assign(Error("INVALID_OBJECT_KEY"),{status:400});return key;}
 function createStorageAdvanced({storageService,provider,stateFile="/var/lib/qtdns/qtdns-storage-audit.json",clock=()=>new Date(),thumbnailProcessor=sharp,env=process.env}={}){
  let state=null,chain=Promise.resolve();
  async function load(){if(state)return;try{state=JSON.parse(await fs.readFile(stateFile,"utf8"));}catch(e){if(e.code!=="ENOENT")throw e;state={audit:[],access:{},lifecycle:{},uploads:{},thumbnails:{}};}state.audit||=[];state.access||={};state.lifecycle||={};state.uploads||={};state.thumbnails||={};}
