@@ -209,7 +209,7 @@ test("contextual reminders appear near search, claim, checkout and points action
 
 test("dedicated subdomain page renders all six configured pools before asynchronous refresh",()=>{
  const branch=app.slice(app.indexOf('}else if(key==="subdomains"){'),app.indexOf('}else if(key==="purchase"){'));
- const pools=["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+ const pools=["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
  for(const pool of pools)assert.ok(branch.includes(pool),"missing pool "+pool);
  assert.ok(branch.indexOf('root.innerHTML=')<branch.indexOf('refreshPools();'));
  assert.ok(branch.includes('class="subpage-pool-grid"'));
@@ -829,8 +829,9 @@ test("homepage account card uses the signed-in avatar and exposes a recharge ent
 
 test("subdomain pool catalog replaces retired choices and adds the five requested aisou pools",()=>{
  for(const suffix of ["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"])assert.ok(app.includes(suffix));
- assert.ok(!app.includes('"shuji.cc.cd"'));
- assert.ok(!app.includes('"xiaochu.de5.net"'));
+ assert.ok(app.includes('const poolCatalog=["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg"'));
+ assert.ok(!app.includes('const poolCatalog=["shuji.cc.cd"'));
+ assert.ok(!app.includes('const poolCatalog=["xiaochu.de5.net"'));
  assert.ok(server.includes('"shuji.cc.cd","xiaochu.de5.net"'));
  assert.ok(server.includes('legacy.enabled=false'));
  assert.ok(app.includes('subpage-pool-icon" aria-hidden="true"><svg'));
