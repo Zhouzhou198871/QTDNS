@@ -1639,7 +1639,7 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 .recharge-amount-input{display:flex;align-items:center;gap:8px;min-height:54px;padding:0 14px;border:1px solid #cbd9ec;border-radius:13px;background:#fff}
 .recharge-amount-input:focus-within{border-color:#3979d7;box-shadow:0 0 0 3px rgba(57,121,215,.1)}
 .recharge-amount-input>span{color:#536984;font-size:18px;font-weight:800}
-.recharge-amount-input input{width:100%;min-width:0;height:50px;border:0;outline:0;background:transparent;color:#1d3556;font:700 22px/1.2 inherit}
+.recharge-amount-input input{width:100%;min-width:0;height:50px;border:0;outline:0;background:transparent;color:#1d3556;font-family:inherit;font-size:22px;font-weight:700;line-height:1.2}
 .recharge-amount-input input::placeholder{color:#a5b0bf;font-size:15px;font-weight:500}
 .recharge-amount-input input::-webkit-inner-spin-button,.recharge-amount-input input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .recharge-amount-input input[type=number]{-moz-appearance:textfield}
