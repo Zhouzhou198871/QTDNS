@@ -3,13 +3,14 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {createTransactionalMailService}=require('./transactional-mail');
 
-function harness({transport,code='123456',start='2026-12-21T00:00:00.000Z'}={}){
+function harness({transport,from="notifications@example.com",code='123456',start='2026-12-21T00:00:00.000Z'}={}){
  const state={userEmails:{},emailBindingChallenges:{},emailDeliveryLogs:[]};
  let current=new Date(start);
  const service=createTransactionalMailService({
   read:async fn=>fn(state),
   mutate:async fn=>fn(state),
   transport,
+  from,
   codeGenerator:()=>code,
   clock:()=>new Date(current)
  });
@@ -21,7 +22,7 @@ test('verified email binding sends a one-time code, verifies it and records acce
  const h=harness({transport:{send:async m=>{sent.push(m);return {accepted:true,queueId:'queue-1'};}}});
  const sentCode=await h.service.sendCode('user-1','User@example.com');
  assert.equal(sentCode.sent,true);assert.equal(sentCode.deliveryStatus,'accepted');
- assert.equal(sent[0].from,'Boss@lynli.me');assert.equal(sent[0].to,'user@example.com');
+ assert.equal(sent[0].from,'notifications@example.com');assert.equal(sent[0].to,'user@example.com');
  assert.match(sent[0].html,/123456/);
  assert.match(sent[0].html,/qtdns-bot-avatar\.svg/);
  await assert.rejects(()=>h.service.verifyCode('user-1','user@example.com','000000'),e=>e.code==='EMAIL_CODE_INVALID');
