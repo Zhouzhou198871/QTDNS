@@ -49,6 +49,9 @@ jobs:
       - name: Run source and build validation
         run: npm run build
 
+      - name: Test deployment dirty-file policy
+        run: node --test ops/github-deploy/dirty-file-policy.test.js
+
       - name: Run frontend tests
         run: node --test app.test.js
 
