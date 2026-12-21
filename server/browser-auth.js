@@ -2,7 +2,6 @@
 
 const crypto = require("node:crypto");
 const net = require("node:net");
-const { BRAND } = require("./mail-templates");
 
 const SESSION_COOKIE = "qtdns_web_session";
 const OAUTH_STATE_COOKIE = "qtdns_oauth_state";
@@ -49,7 +48,7 @@ function createBrowserAuth({ env, fetchImpl, transactionalMail, read, mutate }) 
   const isProduction = env.NODE_ENV !== "development" && env.NODE_ENV !== "test";
   const secureCookie = String(env.QTDNS_AUTH_COOKIE_SECURE || (isProduction ? "true" : "false")) !== "false";
   const cookieSecure = secureCookie ? "; Secure" : "";
-  const emailFrom = String(env.QTDNS_AUTH_EMAIL_FROM || BRAND.from);
+  const emailFrom = String(env.QTDNS_AUTH_EMAIL_FROM || "");
   const emailConfigured = Boolean(authSecretReady && transactionalMail && typeof transactionalMail.sendAuthCode === "function" && normalizedEmail(emailFrom));
   async function emailTransportReady() {
     if (!emailConfigured) return false;
