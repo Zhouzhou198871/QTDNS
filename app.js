@@ -615,19 +615,40 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
   }
 
 
-  $("#refreshHomeNotices")?.addEventListener("click", async () => {
-    const target = $("#homeNoticeList");
-    target.innerHTML = '<div class="empty-card"><b>正在刷新提醒…</b></div>';
+  const announcementTypeLabels = { activity:"活动", system:"系统", maintenance:"维护", reward:"奖励" };
+  function appendAnnouncementCards(target, items) {
+    for (const item of items) {
+      const card=document.createElement("article");card.className="commerce-status";
+      const title=document.createElement("b");title.textContent=(item.pinned?"置顶 · ":"")+(announcementTypeLabels[item.type]||"公告")+" · "+String(item.title||"平台公告");
+      const detail=document.createElement("p");detail.textContent=String(item.content||"");
+      const meta=document.createElement("small");meta.textContent=item.publishedAt?new Date(item.publishedAt).toLocaleString():"";
+      card.append(title,detail);if(meta.textContent)card.append(meta);target.append(card);
+    }
+  }
+  async function loadAnnouncements() {
+    const target=$("#myAnnouncementList");if(!target)return;
+    target.replaceChildren();const loading=document.createElement("p");loading.textContent="正在读取公告…";target.append(loading);
     try {
-      const data = await apiRequest("/api/v1/notifications");
-      const items = Array.isArray(data.notifications) ? data.notifications : Array.isArray(data.items) ? data.items : [];
+      const data=await apiRequest("/api/v1/public/announcements"),items=Array.isArray(data.items)?data.items:[];
       target.replaceChildren();
-      if (!items.length) { const empty=document.createElement("div"); empty.className="empty-card"; empty.textContent="暂无消息"; target.append(empty); }
-      for (const item of items) { const card=document.createElement("div"); card.className="commerce-status"; const title=document.createElement("b"); title.textContent=item.title || item.type || "服务提醒"; const detail=document.createElement("p"); detail.textContent=item.message || item.text || item.status || "状态已更新"; card.append(title,detail); target.append(card); }
-    } catch (error) { target.replaceChildren(); const empty=document.createElement("div"); empty.className="empty-card"; const message=document.createElement("p"); message.textContent=error.message || "服务暂时不可用"; const retry=document.createElement("button"); retry.type="button"; retry.textContent="重试"; retry.addEventListener("click",()=>$("#refreshHomeNotices").click()); empty.append("提醒暂不可用",message,retry); target.append(empty); }
+      if(!items.length){const empty=document.createElement("p");empty.textContent="暂无公告";target.append(empty);return;}
+      appendAnnouncementCards(target,items);
+    } catch(error) {target.replaceChildren();const empty=document.createElement("p");empty.textContent="公告暂不可用，请稍后刷新。";target.append(empty);}
+  }
+  $("#refreshAnnouncements")?.addEventListener("click",loadAnnouncements);
+  $("#refreshHomeNotices")?.addEventListener("click", async () => {
+    const target=$("#homeNoticeList");target.replaceChildren();const loading=document.createElement("div");loading.className="empty-card";loading.textContent="正在刷新提醒…";target.append(loading);
+    const [announcementResult,notificationResult]=await Promise.allSettled([apiRequest("/api/v1/public/announcements"),apiRequest("/api/v1/notifications")]);
+    target.replaceChildren();
+    const announcements=announcementResult.status==="fulfilled"&&Array.isArray(announcementResult.value.items)?announcementResult.value.items:[];
+    const notifications=notificationResult.status==="fulfilled"?(Array.isArray(notificationResult.value.notifications)?notificationResult.value.notifications:Array.isArray(notificationResult.value.items)?notificationResult.value.items:[]):[];
+    appendAnnouncementCards(target,announcements.slice(0,3));
+    for(const item of notifications){const card=document.createElement("div");card.className="commerce-status";const title=document.createElement("b");title.textContent=item.title||item.type||"服务提醒";const detail=document.createElement("p");detail.textContent=item.message||item.text||item.status||"状态已更新";card.append(title,detail);target.append(card);}
+    if(!announcements.length&&!notifications.length){const empty=document.createElement("div");empty.className="empty-card";empty.textContent=announcementResult.status==="rejected"?"提醒暂不可用":"暂无公告或消息";target.append(empty);}
   });
   $("#openSupportTicket")?.addEventListener("click",()=>toast("请通过官方交流群联系平台客服"));
 
+  loadAnnouncements();
   $("#refreshHomeNotices")?.click();
   $("#copyUserId").addEventListener("click", async () => {
     const userId = safeUser?.id ?? browserUser?.id;
