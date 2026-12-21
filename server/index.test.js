@@ -1107,8 +1107,6 @@ test("automation service pages return user-scoped real records and remain pendin
   st.managed.certificates["cert-2"]={id:"cert-2",userId:"user-2",domain:"two.example.com",status:"active"};
   st.managed.instances["site-1"]={id:"site-1",userId:"user-1",domain:"site.example.com",status:"pending"};
   st.managed.monitors["monitor-1"]={id:"monitor-1",userId:"user-1",domain:"watch.example.com",status:"pending"};
-  st.emailSendRecords={"send-1":{id:"send-1",userId:"user-1",recipient:"masked@example.com",status:"succeeded",summary:"测试发送已完成",createdAt:"2026-12-02T00:00:00.000Z"}};
-  st.mailQuotaReservations={"user-1:mail-quota:test":{id:"quota-1",userId:"user-1",kind:"capacity_upgrade",status:"committed",totalPoints:500,createdAt:"2026-12-03T00:00:00.000Z",updatedAt:"2026-12-03T00:00:00.000Z",capacityExpiresAt:"2027-01-02T00:00:00.000Z"}};
   st.pointsRedemptions.push({id:"points-1",userId:"user-1",productId:"domain-90",productName:"域名时长 · 90 天",pointsSpent:300,status:"succeeded",rewardSummary:"90 天域名领取资格已发放",createdAt:"2026-12-04T00:00:00.000Z"});
  });
  const siteResponse=await request("/api/v1/sites",json("POST",{html:"<h1>actual site</h1>"})),siteItem=(await siteResponse.json()).site;
@@ -1187,9 +1185,8 @@ test("static-site dashboard APIs expose capabilities, upload real HTML and scope
 
 test("SafeW users can bind a verified notification email and receive event-based delivery records",async t=>{
  const sent=[];
- const emailProvider={ready:true,mock:false,mode:"http_mail_api",request:async(path,method,payload)=>{assert.equal(path,"/send");assert.equal(method,"POST");sent.push(payload);return {success:true,messageId:"mail-queue-"+sent.length};}};
  const provider={mode:"REAL",getDomainInfo:async()=>({data:{expiresAt:new Date(Date.now()+5*86400000).toISOString()}})};
- const {request,server}=await setup(t,{emailProvider,provider});
+ const {request,server}=await setup(t,{hostedMailTransport:{status:async()=>({ready:true}),send:async payload=>{sent.push(payload);return {accepted:true,queueId:"mail-queue-"+sent.length};}},provider});
  const sendCode=await request("/api/v1/account/email/bind-code",json("POST",{email:"member@gmail.com"}));
  assert.equal(sendCode.status,200);const sendData=await sendCode.json();assert.equal(sendData.deliveryStatus,"accepted");
  assert.equal(sent[0].from,"Boss@lynli.me");assert.equal(sent[0].to,"member@gmail.com");
