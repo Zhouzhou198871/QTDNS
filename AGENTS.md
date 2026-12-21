@@ -64,3 +64,12 @@ Use the narrowest relevant test while iterating, then run the complete affected 
 - Do not change production secrets or `/opt/qtdns/.env` from a source-code task.
 - Keep `ENABLE_REAL_PURCHASE=false` and `ENABLE_REAL_DNS_WRITE=false` in examples and tests unless a specifically authorized task says otherwise.
 - Document manual acceptance still required for real S3 behavior, thumbnail persistence, media casting, email delivery, and real monitoring notifications.
+
+
+## 2026-12-21: home promotions, account center and developer gateway
+- Homepage promotions are initialized by `assets/home-promotions.js`; it owns the five-slide carousel and routes the first three slides to existing service views and the last two to the official SafeW group/search links.
+- Account profile controls are initialized by `assets/account-profile.js`; styling is in `assets/account-profile.css`. Backend profile, avatar, password and account-closure routes are in `server/index.js` under `/api/v1/account/profile*`, `/api/v1/account/password/change`, and `/api/v1/account/delete`.
+- The developer center is initialized by `assets/developer-console.js`; API key authorization logic is isolated in `server/developer-api.js`. Gateway routes are `GET /api/gateway/v1/me|domains|servers|storage`; scopes are derived from currently active owned resources.
+- Campaign redemption UI is `assets/redeem-code.js`; user redemption is `POST /api/v1/redeem-codes/redeem`; admin batch generation is `POST /api/v1/admin/redeem-codes`. Only currently enabled instant-grant points products are eligible.
+- Recharge UI is `assets/recharge-center.css` plus the recharge dialog in `index.html`. Alipay is displayed as CNY; USDT and PayPal as USD. Do not enable order creation until real provider adapters and signed server callbacks exist in `server/payment.js`.
+- Public UI must not expose provider names or internal diagnostics. Keep the four bottom tabs unchanged; new pages are registered in the `pages` array in `app.js`.
