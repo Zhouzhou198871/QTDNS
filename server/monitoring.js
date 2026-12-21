@@ -187,7 +187,7 @@ function createMonitorManager({
     } else {
       target = normalizeTarget(url);
       if (monitorType === "ssl" && target.protocol !== "https:") throw Error("MONITOR_SSL_REQUIRES_HTTPS");
-      resolved = await lookup(target.hostname);
+      if (!["dns", "domain"].includes(monitorType)) resolved = await lookup(target.hostname);
     }
     const displayTarget = target ? target.toString() : "resource://" + monitorType + "/" + encodeURIComponent(resourceId);
     const now = new Date().toISOString();
@@ -278,8 +278,9 @@ function createMonitorManager({
     } else {
       const target = normalizeTarget(item.url);
       let addresses;
-      try { addresses = await lookup(target.hostname); }
-      catch (e) { result.error = e.message === "MONITOR_TARGET_BLOCKED" ? "TARGET_BLOCKED" : "DNS_LOOKUP_FAILED"; }
+      if (item.monitorType === "domain") addresses = [];
+      else { try { addresses = await lookup(target.hostname); }
+      catch (e) { result.error = e.message === "MONITOR_TARGET_BLOCKED" ? "TARGET_BLOCKED" : "DNS_LOOKUP_FAILED"; } }
       if (addresses) {
       if (item.monitorType === "http") {
         try {
