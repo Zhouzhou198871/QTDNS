@@ -1,8 +1,8 @@
-/* QT DNS asset build: 2026.12.21-storage-monitoring-integration1 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-monitoring-integration1";
+/* QT DNS asset build: 2026.12.21-home-promotions-account-developer1 */
+window.__QTDNS_ASSET_BUILD__ = "2026.12.21-home-promotions-account-developer1";
 (() => {
   const $ = (selector) => document.querySelector(selector);
-  const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai"];
+  const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "sending", "monitoring", "ai", "developer", "redeem"];
   const toast = (message) => {
     const element = $("#toast");
     element.textContent = message;
@@ -242,7 +242,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-monitoring-integration1";
       }
       browserEmailProviderReady = Boolean(session.providers?.email);
       updateBrowserRegisterSubmit();
-      if (codeHostLogin) codeHostLogin.hidden = !session.providers?.codeHost;
+      if (codeHostLogin) { codeHostLogin.hidden = false; codeHostLogin.dataset.ready = String(Boolean(session.providers?.codeHost)); codeHostLogin.setAttribute("aria-disabled", String(!session.providers?.codeHost)); }
       if (sendRecoveryCode) { sendRecoveryCode.disabled = !session.providers?.passwordReset; sendRecoveryCode.dataset.ready = String(Boolean(session.providers?.passwordReset)); }
       const providersReady = Boolean(session.providers?.email || session.providers?.codeHost);
       if (providersReady) setBrowserAuthStatus("");
@@ -584,7 +584,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-storage-monitoring-integration1";
   $("#redeem90")?.addEventListener("click",e=>redeemPoints(90,e.currentTarget));
   $("#redeem180")?.addEventListener("click",e=>redeemPoints(180,e.currentTarget));
   $("#copyInviteCode")?.addEventListener("click",async()=>{if(!inviteCode){await loadBenefits();}if(!inviteCode){toast("暂时无法读取邀请编号");return;}try{await navigator.clipboard.writeText(inviteCode);toast("邀请编号已复制");}catch{toast("复制失败，请稍后重试");}});
-  async function openOfficialGroup(event){event?.preventDefault?.();let url="";try{const config=await apiRequest("/api/v1/public/config");url=String(config.officialGroupUrl||"").trim();if(!/^https:\/\/sfw\.bar\/\+[A-Za-z0-9_-]+$/i.test(url)){toast("打开失败，请稍后重试");return;}if(safeW&&typeof safeW.openSafeWLink==="function"){try{const result=safeW.openSafeWLink(url);if(result&&typeof result.then==="function")await result;return;}catch(error){notifySdkError("group navigation",error);}}try{await navigator.clipboard.writeText(url);toast("群链接已复制");}catch{toast("打开失败，请稍后重试");}}catch(error){notifySdkError("group navigation",error);toast("打开失败，请稍后重试");}}
+  async function openOfficialGroup(event){event?.preventDefault?.();let url="";try{const config=await apiRequest("/api/v1/public/config");url=String(config.officialGroupUrl||"").trim();if(!/^https:\/\/sfw\.bar\/(?:\+[A-Za-z0-9_-]+|DNSJLQ)$/i.test(url)){toast("打开失败，请稍后重试");return;}if(safeW&&typeof safeW.openSafeWLink==="function"){try{const result=safeW.openSafeWLink(url);if(result&&typeof result.then==="function")await result;return;}catch(error){notifySdkError("group navigation",error);}}try{await navigator.clipboard.writeText(url);toast("群链接已复制");}catch{toast("打开失败，请稍后重试");}}catch(error){notifySdkError("group navigation",error);toast("打开失败，请稍后重试");}}
   $("#officialCheckinLink")?.addEventListener("click",openOfficialGroup);
   
   $("#bindInvite")?.addEventListener("click",async()=>{const button=$("#bindInvite"),code=$("#inviteBindCode").value.trim();if(!/^\d{4,20}$/.test(code)){$("#benefitsStatus").textContent="邀请编号需为 4–20 位数字。";return;}button.disabled=true;button.textContent="绑定中…";try{const result=await apiRequest("/api/v1/invites/bind",{method:"POST",body:{code}});$("#benefitsStatus").textContent=result.binding?.status==="risk_review"?"邀请关系已记录，因风控规则进入人工复核。":"邀请关系已永久绑定；完成群内签到后计入有效邀请。";$("#inviteBindCode").value="";}catch(error){$("#benefitsStatus").textContent=error.message||"邀请绑定失败。";}finally{button.disabled=false;button.textContent="绑定邀请关系";}});

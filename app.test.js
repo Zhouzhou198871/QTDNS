@@ -583,7 +583,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=108'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=109'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -694,7 +694,7 @@ test("self-hosted mail console exposes quota, DNS, online send, API and transpar
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
  for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
  for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=87"));assert.ok(html.includes("app.js?v=108"));assert.ok(app.includes("2026.12.21-storage-monitoring-integration1"));
+ assert.ok(html.includes("styles.css?v=87"));assert.ok(html.includes("app.js?v=109"));assert.ok(app.includes("2026.12.21-home-promotions-account-developer1"));
 });
 
 test("login portal provides a dedicated password recovery page and one-click account entry without image captcha",()=>{
@@ -873,7 +873,47 @@ test("permanent subdomain claims use a separate credit ledger and never expire",
 test("object storage and host monitoring assets are loaded in dependency order",()=>{
  const html=fs.readFileSync("index.html","utf8");
  for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","assets/storage-cast.js?v=1","assets/storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
- assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=108"));
- assert.ok(html.indexOf("app.js?v=108")<html.indexOf("assets/storage-cast.js?v=1"));
+ assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=109"));
+ assert.ok(html.indexOf("app.js?v=109")<html.indexOf("assets/storage-cast.js?v=1"));
  assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
+});
+
+
+test("homepage promotions expose five destinations including direct SafeW community links",()=>{
+ const promo=fs.readFileSync("assets/home-promotions.js","utf8");
+ for(const text of ["好域名 触手可及","高性能云服务器","对象存储","DNS 官方交流群","爱搜 🔍 万能搜索神器","https://sfw.bar/DNSJLQ","https://sfw.bar/loveso"])assert.ok(promo.includes(text));
+ assert.ok(html.includes('src="./assets/home-promotions.js?v=1"'));
+});
+test("developer center and campaign redemption pages are reachable from the homepage",()=>{
+ assert.ok(html.includes('id="page-developer"'));assert.ok(html.includes('id="page-redeem"'));
+ assert.ok(html.includes('data-go="developer"'));assert.ok(html.includes('data-go="redeem"'));
+ assert.ok(app.includes('"developer", "redeem"'));
+ assert.ok(html.includes('id="developerContent"'));assert.ok(html.includes('id="redeemCodeForm"'));
+});
+test("account profile controls expose avatar picker, nickname, password, logout and deletion",()=>{
+ const profile=fs.readFileSync("assets/account-profile.js","utf8");
+ for(const text of ["chooseAccountAvatar","accountAvatarFile","accountNickname","saveAccountNickname","openChangeAccountPassword","logoutCurrentAccount","deleteCurrentAccount","/api/v1/account/profile/avatar","/api/v1/account/password/change","/api/v1/account/delete"])assert.ok(profile.includes(text));
+ assert.ok(html.includes('src="./assets/account-profile.js?v=1"'));
+});
+test("GitHub OAuth remains visible while its actual provider readiness is reported",()=>{
+ assert.ok(app.includes('codeHostLogin.hidden = false'));
+ assert.ok(app.includes('codeHostLogin.dataset.ready = String(Boolean(session.providers?.codeHost))'));
+ assert.ok(html.includes('aria-label="使用 GitHub 授权登录"'));
+});
+test("developer API and campaign redemption are wired to authenticated backend routes",()=>{
+ const serverSource=fs.readFileSync("server/index.js","utf8");
+ for(const route of ["/api/v1/developer/catalog","/api/v1/developer/keys","/api/v1/admin/redeem-codes","/api/v1/redeem-codes/redeem"])assert.ok(serverSource.includes(route));assert.ok(serverSource.includes("developerApi.authenticate"));
+ assert.ok(fs.existsSync("docs/developer-api.md"));
+});
+
+
+test("recharge UI separates Alipay CNY from USDT and PayPal USD without faking live payments",()=>{
+ for(const text of ["支付宝充值","CNY · 人民币付款","USDT 充值","USD · 稳定币计价","PayPal 充值","USD · 美元付款","统一使用 USD 结算","暂不创建支付订单"])assert.ok(html.includes(text));
+ assert.match(html,/<button type="button" class="recharge-submit" id="submitRecharge" disabled>/);
+});
+test("official DNS group link is directly supported by public configuration and mini-app navigation",()=>{
+ const serverSource=fs.readFileSync("server/index.js","utf8");
+ assert.ok(serverSource.includes("https://sfw.bar/DNSJLQ"));
+ assert.ok(serverSource.includes("|DNSJLQ"));
+ assert.ok(app.includes("DNSJLQ"));
 });

@@ -1474,3 +1474,40 @@ test("permanent subdomain claims consume a separate admin-granted credit and hav
   const replay=await request("/api/v1/subdomains/claims",json("POST",{domain:"forever.lynli.me",claimToken:token,duration:"permanent"},{"Idempotency-Key":"permanent-domain-claim-0001"}));
   assert.equal(replay.status,200);assert.equal((await replay.json()).claim.isPermanent,true);
 });
+
+
+test("account profile supports validated nickname and avatar updates",async t=>{
+ const {request}=await setup(t);
+ const before=await request("/api/v1/account/profile");assert.equal(before.status,200);assert.equal((await before.json()).profile.name,"Test");
+ const renamed=await request("/api/v1/account/profile",json("PATCH",{name:"晴天测试用户"}));assert.equal(renamed.status,200);assert.equal((await renamed.json()).profile.name,"晴天测试用户");
+ const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),Buffer.alloc(80)]).toString("base64");
+ const avatar=await request("/api/v1/account/profile/avatar",json("POST",{dataUrl:"data:image/png;base64,"+png}));assert.equal(avatar.status,200);assert.equal((await avatar.json()).saved,true);
+ const invalid=await request("/api/v1/account/profile/avatar",json("POST",{dataUrl:"data:image/svg+xml;base64,PHN2Zz4="}));assert.equal(invalid.status,400);
+});
+test("browser account password change rechecks current password and account deletion revokes access",async t=>{
+ const {request,server}=await setup(t,{authUser:req=>({id:"user-1",name:"Test",browserAuth:true,authProvider:"email"})});
+ const salt="fixed-account-password-salt",password="CurrentPass123";
+ const digest=await new Promise((resolve,reject)=>crypto.scrypt(password,salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+ await server.locals.mutate(st=>{st.users["user-1"]={userId:"user-1",accountStatus:"active",email:"member@example.com",passwordSalt:salt,passwordHash:digest};});
+ const wrong=await request("/api/v1/account/password/change",json("POST",{currentPassword:"wrong",newPassword:"NewPassword123"}));assert.equal(wrong.status,403);
+ const changed=await request("/api/v1/account/password/change",json("POST",{currentPassword:password,newPassword:"NewPassword123"}));assert.equal(changed.status,200);
+ const deleted=await request("/api/v1/account/delete",json("POST",{confirmation:"DELETE",password:"NewPassword123"}));assert.equal(deleted.status,200);assert.equal((await deleted.json()).closed,true);
+ const blocked=await request("/api/v1/account/profile");assert.equal(blocked.status,403);
+});
+test("campaign redemption codes grant an enabled existing site product once",async t=>{
+ const {request,server}=await setup(t,{authUser:req=>({id:String(req.headers["x-test-user"]||"user-1"),isAdmin:String(req.headers["x-test-user"]||"")==="admin"})});
+ const created=await request("/api/v1/admin/redeem-codes",json("POST",{productId:"domain-90",count:1,maxUses:1},{"x-test-user":"admin"}));assert.equal(created.status,201);
+ const code=(await created.json()).codes[0];assert.match(code,/^[A-F0-9]{16}$/);
+ const redeemed=await request("/api/v1/redeem-codes/redeem",json("POST",{code}));assert.equal(redeemed.status,200);assert.equal((await redeemed.json()).item.rewardSummary,"90 天域名领取资格已发放");
+ const duplicate=await request("/api/v1/redeem-codes/redeem",json("POST",{code}));assert.equal(duplicate.status,400);assert.equal((await duplicate.json()).code,"PROMO_CODE_EXHAUSTED");
+});
+test("developer gateway keys are limited to owned products and can be revoked",async t=>{
+ const {request,server}=await setup(t);
+ await server.locals.mutate(st=>{st.claims["api-test.lynli.me"]={userId:"user-1",status:"active",createdAt:new Date().toISOString()};});
+ const catalog=await request("/api/v1/developer/catalog");assert.equal(catalog.status,200);assert.deepEqual((await catalog.json()).scopes,["domains:read"]);
+ const created=await request("/api/v1/developer/keys",json("POST",{name:"integration",scopes:["domains:read"]}));assert.equal(created.status,201);
+ const key=(await created.json()).key;assert.match(key.token,/^qtdns_live_/);
+ const gateway=await request("/api/gateway/v1/domains",{headers:{authorization:"Bearer "+key.token}});assert.equal(gateway.status,200);assert.equal((await gateway.json()).items[0].domain,"api-test.lynli.me");
+ const revoked=await request("/api/v1/developer/keys/"+key.id,{method:"DELETE"});assert.equal(revoked.status,200);
+ const denied=await request("/api/gateway/v1/domains",{headers:{authorization:"Bearer "+key.token}});assert.equal(denied.status,401);
+});
