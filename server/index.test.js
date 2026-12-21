@@ -1460,3 +1460,25 @@ test("permanent subdomain claims consume a separate admin-granted credit and hav
   const replay=await request("/api/v1/subdomains/claims",json("POST",{domain:"forever.lynli.me",claimToken:token,duration:"permanent"},{"Idempotency-Key":"permanent-domain-claim-0001"}));
   assert.equal(replay.status,200);assert.equal((await replay.json()).claim.isPermanent,true);
 });
+
+
+test("announcements are public, concise, pinned first, expiring, and admin-managed",async t=>{
+ const {request}=await setup(t,{env:{QTDNS_ADMIN_IDS:"admin-user"}});
+ const denied=await request("/api/v1/admin/announcements",{method:"POST",body:JSON.stringify({title:"测试",content:"内容",status:"published"})});
+ assert.equal(denied.status,403);
+ const admin={ "x-test-user":"admin-user" };
+ const draft=await request("/api/v1/admin/announcements",{method:"POST",headers:admin,body:JSON.stringify({title:"草稿",content:"不应公开",type:"system",status:"draft"})});
+ assert.equal(draft.status,201);
+ const first=await request("/api/v1/admin/announcements",{method:"POST",headers:admin,body:JSON.stringify({title:"普通公告",content:"简短公告内容",type:"activity",status:"published"})});
+ assert.equal(first.status,201);
+ const pinned=await request("/api/v1/admin/announcements",{method:"POST",headers:admin,body:JSON.stringify({title:"重要公告",content:"置顶内容",type:"maintenance",status:"published",pinned:true})});
+ assert.equal(pinned.status,201);
+ const expired=await request("/api/v1/admin/announcements",{method:"POST",headers:admin,body:JSON.stringify({title:"过期公告",content:"不显示",type:"reward",status:"published",endsAt:"2020-01-01T00:00:00.000Z"})});
+ assert.equal(expired.status,201);
+ const publicList=await request("/api/v1/public/announcements"),data=await publicList.json();
+ assert.equal(publicList.status,200);assert.equal(data.total,2);assert.equal(data.items[0].title,"重要公告");assert.equal(data.items[1].title,"普通公告");
+ const updated=await request("/api/v1/admin/announcements/"+pinned.json().then(x=>x.item.id),{method:"PUT",headers:admin,body:JSON.stringify({status:"archived"})});
+ assert.equal(updated.status,200);
+ const after=await (await request("/api/v1/announcements")).json();
+ assert.equal(after.total,1);assert.equal(after.items[0].title,"普通公告");
+});
