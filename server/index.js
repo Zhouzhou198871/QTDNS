@@ -28,7 +28,7 @@ const GROUPS = [
   { id: 10000981331, key:"qingtian", name: "DNS免费领取交流群", url: "" }
 ];
 const ADMIN_ID = "14051706";
-const DEFAULT_SUBDOMAIN_POOLS = ["shuji.cc.cd","xiaochu.de5.net","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
+const DEFAULT_SUBDOMAIN_POOLS = ["aisou.ccwu.cc","aisou.cc.cd","aisou.us.ci","aisou.bot.cd","aisou.new.tg","lynli.kz.ci","mtproxy.de5.net","socks5.kz.ci","lynli.de5.net"];
 const DEFAULT_POINTS_PRODUCTS = [
   {id:"domain-90",name:"域名时长 · 90 天",category:"domain_duration",points:300,rewardType:"claim_qualification",rewardValue:90,stock:-1,limitPerUser:0,enabled:true,icon:"calendar-90",description:"兑换 1 次 90 天域名领取资格。",sort:10},
   {id:"domain-180",name:"域名时长 · 180 天",category:"domain_duration",points:500,rewardType:"claim_qualification",rewardValue:180,stock:-1,limitPerUser:0,enabled:true,icon:"calendar-180",description:"兑换 1 次 180 天域名领取资格。",sort:20},
@@ -142,7 +142,7 @@ function createApiServer(options = {}) {
   const configuredGroupIds = String(env.QTDNS_VERIFY_CHAT_IDS || "").split(",").map(x=>x.trim()).filter(Boolean);
   const groups = GROUPS.map((g,i)=>({...g,id:/^-?\d+$/.test(configuredGroupIds[i]||"")?Number(configuredGroupIds[i]):g.id}));
   const configuredPools = (options.freeSubdomainSuffixes || String(env.QTDNS_FREE_DOMAIN_SUFFIXES || DEFAULT_SUBDOMAIN_POOLS.join(",")).split(",")).map(x=>normalizeSuffix(x));
-  const poolDefaults = [...new Set(configuredPools.filter(Boolean))];
+  const poolDefaults = [...new Set([...configuredPools,...DEFAULT_SUBDOMAIN_POOLS].filter(Boolean))];
   const botToken = env.QTDNS_BOT_TOKEN || env.BOT_TOKEN || env.SAFEW_BOT_TOKEN || "";
   const webhookSecret = env.QTDNS_WEBHOOK_SECRET || (botToken ? crypto.createHmac("sha256",botToken).update("qtdns-webhook-v1").digest("hex") : "");
   const apiBase = String(env.SAFEW_API_BASE || "https://api.safew.im").replace(/\/+$/,"");
@@ -159,6 +159,7 @@ function createApiServer(options = {}) {
     let changed=false;
     if (!Array.isArray(state.subdomainPools)) { state.subdomainPools=[]; changed=true; }
     for(const suffix of poolDefaults){if(!state.subdomainPools.some(x=>x.suffix===suffix)){state.subdomainPools.push({suffix,enabled:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});changed=true;}}
+    for(const suffix of ["shuji.cc.cd","xiaochu.de5.net"]){const legacy=state.subdomainPools.find(x=>normalizeSuffix(x.suffix)===suffix);if(legacy&&legacy.enabled!==false){legacy.enabled=false;legacy.updatedAt=new Date().toISOString();changed=true;}}
     for(const [userId,user] of Object.entries(state.users)){const key="migration-opening:"+userId;if(Number(user.claimCredits||0)>0&&!state.qualificationLedger.some(x=>x.key===key)){state.qualificationLedger.push({id:crypto.randomUUID(),key,userId,amount:Number(user.claimCredits),reason:"legacy_qualification_balance",createdAt:new Date().toISOString()});changed=true;}}
     for (const [domain,item] of Object.entries(state.managedDomains)) if (item && item.source === "admin_preseed") { delete state.managedDomains[domain]; changed=true; }
     for (const [domain,item] of Object.entries(state.claims)) if (item && item.source === "admin_preseed") { delete state.claims[domain]; changed=true; }
@@ -1207,7 +1208,7 @@ function createApiServer(options = {}) {
           s.claimTokens ||= {};
           if(!(s.subdomainPools||[]).some(x=>x.suffix===suffix&&x.enabled))return {poolDisabled:true};
           const old=s.claimKeys[key]; if(old) return old.userId===user.id?{...s.claims[old.domain],replayed:true}:{conflict:true};
-          if(s.claims[domain]) return {exists:true};
+          if(s.claims[domain]||s.managedDomains[domain]) return {exists:true};
           const claimToken=String(b.claimToken||"");
           const tokenState=s.claimTokens[claimToken];
           if(!tokenState || tokenState.userId!==user.id || tokenState.used || tokenState.expiresAt<Date.now()) return {invalidToken:true};
