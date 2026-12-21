@@ -26,7 +26,7 @@ function fixture() {
     send: async payload => { delivered = payload; return { accepted: true, queueId: "QAUTH-TEST-1" }; }
   } });
   const auth = createBrowserAuth({
-    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
     transactionalMail, read, mutate
   });
