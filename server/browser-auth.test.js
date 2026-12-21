@@ -37,9 +37,9 @@ function fixture() {
     read: fn => fn(state),
     mutate: fn => fn(state)
   });
-  const call = async (method, path, body, cookie = "") => {
+  const call = async (method, path, body, cookie = "", headers = {}) => {
     const res = response();
-    const req = { method, headers: { cookie }, socket: { remoteAddress: "127.0.0.1" } };
+    const req = { method, headers: { cookie, ...headers }, socket: { remoteAddress: "127.0.0.1" } };
     await auth.handle(req, res, new URL("https://example.test" + path), async () => body || {});
     return res;
   };
@@ -157,4 +157,36 @@ test("auth session reports email unavailable when mailService has no verified se
   await auth.handle({ method: "GET", headers: {}, socket: { remoteAddress: "127.0.0.1" } }, res, new URL("https://example.test/api/v1/auth/session"), async () => ({}));
   assert.equal(JSON.parse(res.body).providers.email, false);
   assert.equal(JSON.parse(res.body).providers.passwordReset, false);
+});
+
+
+test("browser login sessions record device metadata and support revoking other and current sessions", async () => {
+  const f = fixture();
+  await f.call("POST", "/api/v1/auth/email/code", { email: "sessions@gmail.com" });
+  const code = f.getDelivered().text.match(/是 (\\d{6})/)[1];
+  const registered = await f.call("POST", "/api/v1/auth/email/register", {
+    email: "sessions@gmail.com", code, password: "correct-horse-battery"
+  }, "", { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1" });
+  const firstCookie = String(registered.headers["set-cookie"]).split(";")[0];
+  const login = await f.call("POST", "/api/v1/auth/password/login", {
+    email: "sessions@gmail.com", password: "correct-horse-battery"
+  }, "", { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36" });
+  const sessions = await f.call("GET", "/api/v1/account/sessions", {}, firstCookie);
+  const rows = JSON.parse(sessions.body).sessions;
+  assert.equal(sessions.status, 200);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.some(row => row.current && row.deviceType === "手机" && row.platform === "iOS" && row.browser === "Safari"));
+  assert.ok(rows.some(row => !row.current && row.deviceType === "电脑" && row.platform === "Windows" && row.browser === "Chrome"));
+  assert.ok(rows.every(row => row.ip === "127.0.0.1" && /^[a-f0-9]{64}$/.test(row.id)));
+  const revoked = await f.call("POST", "/api/v1/account/sessions/revoke-others", {}, firstCookie);
+  assert.equal(revoked.status, 200);
+  assert.equal(JSON.parse(revoked.body).revoked, 1);
+  const after = await f.call("GET", "/api/v1/account/sessions", {}, firstCookie);
+  assert.equal(JSON.parse(after.body).sessions.length, 1);
+  const currentId = JSON.parse(after.body).sessions[0].id;
+  const revokeCurrent = await f.call("DELETE", "/api/v1/account/sessions/" + currentId, {}, firstCookie);
+  assert.equal(revokeCurrent.status, 200);
+  assert.match(String(revokeCurrent.headers["set-cookie"]), /Max-Age=0/);
+  const expired = await f.call("GET", "/api/v1/auth/session", {}, firstCookie);
+  assert.equal(JSON.parse(expired.body).authenticated, false);
 });
