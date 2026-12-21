@@ -81,3 +81,11 @@ npm --prefix workers/mail test
 The GitHub Actions workflow in `.github/workflows/qtdns-main-pipeline.yml` validates the exact commit, builds a release archive, deploys through the configured GitHub OIDC/API route on `main`, and verifies health plus static asset integrity. Only call a release successful after the main push workflow finishes with a successful deployment and post-deploy checks.
 
 Automated tests do not replace real acceptance for S3 multipart uploads, ACL/lifecycle/CORS, thumbnail persistence, browser media Range seeking, AirPlay/Chromecast, or delivered notification email. Track those items explicitly in the storage/monitoring acceptance and regression documents.
+
+
+## New customer and developer surfaces
+- Five-card home carousel: `assets/home-promotions.js`; first three actions open existing domain/server/storage views, group actions open the SafeW deep links.
+- Account profile/security UI: `assets/account-profile.js` and `assets/account-profile.css`; server routes live in `server/index.js`.
+- Developer API key UI: `assets/developer-console.js`; scope evaluation and key hashing live in `server/developer-api.js`; documentation is `docs/developer-api.md`.
+- Campaign codes: `assets/redeem-code.js`; admin issue and user redeem routes live in `server/index.js`.
+- Recharge currency display is explicit, but payment adapters remain unavailable until real credentials, signature validation and callback processing are implemented. Never simulate balance crediting.
