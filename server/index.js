@@ -110,7 +110,7 @@ function createApiServer(options = {}) {
   const paymentProvider = options.paymentProvider || createPaymentProvider(env, provider.mode || "REAL");
   const emailProvider = options.emailProvider || createEmailProvider(env, options.fetchImpl || fetch, provider);
   const transactionalMailProvider = String(env.TRANSACTIONAL_MAIL_PROVIDER || "").toLowerCase();
-  const hostedMailTransport = options.hostedMailTransport || {
+  const transactionalMailTransport = options.transactionalMailTransport || {
     channel: transactionalMailProvider === "resend" || emailProvider.resendApiKey ? "resend_api" : "transactional_api",
     status: async () => {
       if (emailProvider.mock) return { ready: true, sendReady: true, channel: "mock" };
@@ -236,7 +236,7 @@ function createApiServer(options = {}) {
   async function read(fn) {
     await writeChain; await load(); return fn(state);
   }
-  transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:hostedMailTransport,from:env.QTDNS_AUTH_EMAIL_FROM || BRAND.from});
+  transactionalMail = options.transactionalMail || createTransactionalMailService({read,mutate,transport:transactionalMailTransport,from:env.QTDNS_AUTH_EMAIL_FROM || BRAND.from});
   const browserAuth = createBrowserAuth({env,fetchImpl:options.fetchImpl||fetch,transactionalMail,read,mutate});
   async function membership(userId) {
     if (options.membershipCheck) {
