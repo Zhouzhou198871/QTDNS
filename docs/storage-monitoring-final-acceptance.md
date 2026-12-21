@@ -8,6 +8,7 @@
 - 主机指标只采集运行 QTDNS 的本机；外部独立 VPS 需要单独代理/agent，本分支不实现代理。
 - 不引入 FFmpeg、不转 HLS。音视频依靠 S3/HTTP Range 原生字节范围播放。
 - CORS 配置默认不自动改写桶设置；只有显式启用 `S3_CONFIGURE_CORS_ON_START=true` 才在服务启动时调用 provider 的 PutBucketCors。
+- 管理员可通过 `POST /api/v1/admin/storage/cors` 显式应用服务端 `S3_CORS_ALLOWED_ORIGINS`；该接口不接受普通用户自定义桶级来源，且不向未授权用户开放。
 
 ## 单元测试覆盖
 
