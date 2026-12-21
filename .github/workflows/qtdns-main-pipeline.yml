@@ -47,7 +47,19 @@ jobs:
         run: test "$(node --version)" = "v22.19.0"
 
       - name: Run source and build validation
-        run: npm run build
+        shell: bash
+        run: |
+          set +e
+          npm run build > /tmp/qtdns-build.log 2>&1
+          result=$?
+          cat /tmp/qtdns-build.log
+          {
+            echo "### Source/build diagnostics"
+            echo '~~~text'
+            tail -n 200 /tmp/qtdns-build.log
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
 
       - name: Test deployment dirty-file policy
         run: node --test ops/github-deploy/dirty-file-policy.test.js
@@ -72,7 +84,19 @@ jobs:
           node-version: 22.19.0
 
       - name: Run server tests
-        run: node --test server/*.test.js
+        shell: bash
+        run: |
+          set +e
+          node --test server/*.test.js > /tmp/qtdns-server-tests.log 2>&1
+          result=$?
+          cat /tmp/qtdns-server-tests.log
+          {
+            echo "### Server test diagnostics"
+            echo '~~~text'
+            tail -n 240 /tmp/qtdns-server-tests.log
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
 
   build-package:
     name: Build and package production release
