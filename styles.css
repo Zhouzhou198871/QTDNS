@@ -1624,3 +1624,22 @@ body:not(.browser-authenticated) .app-head,body:not(.browser-authenticated) main
 @media(max-width:380px){.balance-card{padding:16px}.balance-card-actions{gap:6px}.balance-card img{width:48px;height:48px}.balance-recharge-button{min-height:29px;padding:0 8px}}
 
 .subpage-duration-select{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit}
+
+
+/* Personal account security and active login sessions */
+.me-security-panel{margin-top:14px}
+.me-security-intro{margin:8px 0 12px;color:#60718a;font-size:12px;line-height:1.65}
+.me-security-actions{display:flex;justify-content:flex-end;margin:8px 0 12px}
+.me-security-actions button{min-height:36px;padding:0 13px;border:1px solid #d5e2f2;border-radius:10px;background:#f4f8ff;color:#24558e;font-size:12px;font-weight:700}
+.me-security-actions button:disabled{opacity:.48;cursor:not-allowed}
+.login-session-list{display:grid;gap:9px}
+.login-session-card{padding:12px;border:1px solid #e2eaf4;border-radius:13px;background:#fbfdff}
+.login-session-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.login-session-head strong{min-width:0;color:#152b49;font-size:13px}
+.login-session-current,.login-session-other{flex:none;padding:4px 7px;border-radius:999px;font-size:10px;font-weight:750}
+.login-session-current{background:#e8f8f2;color:#087b5c}
+.login-session-other{background:#eef3fb;color:#526984}
+.login-session-card p{margin:8px 0 5px;color:#526984;font-size:12px;overflow-wrap:anywhere}
+.login-session-card small{display:block;color:#8392a6;font-size:10px;line-height:1.6}
+.login-session-card button{margin-top:8px;padding:4px 0;color:#b34b4b;font-size:11px}
+#loginSessionsStatus{margin-top:10px;color:#718198;font-size:11px;line-height:1.6}
