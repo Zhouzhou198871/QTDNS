@@ -106,25 +106,18 @@ main { width: min(100%, 680px); margin: 0 auto; padding: 18px 16px 30px; }
 .welcome h1 span { color: var(--brand); }
 .welcome p, .page-title p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
 
-.balance-card {
-  position: relative;
-  display: flex;
-  min-height: 126px;
-  align-items: center;
-  justify-content: space-between;
-  overflow: hidden;
-  padding: 20px;
-  border: 1px solid #dfe9ff;
-  border-radius: 18px;
-  background: linear-gradient(118deg, #f1f6ff, #e8f0ff);
-}
-
-.balance-card::after { position: absolute; top: -50px; right: 68px; width: 145px; height: 145px; border: 1px solid rgb(49 104 232 / 9%); border-radius: 50%; content: ""; }
-.balance-card small, .balance-card strong, .balance-card span { position: relative; z-index: 1; display: block; }
-.balance-card small { color: #273044; font-size: 12px; font-weight: 650; }
-.balance-card strong { margin: 7px 0 4px; color: #172d58; font-size: 29px; font-weight: 760; letter-spacing: -.7px; }
-.balance-card span { color: #30394a; font-size: 11px; font-weight: 500; }
-.balance-card-actions{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:8px;flex:none}.balance-card img { z-index: 1; width: 54px; height: 54px; border: 4px solid rgb(255 255 255 / 70%); border-radius: 17px; object-fit: cover; }.balance-recharge-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 10px;border:1px solid #c9d9f5;border-radius:9px;background:#fff;color:#285bc1;font-size:11px;font-weight:750;cursor:pointer}.balance-recharge-button svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.balance-card{position:relative;display:grid;gap:18px;min-height:154px;margin-top:2px;padding:19px 20px 15px;overflow:hidden;border:1px solid #dce7f8;border-radius:18px;background:linear-gradient(125deg,#f4f7fd 0%,#eaf1fc 100%);box-shadow:0 8px 22px rgb(34 67 120 / 5%);}
+.balance-card::after{position:absolute;top:-72px;right:-28px;width:190px;height:190px;border:1px solid rgb(49 104 232 / 10%);border-radius:50%;content:"";pointer-events:none}
+.balance-card-top,.balance-card-bottom{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.balance-card small{display:block;color:#4c5e79;font-size:12px;font-weight:650;letter-spacing:.2px}
+.balance-card strong{display:block;max-width:100%;margin-top:7px;color:#17376b;font-size:clamp(27px,7vw,34px);font-weight:780;letter-spacing:-.8px;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.balance-card .balance-status{flex:none;max-width:42%;color:#536782;font-size:10px;line-height:1.5;text-align:right}
+.balance-card-bottom{padding-top:12px;border-top:1px solid rgb(89 119 164 / 15%)}
+.balance-account{display:flex;min-width:0;align-items:center;gap:9px;color:#344c70;font-size:12px;font-weight:650}
+.balance-account img{width:32px;height:32px;flex:none;border:2px solid #fff;border-radius:11px;object-fit:cover;box-shadow:0 2px 7px rgb(26 53 92 / 9%)}
+.balance-recharge-button{display:inline-flex;flex:none;min-height:36px;align-items:center;justify-content:center;gap:6px;padding:0 14px;border:1px solid #c7d8f3;border-radius:10px;background:#fff;color:#2459b4;font-size:12px;font-weight:750;cursor:pointer;box-shadow:0 2px 6px rgb(36 78 145 / 5%)}
+.balance-recharge-button svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:380px){.balance-card{min-height:146px;padding:16px 15px 13px;gap:15px}.balance-card strong{font-size:27px}.balance-card .balance-status{font-size:9px}.balance-account{font-size:11px}.balance-account img{width:30px;height:30px}.balance-recharge-button{min-height:34px;padding:0 11px}}
 
 .home-status { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
 .home-status-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
