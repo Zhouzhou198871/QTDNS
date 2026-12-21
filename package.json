@@ -12,5 +12,8 @@
     "test:mail": "npm ci --prefix workers/mail && npm --prefix workers/mail test",
     "test": "npm run test:core && npm run test:mail",
     "build": "npm run check"
+  },
+  "dependencies": {
+    "sharp": "^0.34.5"
   }
 }
