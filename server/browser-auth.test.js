@@ -21,7 +21,7 @@ function fixture() {
   const state = {};
   let delivered = null;
   const read = fn => fn(state), mutate = fn => fn(state);
-  const transactionalMail = createTransactionalMailService({ read, mutate, from: "Boss@lynli.me", transport: {
+  const transactionalMail = createTransactionalMailService({ read, mutate, from: "no-reply@example.com", transport: {
     status: async () => ({ ready: true }),
     send: async payload => { delivered = payload; return { accepted: true, queueId: "QAUTH-TEST-1" }; }
   } });
@@ -86,7 +86,7 @@ test("branded mail template is used and falls back to Boss@lynli.me sender", asy
   const state = {};
   let delivered = null;
   const read = fn => fn(state), mutate = fn => fn(state);
-  const transactionalMail = createTransactionalMailService({ read, mutate, from: "Boss@lynli.me", transport: {
+  const transactionalMail = createTransactionalMailService({ read, mutate, from: "no-reply@example.com", transport: {
     status: async () => ({ ready: true }),
     send: async payload => { delivered = payload; return { accepted: true, queueId: "QAUTH-TEST-2" }; }
   } });
