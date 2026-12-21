@@ -31,3 +31,21 @@
  .storage-console .storage-file-row .resource-action{width:100%}
 }
 @media(prefers-reduced-motion:reduce){.storage-product-card[role="button"]{transition:none}}
+
+/* Enterprise-style object storage buying guide */
+.storage-buying-guide{margin:16px 0;padding:18px;border:1px solid #dfe7f2;border-radius:18px;background:#fff;box-shadow:0 10px 28px rgb(27 45 78 / 5%)}
+.storage-guide-head h3{margin:7px 0 5px;font-size:19px;color:#172033}
+.storage-guide-head p,.storage-guide-recommendation p,.storage-check-item p,.storage-cost-disclosure p{margin:5px 0;color:#4b5565;font-size:12px;line-height:1.7}
+.storage-guide-select{display:grid;gap:7px;margin:16px 0 10px;font-size:12px;font-weight:700}
+.storage-guide-select select{width:100%;min-height:48px;padding:0 12px;border:1px solid #d7dfeb;border-radius:11px;background:#fff;color:#172033}
+.storage-guide-recommendation{padding:13px;border:1px solid #dce7f8;border-radius:13px;background:#f5f8fe}
+.storage-guide-recommendation b{font-size:13px;color:#1c3f7c}
+.storage-guide-subtitle{margin:18px 0 10px;font-size:14px;color:#172033}
+.storage-buying-checklist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.storage-check-item{padding:12px;border:1px solid #e8edf4;border-radius:12px;background:#fff}
+.storage-check-item b{font-size:12px;color:#202b3d}
+.storage-cost-disclosure{margin-top:13px;padding:13px;border-radius:12px;background:#f6f8fb}
+.storage-cost-disclosure b{font-size:13px}
+.storage-purchase-flow{display:grid;gap:7px;padding-left:22px;color:#354154;font-size:12px;line-height:1.65}
+.storage-sale-gate{margin:14px 0 0;padding:12px;border:1px solid #f0dfb6;border-radius:12px;background:#fffaf0;color:#70501a;font-size:12px;line-height:1.7}
+@media(max-width:520px){.storage-buying-guide{padding:14px}.storage-buying-checklist{grid-template-columns:1fr}}
