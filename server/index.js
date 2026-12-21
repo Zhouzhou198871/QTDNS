@@ -109,7 +109,7 @@ function createApiServer(options = {}) {
   const provider = options.provider || createProvider(env, options.fetchImpl || fetch);
   const paymentProvider = options.paymentProvider || createPaymentProvider(env, provider.mode || "REAL");
   const emailProvider = options.emailProvider || createEmailProvider(env, options.fetchImpl || fetch);
-  const transactionalMailProvider = String(env.TRANSACTIONAL_MAIL_PROVIDER || "").toLowerCase();
+  const transactionalMailProvider = emailProvider.mode;
   const transactionalMailTransport = options.transactionalMailTransport || {
     channel: transactionalMailProvider === "resend" ? "resend_api" : "transactional_api",
     status: async () => {
