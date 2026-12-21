@@ -142,7 +142,7 @@ function createApiServer(options = {}) {
   const configuredGroupIds = String(env.QTDNS_VERIFY_CHAT_IDS || "").split(",").map(x=>x.trim()).filter(Boolean);
   const groups = GROUPS.map((g,i)=>({...g,id:/^-?\d+$/.test(configuredGroupIds[i]||"")?Number(configuredGroupIds[i]):g.id}));
   const configuredPools = (options.freeSubdomainSuffixes || String(env.QTDNS_FREE_DOMAIN_SUFFIXES || DEFAULT_SUBDOMAIN_POOLS.join(",")).split(",")).map(x=>normalizeSuffix(x));
-  const poolDefaults = [...new Set([...configuredPools,...DEFAULT_SUBDOMAIN_POOLS].filter(Boolean))];
+  const poolDefaults = [...new Set([...configuredPools,...DEFAULT_SUBDOMAIN_POOLS.map(normalizeSuffix)].filter(Boolean))];
   const botToken = env.QTDNS_BOT_TOKEN || env.BOT_TOKEN || env.SAFEW_BOT_TOKEN || "";
   const webhookSecret = env.QTDNS_WEBHOOK_SECRET || (botToken ? crypto.createHmac("sha256",botToken).update("qtdns-webhook-v1").digest("hex") : "");
   const apiBase = String(env.SAFEW_API_BASE || "https://api.safew.im").replace(/\/+$/,"");
