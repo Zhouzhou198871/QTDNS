@@ -63,3 +63,25 @@ test('Postfix remains the selected default when a hosted transport is configured
  assert.equal(f.sends,1);
  assert.equal(hostedCalls,0);
 });
+
+
+test('reachable Aliyun 465 relay can satisfy the Postfix network path without public TCP 25 or PTR',async t=>{
+ const dnsLookup={
+  resolve4:async()=>[],
+  resolveTxt:async name=>name==='lynli.me'?[['v=spf1 include:spf.qiye.aliyun.com -all']]:name==='mail._domainkey.lynli.me'?[['v=DKIM1; k=rsa; p=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=']]:name==='_dmarc.lynli.me'?[['v=DMARC1; p=none;']]:[],
+  reverse:async()=>['host-by.bage.dev']
+ };
+ const f=await fixture(t,{dnsLookup,egressProbe:async()=>false,localSmtpProbe:async()=>true,smtpRelayHost:'smtp.qiye.aliyun.com',smtpRelayProbe:async()=>({reachable:true,ports:{465:true,587:false}})});
+ const before=await f.service.status('relay-user',true);
+ assert.equal(before.dns.a,false);
+ assert.equal(before.dns.spf,false);
+ assert.equal(before.dns.ptr,false);
+ assert.equal(before.channels.self_host_smtp.diagnostics.relayPathReachable,true);
+ assert.equal(before.channels.self_host_smtp.diagnostics.relaySpfReady,true);
+ assert.equal(before.channels.self_host_smtp.diagnostics.networkReady,true);
+ assert.equal(before.transport,'postfix');
+ assert.equal(before.ready,false);
+ assert.equal(before.sendReady,false);
+ assert.equal(before.channelStatus,'self_host_smtp_relay_path_ready');
+ assert.match(before.channelMessage,/尚未验证 SMTP AUTH/);
+});
