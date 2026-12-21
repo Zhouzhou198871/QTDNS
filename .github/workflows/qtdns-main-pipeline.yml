@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   frontend-tests:
-    name: Source/build checks and frontend unit tests
+    name: Source/build checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,17 +46,26 @@ jobs:
       - name: Verify Node.js version
         run: test "$(node --version)" = "v22.19.0"
 
-      - name: Run source and build validation
-        run: npm run build
+      - name: Run npm run check
+        shell: bash
+        run: |
+          set +e
+          npm run check > /tmp/qtdns-build.log 2>&1
+          result=$?
+          cat /tmp/qtdns-build.log
+          {
+            echo "### npm run check diagnostics"
+            echo '~~~text'
+            tail -n 200 /tmp/qtdns-build.log
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
 
       - name: Test deployment dirty-file policy
         run: node --test ops/github-deploy/dirty-file-policy.test.js
 
-      - name: Run frontend tests
-        run: node --test app.test.js
-
   server-tests:
-    name: Server unit tests
+    name: Core unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -71,32 +80,20 @@ jobs:
         with:
           node-version: 22.19.0
 
-      - name: Run server tests
-        run: node --test server/*.test.js
-
-  mail-worker-tests:
-    name: Mail Worker unit tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout exact commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-
-      - name: Set Node.js 22.19.0 with npm cache
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.19.0
-          cache: npm
-          cache-dependency-path: workers/mail/package-lock.json
-
-      - name: Install locked Mail Worker dependencies
-        run: npm ci --prefix workers/mail
-
-      - name: Run Mail Worker unit tests
-        run: npm --prefix workers/mail test
+      - name: Run npm run test:core
+        shell: bash
+        run: |
+          set +e
+          npm run test:core > /tmp/qtdns-core-tests.log 2>&1
+          result=$?
+          cat /tmp/qtdns-core-tests.log
+          {
+            echo "### Core test diagnostics"
+            echo '~~~text'
+            tail -n 240 /tmp/qtdns-core-tests.log
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
 
   build-package:
     name: Build and package production release
@@ -214,7 +211,7 @@ jobs:
 
   deploy-209:
     name: Deploy production release to 209 with GitHub OIDC
-    needs: [build-package, frontend-tests, server-tests, mail-worker-tests]
+    needs: [build-package, frontend-tests, server-tests]
     if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build-package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20

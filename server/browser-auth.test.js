@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createBrowserAuth } = require("./browser-auth");
+const { createTransactionalMailService } = require("./transactional-mail");
 
 function response() {
   return {
@@ -19,23 +20,15 @@ function response() {
 function fixture() {
   const state = {};
   let delivered = null;
+  const read = fn => fn(state), mutate = fn => fn(state);
+  const transactionalMail = createTransactionalMailService({ read, mutate, from: "no-reply@example.com", transport: {
+    status: async () => ({ ready: true }),
+    send: async payload => { delivered = payload; return { accepted: true, queueId: "QAUTH-TEST-1" }; }
+  } });
   const auth = createBrowserAuth({
-    env: {
-      QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes",
-      QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com",
-      NODE_ENV: "test"
-    },
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    mailService: {
-      status: async () => ({ ready: true }),
-      send: async (_userId, payload, options) => {
-        delivered = payload;
-        assert.match(options.idempotencyKey, /^[a-f0-9]{64}$/);
-        return { record: { accepted: true, queueId: "QAUTH-TEST-1" } };
-      }
-    },
-    read: fn => fn(state),
-    mutate: fn => fn(state)
+    transactionalMail, read, mutate
   });
   const call = async (method, path, body, cookie = "") => {
     const res = response();
@@ -89,22 +82,18 @@ test("registration requires a valid password and a one-time email code", async (
   assert.equal(JSON.parse(missingCode.body).code, "REGISTRATION_INPUT_INVALID");
 });
 
-test("branded mail template is used and falls back to Boss@lynli.me sender", async () => {
+test("branded mail template uses the configured sender address", async () => {
   const state = {};
   let delivered = null;
+  const read = fn => fn(state), mutate = fn => fn(state);
+  const transactionalMail = createTransactionalMailService({ read, mutate, from: "no-reply@example.com", transport: {
+    status: async () => ({ ready: true }),
+    send: async payload => { delivered = payload; return { accepted: true, queueId: "QAUTH-TEST-2" }; }
+  } });
   const auth = createBrowserAuth({
-    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    mailService: {
-      status: async () => ({ ready: true }),
-      send: async (_userId, payload, options) => {
-        delivered = payload;
-        assert.match(options.idempotencyKey, /^[a-f0-9]{64}$/);
-        return { record: { accepted: true, queueId: "QAUTH-TEST-2" } };
-      }
-    },
-    read: fn => fn(state),
-    mutate: fn => fn(state)
+    transactionalMail, read, mutate
   });
   const call = async (method, path, body) => {
     const res = response();
@@ -114,7 +103,7 @@ test("branded mail template is used and falls back to Boss@lynli.me sender", asy
   };
   const sent = await call("POST", "/api/v1/auth/email/code", { email: "person@gmail.com" });
   assert.equal(sent.status, 202);
-  assert.equal(delivered.from, "Boss@lynli.me");
+  assert.equal(delivered.from, "no-reply@example.com");
   assert.match(delivered.html, /晴天域礼/);
   assert.match(delivered.html, /注册验证码/);
   assert.match(delivered.html, /官网直达：https:\/\/dns\.lynli\.me/);
@@ -123,18 +112,18 @@ test("branded mail template is used and falls back to Boss@lynli.me sender", asy
 });
 
 
-test("auth OTP fails closed and clears the challenge when mailService does not accept it", async () => {
+test("auth OTP fails closed and clears the challenge when transactional mail transport does not accept it", async () => {
   const state = {};
   let attempts = 0;
+  const read = fn => fn(state), mutate = fn => fn(state);
+  const transactionalMail = createTransactionalMailService({ read, mutate, transport: {
+    status: async () => ({ ready: true }),
+    send: async () => { attempts += 1; return { accepted: false, queueId: null }; }
+  } });
   const auth = createBrowserAuth({
-    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    mailService: {
-      status: async () => ({ ready: false }),
-      send: async () => { attempts += 1; return { error: true, record: { accepted: false, status: "failed", errorCode: "SMTP_451" } }; }
-    },
-    read: fn => fn(state),
-    mutate: fn => fn(state)
+    transactionalMail, read, mutate
   });
   const res = response();
   const req = { method: "POST", headers: {}, socket: { remoteAddress: "127.0.0.1" } };
@@ -144,12 +133,12 @@ test("auth OTP fails closed and clears the challenge when mailService does not a
   assert.equal(Object.keys(state.authOtpCodes || {}).length, 0);
 });
 
-test("auth session reports email unavailable when mailService has no verified sending channel", async () => {
+test("auth session reports email unavailable when transactional mail transport is unavailable", async () => {
   const state = {};
   const auth = createBrowserAuth({
-    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
-    mailService: { status: async () => ({ transport: "none", ready: false, channels: { self_host_smtp: { diagnostics: { networkReady: false } } }, hostedTransport: { domainVerified: true } }), send: async () => ({ record: { accepted: false } }) },
+    transactionalMail: { status: async () => ({ ready: false }), sendAuthCode: async () => ({ accepted: false }) },
     read: fn => fn(state),
     mutate: fn => fn(state)
   });

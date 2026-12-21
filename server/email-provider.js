@@ -1,114 +1,84 @@
 'use strict';
-const MAIL_CLIENT_UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-const crypto = require('node:crypto');
-const net = require('node:net');
-const publicDns = require('node:dns/promises');
-const {CloudDns,DnsheDns,verifyPublicDns,detectDnsControl}=require('./email-dns');
-const RESERVED = new Set(['admin','postmaster','root','abuse','webmaster','support','hostmaster','mailer-daemon']);
-const MAILBOX_RESERVED = new Set(['root','abuse','webmaster','support','hostmaster','mailer-daemon']);
+
+const MAIL_CLIENT_UA = "QTDNS-Transactional-Mail/1.0";
 class EmailProvider {
-  constructor(env=process.env, fetchImpl=fetch, domainProvider=null, dnsLookup=publicDns) {
-    this.env=env; this.fetch=fetchImpl; this.domainProvider=domainProvider; this.publicDns=dnsLookup; this.mode=String(env.EMAIL_PROVIDER_MODE||'').toLowerCase();
-    this.apiBase=String(env.EMAIL_API_BASE||'').replace(/\/+$/,''); this.apiKey=String(env.EMAIL_API_KEY||'');
-    this.webmailUrl=String(env.EMAIL_WEBMAIL_URL||'').replace(/\/+$/,'');
-    this.ssoSecret=String(env.EMAIL_WEBMAIL_SSO_SECRET||'');
-    this.provisionEnabled=String(env.ENABLE_REAL_MAIL_PROVISION||'false')==='true';
-    this.dnsWriteEnabled=String(env.ENABLE_REAL_DNS_WRITE||'false')==='true';
-    this.routingEnabled=String(env.CLOUDFLARE_EMAIL_ROUTING_ENABLED||'false')==='true';
-    this.mock=this.mode==='mock'; this.dns=new CloudDns(env,fetchImpl); this.dnshe=new DnsheDns(env,fetchImpl); this.verified=false; this.sendReady=false; this.lastProbeAt=0; this.attachmentsReady=false;
-    this.workerMode=this.mode==='cloudflare_worker_mail';this.routingVerified=false;this.resendApiKey=String(env.RESEND_API_KEY||'');this.resendDomain=String(env.RESEND_SENDING_DOMAIN||env.EMAIL_FROM_DOMAIN||'lynli.me').trim().toLowerCase();this.resendVerified=false;this.lastResendProbeAt=0;
-    this.ready=this.mock || (['http_mail_api','cloudflare_worker_mail'].includes(this.mode) && Boolean(this.apiBase&&this.apiKey)) || (this.mode==='cloudflare_email_routing' && Boolean(env.CLOUDFLARE_API_TOKEN&&this.routingEnabled));
-    this.mailboxes=new Map(); this.aliases=new Map();
+  constructor(env = process.env, fetchImpl = fetch) {
+    this.env = env;
+    this.fetch = fetchImpl;
+    this.mode = String(env.TRANSACTIONAL_MAIL_PROVIDER || (env.RESEND_API_KEY ? "resend" : "")).toLowerCase();
+    this.resendApiKey = String(env.RESEND_API_KEY || "");
+    this.resendDomain = String(env.RESEND_SENDING_DOMAIN || "").trim().toLowerCase();
+    this.resendVerified = false;
+    this.lastResendProbeAt = 0;
+    this.sendReady = false;
+    this.ready = this.mode === "resend" && Boolean(this.resendApiKey && this.resendDomain);
   }
-  getStatus(){const mailboxEnabled=this.mock||(['http_mail_api','cloudflare_worker_mail'].includes(this.mode)&&this.ready&&this.verified&&this.provisionEnabled);const aliasEnabled=this.mock||(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)&&this.routingEnabled&&this.routingVerified);return {configured:this.ready,verified:this.mock||this.verified,sendReady:this.mock||this.sendReady,mode:this.mock?'mock':this.ready?this.mode:'unconfigured',mailProvisionEnabled:this.mock||this.provisionEnabled,mailboxEnabled,aliasEnabled,dnsConfigured:Boolean(this.env.CLOUDFLARE_API_TOKEN),routingEnabled:this.routingEnabled,attachmentsReady:this.mock||this.attachmentsReady,webmailReady:Boolean(this.ready&&this.webmailUrl&&this.ssoSecret),externalBindingEnabled:false,notice:this.mock?'测试模式，仅用于自动化验证':this.verified?'收件服务已通过检查；发件通道需单独验证':'收件服务尚未就绪，完成验证前不会创建账号或显示成功。'};}
-  async probe(force=false){if(this.mock){this.verified=true;return {verified:true,mock:true};}if(!this.ready&&!(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)&&this.routingEnabled)){this.verified=false;this.routingVerified=false;return {verified:false};}if(!force&&Date.now()-this.lastProbeAt<30000)return {verified:this.verified,cached:true};this.lastProbeAt=Date.now();try{this.routingVerified=this.routingEnabled?await this.dns.verifyRoutingAccess():false;if(['http_mail_api','cloudflare_worker_mail'].includes(this.mode)&&this.ready){const r=await this.fetch(this.apiBase+'/health',{headers:{authorization:'Bearer '+this.apiKey,'user-agent':MAIL_CLIENT_UA},signal:AbortSignal.timeout(4000)});const d=await r.json().catch(()=>({}));this.attachmentsReady=Boolean(d.attachmentsReady===true);this.sendReady=d.sendReady===true;this.verified=r.ok&&d.status==='ok'&&d.mailStoreReady===true&&d.receiveReady===true;}else if(this.mode==='cloudflare_email_routing'){this.verified=this.routingVerified;}else this.verified=false;}catch{this.verified=false;}return {verified:this.verified};}
-  async probeResend(force=false){
-    if(!this.resendApiKey||!this.resendDomain)return {configured:false,verified:false,domain:this.resendDomain};
-    if(!force&&Date.now()-this.lastResendProbeAt<30000)return {configured:true,verified:this.resendVerified,domain:this.resendDomain,cached:true};
-    this.lastResendProbeAt=Date.now();
-    try{
-      const r=await this.fetch('https://api.resend.com/domains',{headers:{authorization:'Bearer '+this.resendApiKey,'user-agent':MAIL_CLIENT_UA},signal:AbortSignal.timeout(8000)});
-      const data=await r.json().catch(()=>({}));
-      const domain=(Array.isArray(data.data)?data.data:[]).find(x=>String(x.name||'').toLowerCase()===this.resendDomain);
-      this.resendVerified=Boolean(r.ok&&domain&&String(domain.status||'').toLowerCase()==='verified');
-    }catch{this.resendVerified=false;}
-    return {configured:true,verified:this.resendVerified,domain:this.resendDomain};
+  getStatus() {
+    return {
+      configured: this.ready,
+      sendReady: this.sendReady,
+      mode: this.ready ? this.mode : "unconfigured"
+    };
   }
-  async sendTransactional(message={}){
-    if(String(this.env.TRANSACTIONAL_MAIL_PROVIDER||'').toLowerCase()==='resend')return this.sendResend(message);
-    if(!['http_mail_api','cloudflare_worker_mail'].includes(this.mode))throw Object.assign(new Error('MAIL_SEND_PROVIDER_NOT_CONFIGURED'),{status:503});
-    const health=await this.request('/health');this.sendReady=health.sendReady===true;
-    if(!this.sendReady)throw Object.assign(new Error('MAIL_SEND_NOT_READY'),{status:503});
-    const result=await this.request('/send','POST',message);
-    if(result.success!==true)throw Object.assign(new Error('MAIL_SEND_NOT_CONFIRMED'),{status:502});
-    return {queueId:result.messageId||null,accepted:true,rejected:[]};
+  async probeResend(force = false) {
+    if (this.mode !== "resend" || !this.resendApiKey || !this.resendDomain) {
+      return { configured: false, verified: false, domain: this.resendDomain };
+    }
+    if (!force && Date.now() - this.lastResendProbeAt < 30000) {
+      return { configured: true, verified: this.resendVerified, domain: this.resendDomain, cached: true };
+    }
+    this.lastResendProbeAt = Date.now();
+    try {
+      const response = await this.fetch("https://api.resend.com/domains", {
+        headers: { authorization: "Bearer " + this.resendApiKey, "user-agent": MAIL_CLIENT_UA },
+        signal: AbortSignal.timeout(8000)
+      });
+      const data = await response.json().catch(() => ({}));
+      const domain = (Array.isArray(data.data) ? data.data : []).find(item => String(item.name || "").toLowerCase() === this.resendDomain);
+      this.resendVerified = Boolean(response.ok && domain && String(domain.status || "").toLowerCase() === "verified");
+    } catch {
+      this.resendVerified = false;
+    }
+    return { configured: true, verified: this.resendVerified, domain: this.resendDomain };
   }
-  async sendResend(message={}){
-    if(!this.resendApiKey)throw Object.assign(new Error('RESEND_API_KEY_NOT_CONFIGURED'),{status:503});
-    const status=await this.probeResend();
-    if(!status.verified)throw Object.assign(new Error('RESEND_SENDING_DOMAIN_NOT_VERIFIED'),{status:503});
-    const from=String(message.from||'').trim(),domain=(from.match(/@([A-Za-z0-9.-]+)>?$/)||[])[1]||'';
-    if(!domain||domain.toLowerCase()!==this.resendDomain)throw Object.assign(new Error('MAIL_SENDER_DOMAIN_NOT_ALLOWED'),{status:400});
-    const payload={from,to:message.to,subject:message.subject,text:message.text,html:message.html};
-    const r=await this.fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+this.resendApiKey,'content-type':'application/json','user-agent':MAIL_CLIENT_UA},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
-    const data=await r.json().catch(()=>({}));
-    if(!r.ok||!data.id)throw Object.assign(new Error('RESEND_SEND_NOT_CONFIRMED'),{status:r.status||502,code:String(data.name||data.error?.name||'RESEND_SEND_NOT_CONFIRMED')});
-    return {queueId:String(data.id),accepted:true,rejected:[]};
+  async sendTransactional(message = {}) {
+    if (!this.ready) throw Object.assign(new Error("EMAIL_TRANSPORT_UNAVAILABLE"), { status: 503 });
+    if (this.mode === "resend") {
+      const status = await this.probeResend();
+      if (!status.verified) throw Object.assign(new Error("RESEND_SENDING_DOMAIN_NOT_VERIFIED"), { status: 503 });
+      const from = String(message.from || "").trim();
+      const domain = (from.match(/@([A-Za-z0-9.-]+)>?$/) || [])[1] || "";
+      if (!domain || domain.toLowerCase() !== this.resendDomain) {
+        throw Object.assign(new Error("MAIL_SENDER_DOMAIN_NOT_ALLOWED"), { status: 400 });
+      }
+      const response = await this.fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + this.resendApiKey,
+          "content-type": "application/json",
+          "user-agent": MAIL_CLIENT_UA
+        },
+        body: JSON.stringify({
+          from,
+          to: message.to,
+          subject: message.subject,
+          text: message.text,
+          html: message.html
+        }),
+        signal: AbortSignal.timeout(15000)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.id) {
+        throw Object.assign(new Error("RESEND_SEND_NOT_CONFIRMED"), {
+          status: response.status || 502,
+          code: String(data.name || data.error?.name || "RESEND_SEND_NOT_CONFIRMED")
+        });
+      }
+      this.sendReady = true;
+      return { queueId: String(data.id), accepted: true, rejected: [] };
+    }
+    throw Object.assign(new Error("EMAIL_TRANSPORT_UNAVAILABLE"), { status: 503 });
   }
-  async getQuota(userRef){if(!this.apiBase||!this.apiKey)return null;try{const r=await this.fetch(this.apiBase+'/quota?userRef='+encodeURIComponent(String(userRef)),{headers:{authorization:'Bearer '+this.apiKey,'x-qtdns-mail-api-key':this.apiKey,'user-agent':MAIL_CLIENT_UA},signal:AbortSignal.timeout(5000)});if(!r.ok)return null;const d=await r.json().catch(()=>null);return d&&Number.isFinite(Number(d.usedBytes))?d:null;}catch{return null;}}
-  async request(path, method='GET', body) { if(!this.ready||this.mock) throw Object.assign(new Error('EMAIL_PROVIDER_NOT_READY'),{status:503}); const r=await this.fetch(this.apiBase+path,{method,headers:{authorization:'Bearer '+this.apiKey,'x-qtdns-mail-api-key':this.apiKey,'content-type':'application/json','user-agent':MAIL_CLIENT_UA},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)}); const data=await r.json().catch(()=>({})); if(!r.ok)throw Object.assign(new Error('EMAIL_PROVIDER_REQUEST_FAILED'),{status:r.status,data}); return data; }
-  validate(domain,prefix){if(!/^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i.test(domain)||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(prefix)||prefix.includes('..')||RESERVED.has(prefix))throw Object.assign(new Error('INVALID_MAILBOX'),{status:400});}
-  validateMailbox(domain,prefix){if(!/^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i.test(domain)||!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(prefix)||prefix.includes('..')||MAILBOX_RESERVED.has(prefix))throw Object.assign(new Error('INVALID_MAILBOX'),{status:400});}
-  async createMailbox(domain,prefix,options={}){this.validateMailbox(domain,prefix);await this.probe();if(!this.ready)throw Object.assign(new Error('EMAIL_PROVIDER_NOT_READY'),{status:503});if(!this.getStatus().mailboxEnabled)throw Object.assign(new Error('MAILBOX_PROVIDER_UNSUPPORTED'),{status:503});if(this.mock){const id=crypto.randomUUID(),item={id,domain,prefix,address:prefix+'@'+domain,status:'active',capacityBytes:options.capacityBytes||20971520,createdAt:new Date().toISOString(),provider:'mock'};this.mailboxes.set(id,item);return item;}const created=await this.request('/mailboxes','POST',{domain,prefix,...options});if(this.workerMode){try{if(!this.routingEnabled||!this.routingVerified)throw Object.assign(new Error('EMAIL_ROUTING_NOT_READY'),{status:423});const rule=await this.dns.createWorkerRule(domain,created.address,String(this.env.WORKER_MAIL_WORKER_NAME||''));return {...created,providerRuleId:rule.id,routeStatus:rule.status};}catch(e){await this.request('/mailboxes/'+encodeURIComponent(created.id),'DELETE').catch(()=>{});throw e;}}return created;}
-  async updateMailboxCapacity(id,capacityBytes){const base=Math.max(1048576,Number(this.env.MAIL_DEFAULT_CAPACITY_BYTES)||20971520),size=Math.max(base,Math.min(Number(capacityBytes)||base,10737418240));if(this.mock){const item=this.mailboxes.get(id);if(!item)throw Object.assign(new Error('NOT_FOUND'),{status:404});item.capacityBytes=size;return {id,capacityBytes:size};}if(this.workerMode)return this.request('/mailboxes/'+encodeURIComponent(id)+'/upgrade','POST',{capacityBytes:size});return this.request('/mailboxes/'+encodeURIComponent(id),'PATCH',{capacityBytes:size});}
-  async deleteMailbox(id,meta={}){if(this.mock){this.mailboxes.delete(id);return {deleted:true};}if(this.workerMode&&meta.providerRuleId){await this.dns.deleteForwardRule(meta.domain,meta.providerRuleId);}return this.request('/mailboxes/'+encodeURIComponent(id),'DELETE');}
-  async suspend(id,meta={}){if(this.mock){const x=this.mailboxes.get(id);if(!x)throw Object.assign(new Error('NOT_FOUND'),{status:404});x.status='disabled';return x;}if(this.workerMode&&meta.providerRuleId)await this.dns.setWorkerRuleEnabled(meta.domain,meta.providerRuleId,false);return this.request('/mailboxes/'+encodeURIComponent(id)+'/suspend','POST',{});}
-  async resume(id,meta={}){if(this.mock){const x=this.mailboxes.get(id);if(!x)throw Object.assign(new Error('NOT_FOUND'),{status:404});x.status='active';return x;}const result=await this.request('/mailboxes/'+encodeURIComponent(id)+'/resume','POST',{});if(this.workerMode&&meta.providerRuleId)await this.dns.setWorkerRuleEnabled(meta.domain,meta.providerRuleId,true);return result;}
-  async resetPassword(id){if(this.mock){const password=crypto.randomBytes(18).toString('base64url');return {reset:true,password,oneTime:true};}return this.request('/mailboxes/'+encodeURIComponent(id)+'/reset-password','POST',{});}
-  async createAlias(domain,prefix,target){this.validate(domain,prefix);await this.probe();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))throw Object.assign(new Error('INVALID_TARGET'),{status:400});if(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)&&!this.mock){if(!this.routingEnabled||!this.routingVerified)throw Object.assign(new Error('EMAIL_ROUTING_NOT_READY'),{status:423});return this.dns.createForwardRule(domain,prefix+'@'+domain,target);}if(!this.ready)throw Object.assign(new Error('EMAIL_PROVIDER_NOT_READY'),{status:503});if(this.mock){const id=crypto.randomUUID(),x={id,domain,prefix,target,address:prefix+'@'+domain,status:'pending_verification',destinationStatus:'verified',createdAt:new Date().toISOString()};this.aliases.set(id,x);return x;}return this.request('/aliases','POST',{domain,prefix,target});}
-  async updateAlias(id,target,meta={}){if(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)&&!this.mock)return this.dns.updateForwardRule(meta.domain,id,meta.address,target);if(this.mock){const x=this.aliases.get(id);if(!x)throw Object.assign(new Error('NOT_FOUND'),{status:404});x.target=target;x.status='pending_verification';return x;}return this.request('/aliases/'+encodeURIComponent(id),'PATCH',{target});}
-  async suspendAlias(id,meta={}){if(this.mock){const x=this.aliases.get(id);if(!x)throw Object.assign(new Error('NOT_FOUND'),{status:404});x.status='disabled';return x;}if(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode))return this.dns.setForwardRuleEnabled(meta.domain,id,false);return this.request('/aliases/'+encodeURIComponent(id)+'/suspend','POST',{});}
-  async resumeAlias(id,meta={}){if(this.mock){const x=this.aliases.get(id);if(!x)throw Object.assign(new Error('NOT_FOUND'),{status:404});x.status='pending_verification';return x;}if(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode))return this.dns.setForwardRuleEnabled(meta.domain,id,true);return this.request('/aliases/'+encodeURIComponent(id)+'/resume','POST',{});}
-  async deleteAlias(id,meta={}){if(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)&&!this.mock)return this.dns.deleteForwardRule(meta.domain,id);if(this.mock){this.aliases.delete(id);return {deleted:true};}return this.request('/aliases/'+encodeURIComponent(id),'DELETE');}
-  async verifyAlias(id,meta={}){
-    if(this.mock){const x=this.aliases.get(id);return {verified:Boolean(x&&x.status!=='disabled'),enabled:Boolean(x&&x.status!=='disabled')};}
-    if(['cloudflare_email_routing','cloudflare_worker_mail'].includes(this.mode)){const rule=await this.dns.getForwardRule(meta.domain,id),target=rule.actions?.find(a=>a.type==='forward')?.value?.[0],address=rule.matchers?.find(m=>m.field==='to')?.value;const destination=target?await this.dns.destinationVerified(target):false;return {verified:Boolean(rule.enabled&&address===meta.address&&destination),enabled:Boolean(rule.enabled),destinationVerified:destination};}
-    const r=await this.request('/aliases/'+encodeURIComponent(id));return {verified:r.status==='active'||r.verified===true,enabled:r.status==='active'||r.enabled===true};
-  }
-  async verifyMailbox(item){
-    if(this.mock)return {verified:true,enabled:true};
-    if(!this.workerMode||!item?.providerRuleId)return {verified:false,enabled:false};
-    const rule=await this.dns.getForwardRule(item.domain,item.providerRuleId),worker=rule.actions?.find(a=>a.type==='worker')?.value?.[0];
-    return {verified:Boolean(rule.enabled&&worker===String(this.env.WORKER_MAIL_WORKER_NAME||'')),enabled:Boolean(rule.enabled)};
-  }
-  async verifySendingDomainDns(domain=String(this.env.MAIL_SENDING_DOMAIN||this.env.EMAIL_FROM_DOMAIN||'').trim().toLowerCase()){
-    const d=String(domain||'').trim().toLowerCase(),bounce='cf-bounce.'+d;
-    if(!d)return {domain:d,verified:false,mx:false,spf:false,dkim:false,dmarc:false,a:false,ptr:false,aRequired:false,ptrRequired:false};
-    const [mx,spf,dkim,dmarc,a,ptr]=await Promise.allSettled([
-      this.publicDns.resolveMx(bounce),this.publicDns.resolveTxt(bounce),this.publicDns.resolveTxt('cf-bounce._domainkey.'+d),this.publicDns.resolveTxt('_dmarc.'+d),this.publicDns.resolve4('mail.'+d),this.publicDns.reverse(String(this.env.MAIL_PUBLIC_IP||this.env.MAIL_SERVER_PUBLIC_IP||'209.33.161.100'))
-    ]);
-    const rows=x=>x.status==='fulfilled'?x.value.map(v=>Array.isArray(v)?v.join(''):String(v)):[];
-    const mxRows=mx.status==='fulfilled'?mx.value:[],spfRows=rows(spf),dkimRows=rows(dkim),dmarcRows=rows(dmarc),aRows=a.status==='fulfilled'?a.value:[],ptrRows=ptr.status==='fulfilled'?ptr.value:[];
-    const result={domain:d,verified:mxRows.length>0&&spfRows.some(x=>/^v=spf1\b/i.test(x))&&dkimRows.some(x=>/\bv=DKIM1\b/i.test(x)&&/\bp=[A-Za-z0-9+/=]+/.test(x))&&dmarcRows.some(x=>/^v=DMARC1\s*;/i.test(x)),mx:mxRows.length>0,spf:spfRows.some(x=>/^v=spf1\b/i.test(x)),dkim:dkimRows.some(x=>/\bv=DKIM1\b/i.test(x)&&/\bp=[A-Za-z0-9+/=]+/.test(x)),dmarc:dmarcRows.some(x=>/^v=DMARC1\s*;/i.test(x)),a:aRows.length>0,ptr:ptrRows.length>0,aRequired:false,ptrRequired:false,records:{mx:mxRows.map(x=>({exchange:x.exchange,priority:x.priority})),spf:spfRows,dkim:dkimRows.map(x=>x.replace(/p=[A-Za-z0-9+/=]+/,'p=[REDACTED]')),dmarc:dmarcRows,a:aRows,ptr:ptrRows}};
-    return result;
-  }
-  async verifyDns(domain){return verifyPublicDns(domain,[this.env.EMAIL_DKIM_SELECTOR]);}
-  async detectDnsControl(domain){return detectDnsControl(domain);}
-  async applyMailDns(domain,records){const control=await this.detectDnsControl(domain);if(control==='cloud_managed')return this.dns.apply(domain,records);if(control==='manual_dns'){if(this.dnshe.enabled)return this.dnshe.apply(domain,records);throw Object.assign(new Error('MANUAL_DNS_REQUIRED'),{status:409});}if(!this.domainProvider||this.domainProvider.mode!=='REAL')throw Object.assign(new Error('DNS_PROVIDER_UNAVAILABLE'),{status:503});if(!this.dnsWriteEnabled)throw Object.assign(new Error('DNS_WRITE_DISABLED'),{status:423});const plan=await this.planMailDns(domain,records);const additions=plan.actions.filter(x=>x.action==='create').map(x=>({type:x.type,name:x.name,address:x.content,ttl:x.ttl,priority:x.priority}));if(additions.length)await this.domainProvider.writeDnsRecords(domain,additions);return {applied:true,created:additions.length,kept:plan.actions.filter(x=>x.action==='keep').length,conflicts:plan.conflicts};}
-  async planMailDns(domain,records){const control=await this.detectDnsControl(domain);if(control==='cloud_managed')return this.dns.plan(domain,records);if(control==='manual_dns'){if(this.dnshe.enabled)return this.dnshe.plan(domain,records);throw Object.assign(new Error('MANUAL_DNS_REQUIRED'),{status:409});}if(!this.domainProvider||this.domainProvider.mode!=='REAL')throw Object.assign(new Error('DNS_PROVIDER_UNAVAILABLE'),{status:503});const response=await this.domainProvider.listDnsRecords(domain,500,0),existing=response?.data?.items||[],actions=[],conflicts=[];for(const r of records||[]){const type=String(r.type||'').toUpperCase(),name=String(r.name||'').toLowerCase(),content=String(r.content||r.value||'').trim();const same=existing.find(x=>String(x.type).toUpperCase()===type&&String(x.name).toLowerCase()===name&&String(x.address||x.text||'').trim()===content);if(same){actions.push({action:'keep',type,name});continue;}const conflict=existing.find(x=>String(x.type).toUpperCase()===type&&String(x.name).toLowerCase()===name);if(conflict){conflicts.push({type,name,reason:'existing_record_preserved'});continue;}actions.push({action:'create',type,name,content,ttl:Number(r.ttl)||3600,priority:r.priority});}return {actions,conflicts};}
-  async listMailDnsRecords(domain){const control=await this.detectDnsControl(domain);if(control==='manual_dns'&&this.dnshe.enabled){const x=await this.dnshe.list(domain);return {domain,control,items:x.records.map(r=>({id:r.id,type:r.type,name:r.name,content:r.content,ttl:r.ttl,managed:String(r.comment||'').includes('QT DNS managed')})),dnsheManaged:true};}if(control==='manual_dns')return {domain,control,items:[],required:[{type:'MX',name:'@',content:'需先完成邮件服务接入后生成'},{type:'TXT',name:'@',content:'发送授权记录待服务配置生成'},{type:'TXT',name:'selector._domainkey',content:'签名记录待服务配置生成'},{type:'TXT',name:'_dmarc',content:'需按发件策略配置'}],notice:'该域名需手动配置解析；当前无法从服务端读取该解析区的权威记录。'};if(control==='cloud_managed'){const [x,required,sending,routing]=await Promise.all([this.dns.list(domain),this.dns.routingDns(domain).catch(()=>[]),this.dns.sendingDns(domain).catch(()=>[]),this.dns.routingSettings(domain).catch(()=>null)]);const needed=[...(required||[]),...(sending||[])];return {domain,control,routingStatus:routing?.status||'unknown',required:needed,items:x.records.filter(r=>String(r.type).toUpperCase()==='MX'||(String(r.type).toUpperCase()==='TXT'&&(/_domainkey|_dmarc|spf|mail/i.test(r.name+' '+r.content)))).map(r=>({id:r.id,type:r.type,name:r.name,content:r.content,ttl:r.ttl,managed:r.comment==='QT DNS managed email record'}))};}if(!this.domainProvider||this.domainProvider.mode!=='REAL')return {domain,control,items:[],notice:'当前暂时无法读取该域名的解析记录。'};try{const x=await this.domainProvider.listDnsRecords(domain,500,0),rows=x?.data?.items||[];return {domain,control:'account_managed',items:rows.filter(r=>['MX','TXT'].includes(String(r.type).toUpperCase())&&(/_domainkey|_dmarc|spf|^mx|mail/i.test(String(r.name||'')+' '+String(r.address||r.text||'')))).map(r=>({id:r.id,type:r.type,name:r.name,content:r.address||r.text||'',ttl:r.ttl,managed:false}))};}catch{return {domain,control:'unknown',items:[],notice:'当前暂时无法读取该域名的解析记录。'};}}
-  encryptExternalCredential(value){if(!this.ssoSecret)throw Object.assign(new Error('CREDENTIAL_ENCRYPTION_NOT_CONFIGURED'),{status:503});const key=crypto.scryptSync(this.ssoSecret,'qtdns-email-external-v1',32),iv=crypto.randomBytes(12),cipher=crypto.createCipheriv('aes-256-gcm',key,iv),data=Buffer.concat([cipher.update(String(value),'utf8'),cipher.final()]);return {v:1,iv:iv.toString('base64url'),tag:cipher.getAuthTag().toString('base64url'),data:data.toString('base64url')};}
-  decryptExternalCredential(record){if(!this.ssoSecret||!record||record.v!==1)throw Object.assign(new Error('CREDENTIAL_DECRYPTION_UNAVAILABLE'),{status:503});const key=crypto.scryptSync(this.ssoSecret,'qtdns-email-external-v1',32),decipher=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(record.iv,'base64url'));decipher.setAuthTag(Buffer.from(record.tag,'base64url'));return Buffer.concat([decipher.update(Buffer.from(record.data,'base64url')),decipher.final()]).toString('utf8');}
-  async testDelivery(){if(this.mock)return {tested:true,success:false,reason:'MOCK_ONLY'};if(!this.ready||!['http_mail_api','cloudflare_worker_mail'].includes(this.mode))return {tested:false,success:false,reason:'DELIVERY_PROBE_NOT_CONFIGURED'};try{const health=await this.request('/health');if(health.sendConfigured!==true)return {tested:true,success:false,reason:'CHANNEL_CONFIGURATION_INCOMPLETE',health:{sendConfigured:health.sendConfigured===true}};const started=await this.request('/health/delivery-test','POST',{recipient:this.env.EMAIL_ADMIN_MAILBOX||''});if(!started.probeId)return {tested:true,success:false,reason:'DELIVERY_PROBE_NOT_STARTED'};for(let i=0;i<20;i++){if(i)await new Promise(resolve=>setTimeout(resolve,1500));const result=await this.request('/health/delivery-test/'+encodeURIComponent(started.probeId));if(result.received===true)return {tested:true,success:true,sendSuccess:true,receiveSuccess:true,probeId:started.probeId,messageId:result.messageId||started.messageId||null,receivedAt:result.receivedAt||null};}return {tested:true,success:false,sendSuccess:started.success===true,receiveSuccess:false,probeId:started.probeId,messageId:started.messageId||null,reason:started.success===true?'RECEIVE_CONFIRMATION_PENDING':'SEND_NOT_CONFIRMED'};}catch(e){const known=String(e.data?.reason||'');const reason=known==='RECIPIENT_NOT_VERIFIED'?'RECIPIENT_NOT_VERIFIED':known==='SENDER_DOMAIN_NOT_READY'?'SENDER_DOMAIN_NOT_READY':known==='SENDING_SERVICE_NOT_READY'?'SENDING_SERVICE_NOT_READY':known==='SEND_NOT_CONFIRMED'?'SEND_NOT_CONFIRMED':Number(e.status)===401?'HTTP_AUTH_REJECTED':Number(e.status)===403?'HTTP_PERMISSION_REJECTED':Number(e.status)===429?'QUOTA_OR_RATE_LIMIT':'DELIVERY_TEST_FAILED';return {tested:true,success:false,reason,status:Number(e.status)||null};}}
-  async getWebmailSsoUrl(mailbox){if(!mailbox||!this.webmailUrl||!this.ssoSecret||!this.getStatus().webmailReady)return null;const exp=Math.floor(Date.now()/1000)+120,nonce=crypto.randomBytes(18).toString('hex');if(this.workerMode){try{const signature=crypto.createHmac('sha256',this.ssoSecret).update(String(mailbox).toLowerCase()+'.'+nonce+'.'+exp).digest('base64url');await this.request('/sso/nonce','POST',{mailbox,nonce,exp,signature});}catch{return null;}}const payload=Buffer.from(JSON.stringify({mailbox,exp,nonce})).toString('base64url');const sig=crypto.createHmac('sha256',this.ssoSecret).update(payload).digest('base64url');return this.webmailUrl+'/sso?token='+payload+'.'+sig;}
-  async bindExternal(){return {enabled:false,status:'not_configured'};}
-  async verifyExternal(){return {enabled:false,status:'not_configured'};}
-  async unbindExternal(){return {enabled:false,status:'not_configured'};}
 }
-class ImapSmtpAdapter {
-  constructor(env={}){this.imapHost=String(env.EMAIL_IMAP_HOST||'');this.imapPort=Number(env.EMAIL_IMAP_PORT)||993;this.smtpHost=String(env.EMAIL_SMTP_HOST||'');this.smtpPort=Number(env.EMAIL_SMTP_PORT)||587;}
-  status(){return {configured:Boolean(this.imapHost&&this.smtpHost),authenticated:false,receiveReady:false,sendReady:false};}
-  async check(host,port,timeout=4000){if(!host)return false;return new Promise(resolve=>{const socket=net.connect({host,port,timeout},()=>{socket.destroy();resolve(true);});socket.once('error',()=>resolve(false));socket.once('timeout',()=>{socket.destroy();resolve(false);});});}
-  async testConnectivity(){const [imap,smtp]=await Promise.all([this.check(this.imapHost,this.imapPort),this.check(this.smtpHost,this.smtpPort)]);return {tested:true,imap,smtp,authenticated:false,success:false};}
-}
-module.exports={EmailProvider,ImapSmtpAdapter,createEmailProvider:(env,fetchImpl,domainProvider)=>new EmailProvider(env,fetchImpl,domainProvider)};
+
+module.exports = { EmailProvider, createEmailProvider: (env, fetchImpl) => new EmailProvider(env, fetchImpl) };

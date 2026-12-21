@@ -3,13 +3,14 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {createTransactionalMailService}=require('./transactional-mail');
 
-function harness({transport,code='123456',start='2026-12-21T00:00:00.000Z'}={}){
+function harness({transport,from="notifications@example.com",code='123456',start='2026-12-21T00:00:00.000Z'}={}){
  const state={userEmails:{},emailBindingChallenges:{},emailDeliveryLogs:[]};
  let current=new Date(start);
  const service=createTransactionalMailService({
   read:async fn=>fn(state),
   mutate:async fn=>fn(state),
   transport,
+  from,
   codeGenerator:()=>code,
   clock:()=>new Date(current)
  });
@@ -21,7 +22,7 @@ test('verified email binding sends a one-time code, verifies it and records acce
  const h=harness({transport:{send:async m=>{sent.push(m);return {accepted:true,queueId:'queue-1'};}}});
  const sentCode=await h.service.sendCode('user-1','User@example.com');
  assert.equal(sentCode.sent,true);assert.equal(sentCode.deliveryStatus,'accepted');
- assert.equal(sent[0].from,'Boss@lynli.me');assert.equal(sent[0].to,'user@example.com');
+ assert.equal(sent[0].from,'notifications@example.com');assert.equal(sent[0].to,'user@example.com');
  assert.match(sent[0].html,/123456/);
  assert.match(sent[0].html,/qtdns-bot-avatar\.svg/);
  await assert.rejects(()=>h.service.verifyCode('user-1','user@example.com','000000'),e=>e.code==='EMAIL_CODE_INVALID');
@@ -94,4 +95,13 @@ test('transactional mail idempotency prevents duplicate concurrent sends',async(
  ]);
  assert.equal(sends,1);assert.equal(results.filter(x=>x.status==='accepted').length,1);
  assert.equal((await h.service.listDeliveries('user-1')).filter(x=>x.variant==='system').length,1);
+});
+
+test('registration and password-reset OTPs use the transactional transport and create delivery records', async () => {
+ const h=harness({transport:{status:async()=>({ready:true}),send:async message=>({accepted:true,queueId:'auth-otp-'+message.subject})}});
+ const register=await h.service.sendAuthCode('member@gmail.com','123456','register',{idempotencyKey:'register-otp-test-key'});
+ const reset=await h.service.sendAuthCode('member@gmail.com','654321','reset',{idempotencyKey:'reset-otp-test-key'});
+ assert.equal(register.accepted,true);assert.equal(reset.accepted,true);
+ const logs=await h.service.listDeliveries('auth_'+require('node:crypto').createHash('sha256').update('member@gmail.com').digest('hex').slice(0,32));
+ assert.equal(logs.length,2);assert.ok(logs.every(row=>row.status==='accepted'));
 });

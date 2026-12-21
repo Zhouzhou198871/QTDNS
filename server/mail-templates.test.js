@@ -4,8 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { BRAND, VARIANTS, renderMailTemplate, esc } = require("./mail-templates");
 
-test("brand sender is locked to Boss@lynli.me", () => {
-  assert.equal(BRAND.from, "Boss@lynli.me");
+test("brand templates do not define a fixed sender address", () => {
+  assert.equal(Object.hasOwn(BRAND, "from"), false);
 });
 
 test("all six variants render a complete branded HTML", () => {

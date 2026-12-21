@@ -21,7 +21,7 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/qtdns}"
 SERVICE="${SERVICE:-qtdns-api.service}"
 SOURCE_DIR="${GITHUB_WORKSPACE:-$(cd "$(dirname "$0")/.." && pwd)}"
 SHA="${GITHUB_SHA:-$(date +%Y%m%d%H%M%S)}"
-EXPECT_BUILD="2026.12.20-selfhost-mail-boss-r8"
+EXPECT_BUILD="2026.12.21-selfhost-transactional-mail-r1"
 
 log() { printf '[deploy-selfhost] %s\n' "$*"; }
 die() { echo "::error::$*" >&2; exit 1; }
@@ -105,7 +105,6 @@ sudo cp -a "$SOURCE_DIR/scripts/." "$APP_DIR/scripts/"
 node --check "$SOURCE_DIR/app.js"
 node --check "$APP_DIR/server/index.js"
 node --check "$APP_DIR/server/browser-auth.js"
-node --check "$APP_DIR/server/mail-service.js"
 
 # --- 6. 重启 API 服务 ---
 if systemctl list-unit-files "$SERVICE" >/dev/null 2>&1; then
@@ -124,7 +123,6 @@ live_app="$(curl -kfsS "${resolve[@]}" https://dns.lynli.me/app.js)"
 live_index="$(curl -kfsS "${resolve[@]}" https://dns.lynli.me/)"
 grep -q "$EXPECT_BUILD" <<<"$live_app" || die "live app.js build marker mismatch: $EXPECT_BUILD"
 grep -q "$EXPECT_BUILD" <<<"$live_index" || die "live index build marker mismatch: $EXPECT_BUILD"
-grep -q "Boss@lynli.me" <<<"$(curl -kfsS "${resolve[@]}" https://dns.lynli.me/app.js)" || die "Boss@lynli.me sender marker missing in live app.js"
 
 log "deploy OK: $EXPECT_BUILD"
 log "backup kept at $BACKUP"

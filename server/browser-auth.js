@@ -2,7 +2,6 @@
 
 const crypto = require("node:crypto");
 const net = require("node:net");
-const { BRAND, renderMailTemplate } = require("./mail-templates");
 
 const SESSION_COOKIE = "qtdns_web_session";
 const OAUTH_STATE_COOKIE = "qtdns_oauth_state";
@@ -43,24 +42,20 @@ function cookieValue(req, name) {
   return "";
 }
 
-function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
+function createBrowserAuth({ env, fetchImpl, transactionalMail, read, mutate }) {
   const secret = String(env.QTDNS_AUTH_SECRET || "");
   const authSecretReady = Buffer.byteLength(secret) >= 32;
   const isProduction = env.NODE_ENV !== "development" && env.NODE_ENV !== "test";
   const secureCookie = String(env.QTDNS_AUTH_COOKIE_SECURE || (isProduction ? "true" : "false")) !== "false";
   const cookieSecure = secureCookie ? "; Secure" : "";
-  const emailFrom = BRAND.from;
-  const emailConfigured = Boolean(authSecretReady && mailService && typeof mailService.send === "function" && normalizedEmail(emailFrom));
-  async function emailTransportReady(userId = "qtdns-auth-readiness") {
-    if (!emailConfigured || typeof mailService.status !== "function") return false;
+  const emailFrom = String(env.QTDNS_AUTH_EMAIL_FROM || "");
+  const emailConfigured = Boolean(authSecretReady && transactionalMail && typeof transactionalMail.sendAuthCode === "function" && normalizedEmail(emailFrom));
+  async function emailTransportReady() {
+    if (!emailConfigured) return false;
     try {
-      const status = await mailService.status(userId);
-      if (status.ready === true) return true;
-      if (status.transport === "postfix") return status.channels?.self_host_smtp?.diagnostics?.networkReady === true;
-      return status.transport !== "none" && status.hostedTransport?.domainVerified === true;
-    } catch {
-      return false;
-    }
+      const status = await transactionalMail.status();
+      return status?.ready === true || status?.sendReady === true;
+    } catch { return false; }
   }
   const githubReady = Boolean(authSecretReady && env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.GITHUB_CALLBACK_URL);
 
@@ -182,36 +177,10 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
       const account = await read(state => state.users && state.users["email:" + email] || null);
       if (!account?.passwordHash) return json(res, 202, {sent:true,message:"如该邮箱已注册，验证码将发送至邮箱。"});
     }
-    const isReset = purpose === "reset";
-    const text = isReset
-      ? `你的晴天域礼密码重置验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。`
-      : `你的晴天域礼注册验证码是 ${code}，10 分钟内有效。若非本人操作，请忽略此邮件。`;
-    const html = renderMailTemplate({
-      variant: isReset ? "reset" : "register",
-      intro: isReset
-        ? ["我们收到了您的密码重置请求。", "请点击下方按钮，重置您的账户密码："]
-        : ["感谢您注册 晴天域礼。", "您的验证码是："],
-      code,
-      note: isReset
-        ? "若非本人操作，请忽略此邮件。"
-        : "该验证码 10 分钟内有效，请勿泄露给他人。"
-    });
     try {
-      const message = {
-        from: emailFrom,
-        to: email,
-        subject: isReset ? "晴天域礼密码重置验证码" : "晴天域礼注册验证码",
-        text,
-        html
-      };
-      const authMailUserId = "auth_" + crypto.createHash("sha256").update(email).digest("hex").slice(0, 32);
-      const idempotencyKey = crypto.createHash("sha256")
-        .update(["qtdns-auth-otp-v1", purpose, email, String(now)].join(":"))
-        .digest("hex");
-      const result = await mailService.send(authMailUserId, message, { idempotencyKey });
-      if (result?.error || result?.record?.accepted !== true) {
-        throw new Error(result?.record?.errorCode || "EMAIL_DELIVERY_NOT_CONFIRMED");
-      }
+      const idempotencyKey = crypto.createHash("sha256").update(["qtdns-auth-otp-v1", purpose, email, String(now)].join(":")).digest("hex");
+      const result = await transactionalMail.sendAuthCode(email, code, purpose, { idempotencyKey });
+      if (result?.accepted !== true) throw new Error("EMAIL_DELIVERY_NOT_CONFIRMED");
     } catch {
       await mutate(state => { delete state.authOtpCodes?.[challengeKey]; });
       return json(res, 503, { code: "EMAIL_DELIVERY_UNAVAILABLE", message: "验证码邮件未能确认发送，请稍后重试。" });
@@ -413,7 +382,6 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
         name: existing?.name || email.split("@")[0],
         username: email,
         email,
-        mailSubscription: body.mailSubscription === true,
         authProvider: "email",
         passwordSalt: salt,
         passwordHash: digest,
