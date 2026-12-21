@@ -2,11 +2,11 @@
 const assert=require("node:assert/strict");
 const {test}=require("node:test");
 const {createDeveloperApi}=require("./developer-api");
-function harness(){
+function harness(withResources=true){
  let state={claims:{},managedDomains:{},developerKeys:{}};
  const read=fn=>Promise.resolve(fn(state));
  const mutate=fn=>Promise.resolve(fn(state));
- const api=createDeveloperApi({read,mutate,serverService:{list:async()=>[{id:"s1",status:"active"}]},storageService:{list:async()=>[{id:"o1",status:"active"}]},clock:()=>new Date("2026-12-21T00:00:00.000Z"),randomBytes:n=>Buffer.alloc(n,7)});
+ const api=createDeveloperApi({read,mutate,serverService:{list:async()=>withResources?[{id:"s1",status:"active"}]:[]},storageService:{list:async()=>withResources?[{id:"o1",status:"active"}]:[]},clock:()=>new Date("2026-12-21T00:00:00.000Z"),randomBytes:n=>Buffer.alloc(n,7)});
  return {api,state};
 }
 test("developer API keys are limited to currently owned product scopes and only returned once",async()=>{
@@ -20,8 +20,8 @@ test("developer API keys are limited to currently owned product scopes and only 
  assert.equal(await api.authenticate(created.token),null);
 });
 test("developer API refuses key creation without an active purchased product",async()=>{
- const {api}=harness();await assert.rejects(()=>api.createKey("u1",{}),e=>e.message==="DEVELOPER_NO_ACTIVE_PRODUCT"&&e.status===409);
+ const {api}=harness(false);await assert.rejects(()=>api.createKey("u1",{}),e=>e.message==="DEVELOPER_NO_ACTIVE_PRODUCT"&&e.status===409);
 });
 test("developer API refuses scopes not granted by owned products",async()=>{
- const {api}=harness();await assert.rejects(()=>api.createKey("u1",{scopes:["storage:read"]}),e=>e.message==="DEVELOPER_SCOPE_NOT_OWNED"&&e.status===403);
+ const {api}=harness(false);await assert.rejects(()=>api.createKey("u1",{scopes:["storage:read"]}),e=>e.message==="DEVELOPER_SCOPE_NOT_OWNED"&&e.status===403);
 });
