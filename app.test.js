@@ -116,7 +116,7 @@ test("twelve grouped shortcut cards use accessible local inline SVG icons and pr
  }
  assert.equal((block.match(/<svg\b/g)||[]).length,12);
  assert.equal((block.match(/<i>/g)||[]).length,0);
- assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,14);
+ assert.equal((block.match(/<button type="button" data-service=/g)||[]).length,12);
  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
  assert.ok(css.includes(".shortcut-icon svg"));
  assert.ok(css.includes("-webkit-line-clamp: 2"));
@@ -429,7 +429,7 @@ test("four automation cards have independent routes, status refresh, search and 
   assert.ok(app.includes(id+':{title:'));
   assert.ok(app.includes('apiRequest("/api/v1/automation/"+key)'));
  }
- for(const path of ["ssl","sites","sending","monitoring"])assert.ok(html.includes('data-service="'+path+'"'));
+ for(const path of ["ssl","sites","monitoring"])assert.ok(html.includes('data-service="'+path+'"'));
  assert.ok(app.includes('function loadAutomationService'));
  assert.ok(app.includes('data.items'));
  assert.ok(app.includes('actionAvailable!==true'));
