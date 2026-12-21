@@ -383,7 +383,6 @@ function createBrowserAuth({ env, fetchImpl, transactionalMail, read, mutate }) 
         name: existing?.name || email.split("@")[0],
         username: email,
         email,
-        mailSubscription: body.mailSubscription === true,
         authProvider: "email",
         passwordSalt: salt,
         passwordHash: digest,
