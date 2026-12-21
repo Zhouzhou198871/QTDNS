@@ -840,3 +840,16 @@ test("subdomain pool catalog replaces retired choices and adds the five requeste
 test("subdomain claims reject already claimed and managed domains server-side",()=>{
  assert.ok(server.includes('if(s.claims[domain]||s.managedDomains[domain]) return {exists:true};'));
 });
+
+
+test("permanent subdomain claims use a separate credit ledger and never expire",()=>{
+ assert.ok(server.includes("function permanentClaimBalance"));
+ assert.ok(server.includes("NO_PERMANENT_CLAIM_CREDIT"));
+ assert.ok(server.includes("permanentClaimCredits:permanentClaimBalance(st,user.id)"));
+ assert.ok(server.includes("isPermanent,durationDays:claimDays,expiresAt:isPermanent?null"));
+ assert.ok(server.includes("||claim.isPermanent)continue"));
+ assert.ok(server.includes("/api/v1/admin/users/permanent-claims/grant"));
+ assert.ok(app.includes('value="permanent"'));
+ assert.ok(app.includes("permanentCredits<1"));
+ assert.ok(app.includes("duration:$r(\"#claimDurationMode\").value"));
+});
