@@ -36,6 +36,7 @@
 ## 四、媒体投送（AirPlay / Chromecast）
 
 - [ ] 仅使用测试空间中的公开读 MP4 和 MP3；确认资源 URL 为 HTTPS，接收设备能直接访问，且 S3/CDN CORS 允许播放器来源。
+- [ ] 验证 `POST /api/v1/admin/storage/cors` 仅管理员可调用；确认接口使用服务端 `S3_CORS_ALLOWED_ORIGINS`，普通用户得到 403。
 - [ ] Safari/iOS：在支持 AirPlay 的设备和网络环境中，打开公开读 MP4，播放器显示系统 AirPlay 投送入口；从系统设备选择器选择电视并确认电视端独立拉取媒体播放。
 - [ ] Chrome：在安装/支持 Google Cast Sender SDK 的 Chrome 环境中打开公开读 MP4；等待 Cast SDK 发现接收器后，播放器投送入口可用；选择电视并确认接收端加载 HTTPS MP4。
 - [ ] 公共读 MP3：验证播放器插件的音频投送入口、电视端媒体加载和播放。
