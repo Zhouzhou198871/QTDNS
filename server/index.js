@@ -696,7 +696,7 @@ function createApiServer(options = {}) {
           else return {invalidReward:true};
           if(Number(item.stock)>=0)item.stock=Number(item.stock)-1;
           st.pointsLedger.push({id:crypto.randomUUID(),key:scopedKey,userId:user.id,amount:-cost,reason:"points_redeem:"+productId,productId,productName:item.name,status:"succeeded",createdAt:now,redemptionId:rid});
-          const redemption={id:rid,key:scopedKey,userId:user.id,productId,productName:item.name,category:item.category,pointsSpent:cost,rewardType:item.rewardType,rewardSummary,reward,status:item.rewardType==="mail_capacity"?"pending":"succeeded",createdAt:now,updatedAt:now};st.pointsRedemptions.push(redemption);
+          const redemption={id:rid,key:scopedKey,userId:user.id,productId,productName:item.name,category:item.category,pointsSpent:cost,rewardType:item.rewardType,rewardSummary,reward,status:"succeeded",createdAt:now,updatedAt:now};st.pointsRedemptions.push(redemption);
           return {redemption,balance:balance-cost,claimCredits:qualificationBalance(st,user.id)};
         });
         if(result.insufficient)return send(res,409,{code:"INSUFFICIENT_POINTS",message:"积分不足",balance:result.balance});
@@ -958,10 +958,9 @@ function createApiServer(options = {}) {
             ...own(s.managed?.certificates).map(x=>({...x,kind:"ssl",resource:x.domain||x.resource||x.name})),
             ...own(s.managed?.instances).map(x=>({...x,kind:"site",resource:x.domain||x.resource||x.name})),
             ...own(s.managed?.monitors).map(x=>({...x,kind:"monitoring",resource:x.domain||x.resource||x.name})),
-            ...own(s.emailSendRecords||s.mailSendRecords).map(x=>({...x,kind:"sending",resource:x.domain||x.recipient||x.resource}))
           ].map(x=>({id:String(x.id||""),kind:x.kind,domain:String(x.domain||""),resource:String(x.resource||""),email:String(x.email||x.recipient||""),status:String(x.status||"pending"),amount:x.amount,currency:x.currency,pointsSpent:x.pointsSpent,capacityExpiresAt:x.capacityExpiresAt||null,createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,summary:statusSummary(x.status)}));
           const pointsRows=(s.pointsRedemptions||[]).filter(x=>x&&x.userId===user.id).map(x=>({id:x.id,kind:"points",status:x.status||"pending",pointsSpent:Number(x.pointsSpent||0),resource:x.productName||"积分商品",summary:x.status==="failed"?"兑换未完成，积分已退回。":String(x.rewardSummary||"积分兑换已记录。"),createdAt:x.createdAt,updatedAt:x.updatedAt||x.createdAt,capacityExpiresAt:x.reward?.capacityExpiresAt||null}));
-          return [...domainOrders,...serviceRows,...quotaRows,...pointsRows].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
+          return [...domainOrders,...serviceRows,...pointsRows].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
         });
         const resourceOrders=[...(await storageService.listOrders(user.id)).map(x=>({...x,kind:"storage",resource:x.resource||x.storageId||x.planSnapshot?.name||"对象存储",amount:x.amountUsd,currency:"USD",amountUsd:x.amountUsd,summary:statusSummary(x.status)})),...(await serverService.listOrders(user.id)).map(x=>({...x,kind:"server",resource:x.resource||x.instanceId||x.planSnapshot?.name||"云服务器",amount:x.amountUsd,currency:"USD",amountUsd:x.amountUsd,summary:statusSummary(x.status)}))];
         const merged=[...items,...resourceOrders].sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
