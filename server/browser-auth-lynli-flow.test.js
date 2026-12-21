@@ -21,12 +21,12 @@ function fixture() {
   const state = {};
   let delivered = null;
   const read = fn => fn(state), mutate = fn => fn(state);
-  const transactionalMail = createTransactionalMailService({ read, mutate, from: "Boss@lynli.me", transport: {
+  const transactionalMail = createTransactionalMailService({ read, mutate, from: "no-reply@example.com", transport: {
     status: async () => ({ ready: true }),
     send: async message => { delivered = message; return { accepted: true, queueId: "QAUTH-LYNLI-FLOW" }; }
   } });
   const auth = createBrowserAuth({
-    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", NODE_ENV: "test" },
+    env: { QTDNS_AUTH_SECRET: "test-only-auth-secret-with-at-least-32-bytes", QTDNS_AUTH_EMAIL_FROM: "no-reply@example.com", NODE_ENV: "test" },
     fetchImpl: async () => { throw new Error("not used"); },
     transactionalMail, read, mutate
   });
@@ -53,7 +53,7 @@ test("lynli.me email address can register, reset password, revoke old sessions, 
 
   const registerCodeResponse = await f.call("POST", "/api/v1/auth/email/code", { email });
   assert.equal(registerCodeResponse.status, 202);
-  assert.equal(f.getDelivered().from, "Boss@lynli.me");
+  assert.equal(f.getDelivered().from, "no-reply@example.com");
   assert.equal(f.getDelivered().to, email);
   const registerCode = extractCode(f.getDelivered());
 
@@ -69,7 +69,7 @@ test("lynli.me email address can register, reset password, revoke old sessions, 
   assert.equal(resetCodeResponse.status, 202);
   assert.match(JSON.parse(resetCodeResponse.body).message, /如该邮箱已注册/);
   assert.match(f.getDelivered().subject, /密码重置验证码/);
-  assert.equal(f.getDelivered().from, "Boss@lynli.me");
+  assert.equal(f.getDelivered().from, "no-reply@example.com");
   const resetCode = extractCode(f.getDelivered());
 
   const mismatch = await f.call("POST", "/api/v1/auth/password/reset", {
