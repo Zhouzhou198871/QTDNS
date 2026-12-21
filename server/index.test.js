@@ -14,7 +14,7 @@ async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,emailProvider:options.emailProvider,mailService:options.mailService,sslStagingProvider:options.sslStagingProvider,deployRecordPath:options.deployRecordPath,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),MAIL_DEFAULT_CAPACITY_BYTES:"20971520",MAIL_EXTRA_CAPACITY_POINTS_PER_GB:"500",MAIL_DEFAULT_SLOT_LIMIT:"5",MAIL_EXTRA_SLOT_POINTS:"500",...options.env},
+    provider,objectStorageProvider:options.objectStorageProvider,emailProvider:options.emailProvider,mailService:options.mailService,sslStagingProvider:options.sslStagingProvider,deployRecordPath:options.deployRecordPath,env:{QTDNS_CLAIM_LIMIT_PER_USER:"2",QTDNS_WEBHOOK_SECRET:"test-secret",QTDNS_SITE_ROOT:path.join(dir,"sites"),QTDNS_SITES_STATE_FILE:path.join(dir,"sites-state.json"),QTDNS_MONITOR_STATE_FILE:path.join(dir,"monitor-state.json"),QTDNS_AI_USAGE_STATE_FILE:path.join(dir,"ai-usage.json"),QTDNS_SITE_AI_STATE_FILE:path.join(dir,"site-ai-state.json"),MAIL_DEFAULT_CAPACITY_BYTES:"20971520",MAIL_EXTRA_CAPACITY_POINTS_PER_GB:"500",MAIL_DEFAULT_SLOT_LIMIT:"5",MAIL_EXTRA_SLOT_POINTS:"500",...options.env},
     authUser:options.authUser===null?undefined:options.authUser || (req=>({id:String(req.headers["x-test-user"]||"user-1"),name:"Test",username:"test"})),
     membershipCheck:options.membershipCheck || (async()=>({verified:true,groups:[{key:"loveso",joined:true},{key:"qingtian",joined:true}]})),
     freeSubdomainSuffixes:options.freeSubdomainSuffixes||["lynli.me"],dataFile:path.join(dir,"state.json"),disableWorker:options.disableWorker!==false,fetchImpl:options.fetchImpl
@@ -37,6 +37,20 @@ async function createQuoted(request,domain="qtdns-test-001.com",key="idempotency
   return (await r.json()).order;
 }
 
+test("S3 CORS configuration API is admin-only and uses server-side configured origins",async t=>{
+ let calls=0;
+ const objectStorageProvider={configureCors:async()=>{calls++;return {configured:true,origins:["https://app.example.test"]};}};
+ const {request}=await setup(t,{objectStorageProvider,authUser:req=>({id:String(req.headers["x-test-user"]||"user-1"),isAdmin:String(req.headers["x-test-user"]||"") === "admin"})});
+ const denied=await request("/api/v1/admin/storage/cors",json("POST",{}));
+ assert.equal(denied.status,403);assert.equal((await denied.json()).code,"ADMIN_REQUIRED");assert.equal(calls,0);
+ const applied=await request("/api/v1/admin/storage/cors",json("POST",{},{"x-test-user":"admin"}));
+ assert.equal(applied.status,200);assert.deepEqual(await applied.json(),{configured:true,origins:["https://app.example.test"]});assert.equal(calls,1);
+});
+test("S3 CORS configuration API reports unavailable provider without exposing internals",async t=>{
+ const {request}=await setup(t,{objectStorageProvider:{},authUser:()=>({id:"admin",isAdmin:true})});
+ const result=await request("/api/v1/admin/storage/cors",json("POST",{}));
+ assert.equal(result.status,503);assert.equal((await result.json()).code,"STORAGE_CORS_UNAVAILABLE");
+});
 test("official group configuration exposes only the verified in-app invitation host",async t=>{
  const {request}=await setup(t,{env:{SAFEW_GROUP_URL:"https://sfw.bar/+testInviteCode"}});
  const r=await request("/api/v1/public/config"),d=await r.json();
