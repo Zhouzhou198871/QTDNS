@@ -681,7 +681,7 @@ test("personal center shows live account asset totals and working service shortc
  assert.ok(app.includes('if(key==="security")'));
 });
 test("object storage catalog shows verified products without inventing prices or quotas",()=>{
- assert.ok(html.includes('storage-console.css?v=2'));
+ assert.ok(html.includes('storage-console.css?v=3'));
  assert.ok(app.includes('id="storageProductList"'));
  assert.ok(app.includes("暂无已核实的可售商品"));
  assert.ok(app.includes("价格待核实"));
@@ -689,6 +689,10 @@ test("object storage catalog shows verified products without inventing prices or
  assert.ok(app.includes("Number(x.quotaBytes||0)"));
  assert.ok(storageCss.includes(".storage-product-card"));
  assert.ok(storageCss.includes("background:#fff"));
+ assert.ok(fs.existsSync("storage-marketplace.js"));
+ const marketplace=fs.readFileSync("storage-marketplace.js","utf8");
+ for(const marker of ["storage-buying-guide","storageUseCaseSelect","下载流量","请求次数","区域与延迟","数据保护","续费","支付回调验签后自动开通"])assert.ok(marketplace.includes(marker),marker);
+ assert.equal(app.includes('detail.addEventListener("click",showPlanDetails)'),false);
 });
 test("self-hosted mail console exposes quota, DNS, online send, API and transparent plan UI",async()=>{
  const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
