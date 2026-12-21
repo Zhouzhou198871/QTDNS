@@ -9,6 +9,7 @@ const ssl=fs.readFileSync("ssl-console.js","utf8");
 const cloud=fs.readFileSync("cloud-console.js","utf8");
 const sslCss=fs.readFileSync("ssl-console.css","utf8");
 const storageCss=fs.readFileSync("storage-console.css","utf8");
+const serverCss=fs.readFileSync("server-console.css","utf8");
 const config=fs.readFileSync("config.js","utf8");
 const server=fs.readFileSync("server/index.js","utf8");
 test("bottom navigation contains exactly four product tabs",()=>{
@@ -139,6 +140,14 @@ test("storage and server consoles hide prices and use dynamic capability flags",
  assert.ok(app.includes('button.disabled=!caps[key]'));
  assert.equal(app.includes('formatUsd(plan.price'),false);
  assert.equal(app.includes('账单：USD'),false);
+});
+test("cloud server console renders modern marketplace and immediate interaction states",()=>{
+ assert.ok(html.includes('server-console.css?v=1'));
+ for(const marker of ["server-hero","serverPlanSearch","serverRegionFilter","serverStockFilter","serverPlanDialog","serverInstanceList"])assert.ok(app.includes(marker),marker);
+ for(const marker of ["renderPlans","renderInstances","正在创建订单","正在提交","安全与合规","服务流程","server-plan-grid","server-operations-grid"])assert.ok(app.includes(marker),marker);
+ for(const marker of [".server-hero{",".server-plan-card{",".server-filter-bar{",".server-plan-dialog{","prefers-reduced-motion"])assert.ok(serverCss.includes(marker),marker);
+ assert.ok(app.includes('status.textContent="订单已创建，等待支付与服务商履约。"'));
+ assert.ok(app.includes('catalogFeatures.orders&&catalogFeatures.catalogReady&&catalogFeatures.billingReady'));
 });
 test("service views connect to their corresponding account APIs",()=>{
  for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/mail-routes"])assert.ok(app.includes(endpoint));
