@@ -24,19 +24,16 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function cleanUserEmailProductResidue(value) {
+function cleanUserEmailProductResidue(userEmails) {
+  if (!isRecord(userEmails)) return 0;
   let removed = 0;
-  if (Array.isArray(value)) {
-    for (const item of value) removed += cleanUserEmailProductResidue(item);
-    return removed;
-  }
-  if (!isRecord(value)) return 0;
-  for (const [key, item] of Object.entries(value)) {
-    if (userEmailProductKeys.has(key)) {
-      delete value[key];
-      removed += 1;
-    } else {
-      removed += cleanUserEmailProductResidue(item);
+  for (const binding of Object.values(userEmails)) {
+    if (!isRecord(binding)) continue;
+    for (const key of userEmailProductKeys) {
+      if (Object.hasOwn(binding, key)) {
+        delete binding[key];
+        removed += 1;
+      }
     }
   }
   return removed;
