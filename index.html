@@ -242,6 +242,13 @@
 </div>
 <div class="me-section-heading"><div><span class="me-section-eyebrow">账户设置</span><h2>账号与安全</h2></div></div>
 <div class="account-tools me-account-tools"><div><b>账号安全</b><p id="accountSecurityText">账户信息仅用于安全登录与服务管理。</p></div><button type="button" id="copyUserId" disabled>复制账号编号</button><button type="button" id="logoutBrowserAccount" hidden>退出网页登录</button></div>
+<section class="home-status me-security-panel" id="accountSecurityPanel" aria-label="账户安全与登录设备">
+  <div class="home-status-heading"><div><span class="me-section-eyebrow">账户安全</span><h2>登录设备与安全记录</h2></div><button class="text-button" type="button" id="refreshLoginSessions">刷新</button></div>
+  <p class="me-security-intro" id="loginSessionsHint">查看此网页登录账户的登录设备、浏览器、IP 与最近活动时间。</p>
+  <div class="me-security-actions"><button class="secondary-button" type="button" id="revokeOtherSessions" disabled>退出其他设备</button></div>
+  <div class="login-session-list" id="loginSessionList" aria-live="polite"><p>登录后读取设备记录。</p></div>
+  <p id="loginSessionsStatus" role="status" aria-live="polite">安全记录仅对账户本人可见。</p>
+</section>
 <div class="me-section-heading"><div><span class="me-section-eyebrow">需要帮助</span><h2>帮助与支持</h2></div></div>
 <div class="menu-list me-menu-list">
 <button class="menu-item" type="button" id="openSupportTicket"><i>问</i><span><b>官方客服</b><small>联系晴天域礼客服 qingtian_boss</small></span><em>›</em></button>

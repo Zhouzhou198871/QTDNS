@@ -470,8 +470,73 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.21-site-experience-release7";
     const logout = $("#logoutBrowserAccount");
     if (logout) logout.hidden = false;
     document.body.classList.add("browser-authenticated");
+    loadLoginSessions();
     return true;
   }
+
+  async function loadLoginSessions() {
+    const list=$("#loginSessionList"), status=$("#loginSessionsStatus"), hint=$("#loginSessionsHint"), revokeOthers=$("#revokeOtherSessions");
+    if(!list||!status)return;
+    if(!browserUser){
+      if(revokeOthers)revokeOthers.disabled=true;
+      list.replaceChildren();
+      const note=document.createElement("p");
+      note.textContent=safeW&&safeW.initData?"当前通过 SafeW 机器人身份进入。SafeW 授权会话由 SafeW 客户端管理；此处不会伪造网页登录设备记录。":"请通过网页登录账户后查看登录设备记录。";
+      list.append(note);
+      if(hint)hint.textContent="可查看网页登录账户的设备、浏览器、IP 与最近活动时间。";
+      status.textContent="当前身份未建立网页登录会话。";
+      return;
+    }
+    status.textContent="正在读取登录设备…";
+    if(revokeOthers)revokeOthers.disabled=true;
+    try{
+      const data=await apiRequest("/api/v1/account/sessions");
+      const sessions=Array.isArray(data.sessions)?data.sessions:[];
+      list.replaceChildren();
+      if(!sessions.length){
+        const empty=document.createElement("p");empty.textContent="暂无有效登录设备记录。";list.append(empty);
+      }
+      let otherCount=0;
+      for(const session of sessions){
+        if(!session.current)otherCount++;
+        const card=document.createElement("article");card.className="login-session-card";
+        const head=document.createElement("div");head.className="login-session-head";
+        const device=document.createElement("strong");device.textContent=[session.deviceType,session.platform].filter(Boolean).join(" · ")||"未知设备";
+        const state=document.createElement("span");state.className=session.current?"login-session-current":"login-session-other";state.textContent=session.current?"当前设备":"其他设备";
+        head.append(device,state);
+        const details=document.createElement("p");
+        details.textContent=[session.browser||"未知浏览器","IP "+(session.ip||"未知")].join(" · ");
+        const times=document.createElement("small");
+        const fmt=value=>value?new Date(value).toLocaleString():"未知";
+        times.textContent="登录："+fmt(session.createdAt)+"；最近活动："+fmt(session.lastSeenAt);
+        card.append(head,details,times);
+        if(!session.current){
+          const revoke=document.createElement("button");revoke.type="button";revoke.className="text-button";revoke.textContent="退出此设备";revoke.dataset.revokeSession=session.id;card.append(revoke);
+        }
+        list.append(card);
+      }
+      if(revokeOthers)revokeOthers.disabled=otherCount===0;
+      if(hint)hint.textContent="此处仅显示当前网页登录账户的会话；IP 为连接来源，暂不代表精确地理位置。";
+      status.textContent="已读取 "+sessions.length+" 个有效网页登录会话。";
+    }catch(error){
+      list.replaceChildren();const note=document.createElement("p");note.textContent=error.message||"登录设备记录暂不可用。";list.append(note);
+      status.textContent="读取失败，请稍后重试。";
+    }
+  }
+  $("#refreshLoginSessions")?.addEventListener("click",loadLoginSessions);
+  $("#revokeOtherSessions")?.addEventListener("click",async()=>{
+    const button=$("#revokeOtherSessions");if(!button)return;
+    button.disabled=true;button.textContent="正在退出…";
+    try{const result=await apiRequest("/api/v1/account/sessions/revoke-others",{method:"POST",body:{}});toast("已退出 "+Number(result.revoked||0)+" 台其他设备");await loadLoginSessions();}
+    catch(error){toast(error.message||"退出其他设备失败");button.disabled=false;}
+    finally{button.textContent="退出其他设备";}
+  });
+  $("#loginSessionList")?.addEventListener("click",async event=>{
+    const button=event.target.closest("[data-revoke-session]");if(!button)return;
+    button.disabled=true;button.textContent="退出中…";
+    try{await apiRequest("/api/v1/account/sessions/"+encodeURIComponent(button.dataset.revokeSession),{method:"DELETE",body:{}});toast("已退出该设备");await loadLoginSessions();}
+    catch(error){button.disabled=false;button.textContent="退出此设备";toast(error.message||"设备退出失败");}
+  });
 
   async function loadAccountBalance() {
     const balance=$("#balance"), state=$("#accountState");

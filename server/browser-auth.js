@@ -88,30 +88,96 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     res.end();
   }
 
-  async function sessionFor(req) {
+  function requestDevice(req) {
+    const userAgent = String(req.headers["user-agent"] || "").slice(0, 300);
+    const browser = /Edg\//i.test(userAgent) ? "Edge" : /Firefox\//i.test(userAgent) ? "Firefox" : /Chrome\//i.test(userAgent) ? "Chrome" : /Safari\//i.test(userAgent) ? "Safari" : "未知浏览器";
+    const platform = /Android/i.test(userAgent) ? "Android" : /iPhone|iPad|iPod/i.test(userAgent) ? "iOS" : /Windows/i.test(userAgent) ? "Windows" : /Mac OS/i.test(userAgent) ? "macOS" : /Linux/i.test(userAgent) ? "Linux" : "未知系统";
+    const deviceType = /iPad|Tablet/i.test(userAgent) ? "平板" : /Mobile|Android|iPhone|iPod/i.test(userAgent) ? "手机" : "电脑";
+    return { ip: clientIp(req), userAgent, browser, platform, deviceType };
+  }
+
+  function currentSessionKey(req) {
     const token = cookieValue(req, SESSION_COOKIE);
-    if (!token || token.length < 32) return null;
-    const key = hash(token);
+    return token && token.length >= 32 ? hash(token) : "";
+  }
+
+  async function sessionFor(req) {
+    const key = currentSessionKey(req);
+    if (!key) return null;
     const session = await read(state => state.authSessions && state.authSessions[key] || null);
     if (!session || Date.parse(session.expiresAt) <= Date.now()) {
       if (session) await mutate(state => { delete state.authSessions[key]; });
       return null;
     }
+    const now = Date.now();
+    if (!session.lastSeenAt || now - Date.parse(session.lastSeenAt) > 5 * 60 * 1000) {
+      await mutate(state => { const current = state.authSessions?.[key]; if (current) current.lastSeenAt = new Date(now).toISOString(); });
+    }
     return session.user;
   }
 
-  async function startSession(res, user) {
+  async function startSession(req, res, user) {
     const token = crypto.randomBytes(32).toString("base64url");
     const key = hash(token);
+    const now = new Date().toISOString();
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
+    const device = requestDevice(req);
     await mutate(state => {
       state.authSessions ||= {};
       for (const [id, session] of Object.entries(state.authSessions)) {
         if (Date.parse(session.expiresAt) <= Date.now()) delete state.authSessions[id];
       }
-      state.authSessions[key] = { user, expiresAt };
+      state.authSessions[key] = { user, expiresAt, createdAt: now, lastSeenAt: now, ...device };
     });
     setCookie(res, SESSION_COOKIE, token, SESSION_TTL_MS / 1000);
+  }
+
+  async function listSessions(req, res) {
+    const user = await sessionFor(req);
+    if (!user) { json(res, 401, { code: "AUTH_REQUIRED", message: "请先登录后查看登录设备。" }); return; }
+    const currentKey = currentSessionKey(req);
+    const sessions = await read(state => Object.entries(state.authSessions || {})
+      .filter(([, session]) => session.user && String(session.user.id) === String(user.id) && Date.parse(session.expiresAt) > Date.now())
+      .map(([id, session]) => ({
+        id, ip: String(session.ip || "未知"), browser: String(session.browser || "未知浏览器"),
+        platform: String(session.platform || "未知系统"), deviceType: String(session.deviceType || "未知设备"),
+        userAgent: String(session.userAgent || "").slice(0, 300), createdAt: session.createdAt || null,
+        lastSeenAt: session.lastSeenAt || session.createdAt || null, expiresAt: session.expiresAt,
+        current: id === currentKey
+      })).sort((a, b) => Date.parse(b.lastSeenAt || 0) - Date.parse(a.lastSeenAt || 0)));
+    json(res, 200, { sessions });
+  }
+
+  async function revokeOtherSessions(req, res) {
+    const user = await sessionFor(req);
+    if (!user) { json(res, 401, { code: "AUTH_REQUIRED", message: "请先登录后管理登录设备。" }); return; }
+    const currentKey = currentSessionKey(req);
+    const revoked = await mutate(state => {
+      let count = 0;
+      for (const [id, session] of Object.entries(state.authSessions || {})) {
+        if (id !== currentKey && session.user && String(session.user.id) === String(user.id)) {
+          delete state.authSessions[id]; count++;
+        }
+      }
+      return count;
+    });
+    json(res, 200, { revoked });
+  }
+
+  async function revokeSession(req, res, sessionId) {
+    const user = await sessionFor(req);
+    if (!user) { json(res, 401, { code: "AUTH_REQUIRED", message: "请先登录后管理登录设备。" }); return; }
+    if (!/^[a-f0-9]{64}$/.test(sessionId)) { json(res, 400, { code: "SESSION_ID_INVALID" }); return; }
+    const currentKey = currentSessionKey(req);
+    const result = await mutate(state => {
+      const target = state.authSessions?.[sessionId];
+      if (!target || !target.user || String(target.user.id) !== String(user.id)) return "not_found";
+      delete state.authSessions[sessionId];
+      return sessionId === currentKey ? "current" : "revoked";
+    });
+    if (result === "not_found") { json(res, 404, { code: "SESSION_NOT_FOUND" }); return; }
+    if (result === "current") clearCookie(res, SESSION_COOKIE);
+    json(res, 200, { revoked: true, current: result === "current" });
   }
 
   function normalizedEmail(value) {
@@ -219,7 +285,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     return json(res, 202, { sent: true, message: purpose === "reset" ? "如该邮箱已注册，验证码将发送至邮箱。" : "验证码已提交邮件发送队列，请查收邮件。" });
   }
 
-  async function verifyEmailCode(res, body) {
+  async function verifyEmailCode(req, res, body) {
     if (!emailConfigured) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱验证码登录暂未开放。" });
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
@@ -252,7 +318,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
         message: expired ? "验证码已失效，请重新获取。" : verified.error === "OTP_ATTEMPTS_EXCEEDED" ? "尝试次数过多，请重新获取验证码。" : "验证码不正确，请检查后重试。"
       });
     }
-    await startSession(res, verified.user);
+    await startSession(req, res, verified.user);
     return json(res, 200, { authenticated: true, user: publicUser(verified.user) });
   }
 
@@ -340,7 +406,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
         return {user:{id:userId,name:account.name,username:email,email,avatarUrl:/^https:\/\/avatars\.githubusercontent\.com\//.test(String(profile.avatar_url || "")) ? String(profile.avatar_url) : "",authProvider:"github",browserAuth:true}};
       });
       if (linked.error) throw new Error(linked.error);
-      await startSession(res, linked.user);
+      await startSession(req, res, linked.user);
       return redirect(res, safeWebOrigin() + "/");
     } catch {
       return redirect(res, safeWebOrigin() + "/?auth=failed");
@@ -356,7 +422,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     return password.length >= 8 && password.length <= 128;
   }
 
-  async function registerEmail(res, body) {
+  async function registerEmail(req, res, body) {
     if (!emailConfigured) return json(res, 503, { code: "EMAIL_LOGIN_NOT_CONFIGURED", message: "邮箱注册暂未开放，请稍后重试。" });
     const email = normalizedEmail(body.email);
     const code = String(body.code || "").trim();
@@ -414,7 +480,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
         message: expired ? "验证码已失效，请重新获取。" : duplicate ? "该邮箱已注册，请使用密码登录。" : result.error === "OTP_ATTEMPTS_EXCEEDED" ? "尝试次数过多，请重新获取验证码。" : "验证码不正确，请检查后重试。"
       });
     }
-    await startSession(res, result.user);
+    await startSession(req, res, result.user);
     return json(res, 201, { authenticated: true, user: publicUser(result.user) });
   }
 
@@ -439,7 +505,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
     if (account.accountStatus && account.accountStatus !== "active") return json(res, 403, { code: "ACCOUNT_UNAVAILABLE", message: "当前账户暂不可登录，请联系平台客服。" });
     await mutate(state => { delete state.authLoginAttempts?.[attemptKey]; });
     const user = { id: userId, name: account.name || email.split("@")[0], username: email, email, authProvider: "email", browserAuth: true };
-    await startSession(res, user);
+    await startSession(req, res, user);
     return json(res, 200, { authenticated: true, user: publicUser(user) });
   }
 
@@ -472,6 +538,19 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
 
   async function handle(req, res, url, bodyJson) {
     const path = url.pathname;
+    if (req.method === "GET" && path === "/api/v1/account/sessions") {
+      await listSessions(req, res);
+      return true;
+    }
+    if (req.method === "POST" && path === "/api/v1/account/sessions/revoke-others") {
+      await revokeOtherSessions(req, res);
+      return true;
+    }
+    const revokeMatch = path.match(/^\/api\/v1\/account\/sessions\/([a-f0-9]{64})$/);
+    if (req.method === "DELETE" && revokeMatch) {
+      await revokeSession(req, res, revokeMatch[1]);
+      return true;
+    }
     if (req.method === "GET" && path === "/api/v1/auth/session") {
       const user = await sessionFor(req);
       const mailReady = await emailTransportReady();
@@ -495,7 +574,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/email/register") {
-      await registerEmail(res, await bodyJson(req));
+      await registerEmail(req, res, await bodyJson(req));
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/password/login") {
@@ -503,7 +582,7 @@ function createBrowserAuth({ env, fetchImpl, mailService, read, mutate }) {
       return true;
     }
     if (req.method === "POST" && path === "/api/v1/auth/email/verify") {
-      await verifyEmailCode(res, await bodyJson(req));
+      await verifyEmailCode(req, res, await bodyJson(req));
       return true;
     }
     if (req.method === "GET" && path === "/api/v1/auth/code-host") {
