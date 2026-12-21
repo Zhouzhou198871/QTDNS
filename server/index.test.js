@@ -12,7 +12,7 @@ async function setup(t,options={}) {
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"qtdns-test-"));
   const provider=options.provider||new MockSpaceshipProvider();
   const server=createApiServer({
-    provider,hostedMailTransport:options.hostedMailTransport || (options.authTransportMock ? {
+    provider,transactionalMailTransport:options.transactionalMailTransport || (options.authTransportMock ? {
       status: async () => ({ ready: (await options.authTransportMock.status()).ready === true }),
       send: async message => {
         const result = await options.authTransportMock.send("auth-test", message, { idempotencyKey: crypto.createHash("sha256").update(JSON.stringify(message)).digest("hex") });
@@ -1186,7 +1186,7 @@ test("static-site dashboard APIs expose capabilities, upload real HTML and scope
 test("SafeW users can bind a verified notification email and receive event-based delivery records",async t=>{
  const sent=[];
  const provider={mode:"REAL",getDomainInfo:async()=>({data:{expiresAt:new Date(Date.now()+5*86400000).toISOString()}})};
- const {request,server}=await setup(t,{hostedMailTransport:{status:async()=>({ready:true}),send:async payload=>{sent.push(payload);return {accepted:true,queueId:"mail-queue-"+sent.length};}},provider});
+ const {request,server}=await setup(t,{transactionalMailTransport:{status:async()=>({ready:true}),send:async payload=>{sent.push(payload);return {accepted:true,queueId:"mail-queue-"+sent.length};}},provider});
  const sendCode=await request("/api/v1/account/email/bind-code",json("POST",{email:"member@gmail.com"}));
  assert.equal(sendCode.status,200);const sendData=await sendCode.json();assert.equal(sendData.deliveryStatus,"accepted");
  assert.equal(sent[0].from,"Boss@lynli.me");assert.equal(sent[0].to,"member@gmail.com");
