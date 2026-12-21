@@ -133,7 +133,7 @@ function createApiServer(options = {}) {
   }:null);
   const storageCatalogProvider=options.storageCatalogProvider||{id:"internal-storage-catalog",getPlans:async()=>{let plans=[];try{const parsed=JSON.parse(String(env.QTDNS_STORAGE_CATALOG_JSON||"[]"));if(Array.isArray(parsed))plans=parsed;}catch{}return {provider:"internal",plans};}};
   const storageService = options.storageService || createStorageService({env,stateFile:env.QTDNS_STORAGE_STATE_FILE||"/var/lib/qtdns/qtdns-storage-state.json",provider:objectStorageProvider,catalogProvider:storageCatalogProvider,billingProvider:options.storageBillingProvider||null,domainProvider:storageDomainProvider,notify:async(userId,alert)=>queueNotice(userId,alert.metric==="expiry"?"存储空间已到期并冻结写入，请完成续费后恢复。":"存储"+(alert.metric==="capacity"?"容量":"流量")+"使用已达 "+alert.threshold+"%，请查看存储控制台。")});
-  const storageAdvanced = options.storageAdvanced || createStorageAdvanced({storageService,provider:objectStorageProvider,stateFile:env.QTDNS_STORAGE_AUDIT_FILE||"/var/lib/qtdns/qtdns-storage-audit.json"});
+  const storageAdvanced = options.storageAdvanced || createStorageAdvanced({storageService,provider:objectStorageProvider,stateFile:env.QTDNS_STORAGE_AUDIT_FILE||"/var/lib/qtdns/qtdns-storage-audit.json",env});
   const hostMetrics = options.hostMetrics || createHostMetrics({historyFile:env.QTDNS_METRICS_STATE_FILE||"/var/lib/qtdns/qtdns-host-metrics.json",diskPath:env.QTDNS_METRICS_DISK_PATH||"/"});
   const serverService = options.serverService || createServerService({env,stateFile:env.QTDNS_SERVERS_STATE_FILE||"/var/lib/qtdns/qtdns-servers-state.json",provider:options.serverProvider||null,billingProvider:options.serverBillingProvider||null});
   let transactionalMail=null;
