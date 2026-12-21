@@ -969,7 +969,6 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 
 
 .gift-domain-name{display:block;min-width:0;overflow-wrap:anywhere;word-break:break-word;line-height:1.4;}.gift-domain-status,.gift-domain-giftable{white-space:normal;overflow-wrap:anywhere;}
-.shortcut-icon--mail{background:linear-gradient(145deg,#eff7ff,#f7faff);color:#426eae;}
 
 .menu-item i svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 
@@ -1024,7 +1023,7 @@ body:has(.legal-dialog[open]) { overflow: hidden; }
 .shortcut-grid button{min-height:96px;grid-template-columns:48px minmax(0,1fr);column-gap:10px;padding:13px 12px;border-radius:16px}
 .shortcut-icon{width:46px;height:46px}
 .shortcut-icon svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.shortcut-icon--ssl{background:#edf7f2;color:#26815c}.shortcut-icon--sites{background:#eef3ff;color:#4168bd}.shortcut-icon--sending{background:#fff4e9;color:#b87535}.shortcut-icon--monitoring{background:#f2efff;color:#7359b6}
+.shortcut-icon--ssl{background:#edf7f2;color:#26815c}.shortcut-icon--sites{background:#eef3ff;color:#4168bd}.shortcut-icon--monitoring{background:#f2efff;color:#7359b6}
 .orders-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px}
 .orders-topline button{min-height:44px}
 .orders-home-link{padding:0 13px;border:1px solid #dce6f7;border-radius:11px;background:var(--surface);color:var(--brand);font-size:12px;font-weight:700}
