@@ -31,7 +31,7 @@ class EmailProvider {
     return { configured: true, verified: this.resendVerified, domain: this.resendDomain };
   }
   async request(path, method = "GET", body) {
-    if (!this.apiBase || !this.apiKey) throw Object.assign(new Error("TRANSACTIONAL_MAIL_PROVIDER_NOT_CONFIGURED"), { status: 503 });
+    if (!this.apiBase || !this.apiKey) throw Object.assign(new Error("EMAIL_TRANSPORT_UNAVAILABLE"), { status: 503 });
     const response = await this.fetch(this.apiBase + path, {
       method,
       headers: { authorization: "Bearer " + this.apiKey, "content-type": "application/json", "user-agent": MAIL_CLIENT_UA },
