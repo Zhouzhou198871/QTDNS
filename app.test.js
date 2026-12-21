@@ -141,7 +141,7 @@ test("storage and server consoles hide prices and use dynamic capability flags",
  assert.equal(app.includes('账单：USD'),false);
 });
 test("service views connect to their corresponding account APIs",()=>{
- for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote","/api/v1/mail-routes"])assert.ok(app.includes(endpoint));
+ for(const endpoint of ["/api/v1/subdomains/options","/api/v1/subdomains/check?","/api/v1/subdomains/claims","/api/v1/domains/availability","/api/v1/orders/quote"])assert.ok(app.includes(endpoint));
  assert.ok(app.includes("X-Device-Id"));assert.ok(app.includes("qtdns-device-id"));assert.ok(app.includes("刷新域名列表")||app.includes("刷新"));assert.ok(app.includes("转移码"));assert.ok(app.includes("接收方用户编号"));assert.ok(app.includes("/api/v1/points/ledger"));assert.ok(app.includes("/api/v1/points/catalog"));assert.ok(app.includes("productId:item.id"));
 });
 test("customer-facing source contains no prohibited internal or provider language",()=>{
@@ -391,63 +391,6 @@ test("domain gift asset cards render Unicode IDN, complete status and disabled r
  assert.ok(app.includes("giftDomainSearch")&&app.includes("giftDomainTypeFilter")&&app.includes("giftDomainStatusFilter")&&app.includes("giftRefreshDomains"));
  assert.ok(app.includes("加载失败，点击重试"));assert.ok(css.includes(".gift-domain-name")&&css.includes("overflow-wrap:anywhere"));
 });
-test("domain email page is a clean four-step onboarding and management experience",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
- for(const token of ['data-mode="mailbox"','data-mode="forward"','data-mode="external"','data-panel="mailbox"','data-panel="forward"','data-panel="external"','/api/v1/email/status','/api/v1/email/records','/api/v1/email/dns/records?domain=','/api/v1/email/dns?domain=','/api/v1/email/webmail/sso','data-mail-accept','data-mail-prefix','data-mail-target','data-mail-refresh','data-mail-search','data-mail-status','data-mail-kind','mail-confirm-dialog','oneTimePassword','validPrefix','validEmail','平台客服入口'])assert.ok(branch.includes(token),'missing '+token);
- assert.ok(branch.includes('01 选择域名')&&branch.includes('04 完成使用'));
- assert.ok(branch.includes('确认开通域名邮箱')&&branch.includes('确认创建转发规则'));
- assert.ok(branch.includes('MX')&&branch.includes('SPF')&&branch.includes('DKIM')&&branch.includes('DMARC'));
- assert.ok(branch.includes('provider.mailboxEnabled')&&branch.includes('provider.aliasEnabled'));
- assert.equal(branch.includes('data-mail-back'),false);
- assert.equal(branch.includes('mail-back'),false);
- assert.equal(branch.includes('域名邮箱 / 邮件转发'),false);
- assert.equal(branch.includes('轻量模式'),false);
- assert.equal(branch.includes('待配置'),true);assert.ok(branch.includes('data-mail-quota-count')&&branch.includes('data-mail-quota-pricing'));assert.ok(branch.includes('shuji.cc.cd')&&branch.includes('xiaochu.de5.net')&&branch.includes('mtproxy.de5.net'));
- assert.ok(app.includes('/api/v1/domain-gifts/assets')&&app.includes('/api/v1/mail-routes'));
-});
-test("domain email page has one shared title and no duplicate in-card navigation",()=>{
- assert.ok(app.includes('mail:{title:"域名邮箱"'));
- assert.equal((html.match(/域名邮箱 \/ 邮件转发/g)||[]).length,0);
- const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
- assert.equal((branch.match(/返回首页/g)||[]).length,0);
- assert.equal((branch.match(/<h2>域名邮箱/g)||[]).length,0);
-});
-test("domain email UI has customer-safe labels and does not reveal provider or engineering names",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
- assert.equal(branch.includes('prompt('),false);
- for(const word of ['Cloudflare','DNSHE','Spaceship','Resend','CloudMail','cf-mail','Mox','Mailcow','Worker','上游','注册商','注册局','接口','401','轻量模式','权限待核验','邮件服务待配置'])assert.equal(branch.includes(word),false,'mail UI exposes '+word);
- for(const word of ['待配置，登录后开通，暂未启用','处理中','已开通','待验证'])assert.equal(branch.includes(word),true);
-});
-test("mailbox onboarding gates real creation and reveals only returned one-time credentials",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
- assert.ok(branch.includes('provider.mailboxEnabled'));
- assert.ok(branch.includes('data-mail-accept'));
- assert.ok(branch.includes('create.disabled=!ok'));
- assert.ok(branch.includes('该邮箱地址已存在')&&branch.includes('该转发地址已存在'));
- assert.ok(branch.includes('confirmAction("确认开通域名邮箱"'));
- assert.ok(branch.includes('r.oneTimePassword'));
- assert.ok(branch.includes('location.href=r.url'));
- assert.ok(branch.includes('/api/v1/email/webmail/sso?mailbox=')&&branch.includes('location.href=entry.url')&&branch.includes('window.setTimeout'));
- assert.ok(branch.includes("mail-empty-icon"));assert.ok(css.includes(".mail-empty-icon"));
- assert.ok(branch.includes('/api/v1/email/webmail/sso?mailbox=')&&branch.includes('location.href=entry.url')&&branch.includes('window.setTimeout'));
- assert.ok(branch.includes('x.status!=="active"'));
-});
-test("mail forwarding supports target validation and rule management",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
- assert.ok(branch.includes('/api/v1/mail-routes'));
- assert.ok(branch.includes('provider.aliasEnabled'));
- assert.ok(branch.includes('validEmail(t)'));
- assert.ok(branch.includes('修改转发'));
- assert.ok(branch.includes('删除邮箱记录'));
- assert.ok(branch.includes('target.value.trim()'));
-});
-test("mail DNS view renders four real checks and refreshes without claiming success",()=>{
- const branch=app.slice(app.indexOf('}else if(key==="mail"){'),app.indexOf('}else if(key==="points"){'));
- for(const k of ['["mx","MX"]','["spf","SPF"]','["dkim","DKIM"]','["dmarc","DMARC"]'])assert.ok(branch.includes(k));
- assert.ok(branch.includes('/api/v1/email/dns?domain='));
- assert.ok(branch.includes('dnsResult?.verified'));
- assert.ok(branch.includes('data-dns-refresh'));
-});
 test("VPS and VPN entry points and customer-facing legacy queue are removed",()=>{
  const source=html+"\n"+app;
  assert.equal(source.includes('data-service="vps"'),false);assert.equal(source.includes('data-service="vpn"'),false);
@@ -627,30 +570,16 @@ test("AI site generation has server capability gating, durable idempotency and s
 });
 
 
-test("mail entry points open the independent white-label mailbox portal",()=>{
- const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),worker=fs.readFileSync("workers/mail/src/index.js","utf8");
- assert.ok(app.includes('if(key==="mail"){window.location.assign("/mail/");return;}'));
-  assert.ok(app.includes('if(key==="sending"){window.location.assign("/mail/#sending");return;}'));
- assert.ok(html.includes('data-service="mail"')&&html.includes('data-service="sending"'));
- assert.ok(html.includes("登录邮箱、管理多邮箱、别名转发与发信认证"));
- assert.ok(worker.includes("晴天域礼邮箱"));
- assert.ok(worker.includes('id="heroLineDark">让沟通'));
- assert.ok(worker.includes('id="heroLineBlue">简单一点'));
- for(const phrase of ["一个账户","管理多个邮箱","让沟通","简单一点","邮件有序","查找更方便"])assert.ok(worker.includes(phrase),phrase);
- assert.ok(worker.includes("const slides=[['让沟通','简单一点'],['邮件有序','查找更方便'],['一个账户','管理多个邮箱']]"));
- assert.ok(worker.includes("hero-line-dark")&&worker.includes("hero-line-blue"));
- assert.ok(worker.includes(".hero-line-dark{color:#101b30")&&worker.includes("background:linear-gradient(100deg,#1477ec 0%,#00a8b5 46%,#7452e8 100%)"));
- assert.ok(worker.includes("setInterval(()=>showSlide(activeSlide+1),3800)"));
- assert.ok(worker.includes("data-slide")&&worker.includes("aria-current"));
- assert.ok(worker.includes("touchstart")&&worker.includes("touchend")&&worker.includes("visibilitychange"));
- assert.ok(worker.includes("prefers-reduced-motion:reduce"));
- assert.ok(worker.includes("width=\"56\" height=\"56\" viewBox=\"0 0 56 56\""));
- assert.ok(worker.includes("id=\"qtMailBase\""));
- assert.ok(worker.includes("使用晴天域礼账户登录"));
- assert.ok(worker.includes("正在跳转授权")&&worker.includes("is-loading")&&worker.includes("initHeader"));
- const loginButton=worker.match(/<button class="primary" id="sso"[^>]*>(.*?)<\/button>/)?.[1]||"";assert.equal(loginButton,"使用晴天域礼账户登录");assert.doesNotMatch(loginButton,/SafeW|DNSHE|V\.CD|mail\.v\.cd|上游/);
- assert.ok(worker.includes("min-height:44px")&&worker.includes("env(safe-area-inset-bottom)"));
- assert.ok(worker.includes("去领取域名 / 注册")&&worker.includes('href="/"'));
+test("hosted mailbox product is absent while notification email binding remains",()=>{
+ const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
+ for(const token of ["/api/v1/mail/","/api/v1/email/mailboxes","/api/v1/email/webmail","/api/v1/email/dns","/api/v1/mail-routes","data-service=\"mail\"","data-service=\"sending\"","mail-home-","mail-slot-","mail-send-"]) {
+   assert.equal(app.includes(token)||html.includes(token)||css.includes(token),false,"hosted mail product residue: "+token);
+ }
+ assert.ok(html.includes('id="emailBindingPanel"'));
+ assert.ok(app.includes('/api/v1/account/email/bind-code'));
+ assert.ok(app.includes('/api/v1/account/email/verify'));
+ assert.ok(app.includes('/api/v1/account/email/deliveries/'));
+ assert.ok(css.includes(".email-binding-dialog"));
 });
 
 test("personal center supports verified notification email and transparent delivery records",()=>{
@@ -690,13 +619,6 @@ test("object storage catalog shows verified products without inventing prices or
  assert.ok(storageCss.includes(".storage-product-card"));
  assert.ok(storageCss.includes("background:#fff"));
 });
-test("self-hosted mail console exposes quota, DNS, online send, API and transparent plan UI",async()=>{
- const app=fs.readFileSync("app.js","utf8"),html=fs.readFileSync("index.html","utf8"),css=fs.readFileSync("styles.css","utf8");
- for(const text of ["/api/v1/mail/status","/api/v1/mail/send","/api/v1/mail/test","/api/v1/mail/api-keys","今日已发","DNS 认证","在线发信","套餐与配额","最近发送记录","免费体验版","创建 API Key","API 文档","priceUsd","statusPending","AbortController","void refreshStatus(false)","免费体验版不开放 API Key","data-doc-select","data-doc-copy","Idempotency-Key","发信域名管理","/api/v1/mail/domains","/api/v1/mail/domains/verify","所有权 TXT","requiredRecords","确认发送测试邮件","mail-send-confirm-check"])assert.ok(app.includes(text),text);
- for(const text of ["mail-send-overview","mail-send-dns-row","mail-send-plan-card","mail-send-record","mail-send-domain-form","mail-send-confirm-check"])assert.ok(css.includes(text),text);
- assert.ok(html.includes("styles.css?v=86"));assert.ok(html.includes("app.js?v=106"));assert.ok(app.includes("2026.12.21-site-experience-release7"));
-});
-
 test("login portal provides a dedicated password recovery page and one-click account entry without image captcha",()=>{
  assert.ok(html.includes('id="rememberBrowserPassword"'));
  assert.ok(html.includes('id="openPasswordRecovery"'));
