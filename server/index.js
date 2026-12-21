@@ -24,6 +24,7 @@ const { createServerService } = require("./server-service");
 const { createMailService } = require("./mail-service");
 const { createBrowserAuth } = require("./browser-auth");
 const { createTransactionalMailService } = require("./transactional-mail");
+const { createDeveloperApi } = require("./developer-api");
 const { BRAND } = require("./mail-templates");
 
 const GROUPS = [
@@ -108,7 +109,7 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailboxes: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, mailQuotaReservations: {}, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [] };
+  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, mailboxes: {}, mailRoutes: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, mailQuotaReservations: {}, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [], developerKeys: {}, promoCodes: {} };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
@@ -260,9 +261,13 @@ function createApiServer(options = {}) {
     if (!user) throw Object.assign(new Error("SAFEW_INIT_DATA_INVALID"), { status:401 });
     if (user.browserAuth) {
       if(user.authProvider==="email"&&user.email&&transactionalMail){const binding=await transactionalMail.getBinding(user.id);if(!binding.verified)await transactionalMail.setVerifiedEmail(user.id,user.email,"verified_email_login");}
+      const accountStatus=await read(st=>st.users[String(user.id)]?.accountStatus||"active");
+      if(accountStatus!=="active")throw Object.assign(new Error("ACCOUNT_CLOSED"),{status:403});
       user.membership = await read(st=>st.users[user.id]&&st.users[user.id].membership||{verified:false,status:"not_checked",message:"群成员权益需通过机器人入口核验",groups:[]});
       return user;
     }
+    const accountStatus=await read(st=>st.users[String(user.id)]?.accountStatus||"active");
+    if(accountStatus!=="active")throw Object.assign(new Error("ACCOUNT_CLOSED"),{status:403});
     if (configuredAdminIds.has(String(user.id))) { user.isAdmin=true; user.membership={verified:true,adminWhitelist:true,groups:[]}; return user; }
     const cached=await read(st=>st.users[user.id]&&st.users[user.id].membership||null);
     user.membership=cached||{verified:false,status:"not_checked",message:"群成员状态仅在权益操作时实时核验",groups:[]};
@@ -372,6 +377,7 @@ function createApiServer(options = {}) {
     const now=Date.now(),pending=await read(st=>Object.values(st.inviteBindings).filter(x=>x.status==="pending_settlement"&&Number(x.settleAfter||Infinity)<=now).map(x=>x.inviteeId));
     for(const inviteeId of pending){let m;try{m=await membership(inviteeId);}catch{continue;}await mutate(st=>{const b=st.inviteBindings[String(inviteeId)];if(!b||b.status!=="pending_settlement")return;const profile=st.users[String(inviteeId)]||{};if(!m.verified||profile.isBot||b.riskFlags?.length){revokeInviteRewards(st,inviteeId,!m.verified?"membership_not_active_at_settlement":profile.isBot?"bot_account":"risk_flag");return;}b.status="qualified";b.settledAt=new Date().toISOString();rewardInvite(st,inviteeId);});}
   }
+  const developerApi=createDeveloperApi({read,mutate,serverService,storageService});
   async function handleBotUpdate(update) {
     const memberUpdate=update && (update.chat_member || update.my_chat_member);
     if(memberUpdate && memberUpdate.chat && memberUpdate.new_chat_member && groups.some(g=>String(g.id)===String(memberUpdate.chat.id))) {
@@ -688,6 +694,115 @@ function createApiServer(options = {}) {
       }
       if (req.method==="GET" && p==="/health") {
         return send(res,200,{status:"ok"});
+      }
+      if(p==="/api/v1/account/profile"&&req.method==="GET"){
+        const user=await auth(req,{}),profile=await read(st=>st.users[String(user.id)]||{});
+        return send(res,200,{profile:{name:String(profile.name||user.name||"晴天用户"),avatarDataUrl:String(profile.avatarDataUrl||""),avatarUrl:String(profile.avatarUrl||user.avatarUrl||""),authProvider:String(user.authProvider||profile.authProvider||"") }});
+      }
+      if(p==="/api/v1/account/profile"&&req.method==="PATCH"){
+        const b=await bodyJson(req),user=await auth(req,b),name=String(b.name||"").trim();
+        if(!name||name.length>32||/[\\u0000-\\u001f<>]/.test(name))return send(res,400,{code:"PROFILE_NAME_INVALID",message:"昵称需为 1–32 个字符，不能包含控制字符或尖括号。"});
+        const profile=await mutate(st=>{st.users[String(user.id)]||={userId:String(user.id),accountStatus:"active"};st.users[String(user.id)].name=name;for(const session of Object.values(st.authSessions||{}))if(session.user&&String(session.user.id)===String(user.id))session.user.name=name;return {name};});
+        return send(res,200,{profile});
+      }
+      if(p==="/api/v1/account/profile/avatar"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b),dataUrl=String(b.dataUrl||""),m=dataUrl.match(/^data:image\\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/);
+        if(!m)return send(res,400,{code:"AVATAR_FORMAT_INVALID",message:"请选择 PNG、JPG 或 WebP 图片。"});
+        const bytes=Buffer.from(m[2],"base64"),valid=m[1]==="png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):m[1]==="jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP";
+        if(!valid||bytes.length<64||bytes.length>300000)return send(res,413,{code:"AVATAR_SIZE_OR_CONTENT_INVALID",message:"头像文件无效或超过 300 KB，请重新选择。"});
+        await mutate(st=>{st.users[String(user.id)]||={userId:String(user.id),accountStatus:"active"};st.users[String(user.id)].avatarDataUrl=dataUrl;for(const session of Object.values(st.authSessions||{}))if(session.user&&String(session.user.id)===String(user.id))session.user.avatarUrl="";});
+        return send(res,200,{saved:true,avatarDataUrl:dataUrl});
+      }
+      if(p==="/api/v1/account/password/change"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b);
+        if(!user.browserAuth)return send(res,409,{code:"PASSWORD_CHANGE_BROWSER_ONLY",message:"此账户通过 SafeW 身份验证；请在原登录渠道管理密码。"});
+        const current=String(b.currentPassword||""),next=String(b.newPassword||"");
+        if(next.length<8||next.length>128||!current)return send(res,400,{code:"PASSWORD_INPUT_INVALID",message:"请输入当前密码和 8–128 位新密码。"});
+        const account=await read(st=>st.users[String(user.id)]||null);
+        if(!account?.passwordSalt||!account?.passwordHash)return send(res,409,{code:"PASSWORD_NOT_SET",message:"当前账户未设置网页密码。"});
+        const derive=password=>new Promise((resolve,reject)=>crypto.scrypt(password,account.passwordSalt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+        const oldHash=await derive(current);
+        if(oldHash.length!==account.passwordHash.length||!crypto.timingSafeEqual(Buffer.from(oldHash),Buffer.from(account.passwordHash)))return send(res,403,{code:"CURRENT_PASSWORD_INVALID",message:"当前密码不正确。"});
+        const salt=crypto.randomBytes(16).toString("hex"),digest=await new Promise((resolve,reject)=>crypto.scrypt(next,salt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+        await mutate(st=>{const row=st.users[String(user.id)];row.passwordSalt=salt;row.passwordHash=digest;});
+        return send(res,200,{updated:true,message:"密码已更新。"});
+      }
+      if(p==="/api/v1/account/delete"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b);
+        if(String(b.confirmation||"")!=="DELETE")return send(res,400,{code:"ACCOUNT_DELETE_CONFIRMATION_REQUIRED",message:"请输入 DELETE 确认注销。"});
+        if(user.browserAuth){
+          const account=await read(st=>st.users[String(user.id)]||null),current=String(b.password||"");
+          if(!account?.passwordSalt||!account?.passwordHash||!current)return send(res,403,{code:"ACCOUNT_DELETE_REAUTH_REQUIRED",message:"注销前请验证当前账户密码。"});
+          const digest=await new Promise((resolve,reject)=>crypto.scrypt(current,account.passwordSalt,64,(e,d)=>e?reject(e):resolve(d.toString("hex"))));
+          if(digest.length!==account.passwordHash.length||!crypto.timingSafeEqual(Buffer.from(digest),Buffer.from(account.passwordHash)))return send(res,403,{code:"CURRENT_PASSWORD_INVALID",message:"当前密码不正确。"});
+        }
+        await mutate(st=>{const row=st.users[String(user.id)]||{userId:String(user.id)};row.accountStatus="closed";row.deletedAt=new Date().toISOString();row.name="已注销账户";row.avatarDataUrl="";row.avatarUrl="";st.users[String(user.id)]=row;for(const [key,session] of Object.entries(st.authSessions||{}))if(session.user&&String(session.user.id)===String(user.id))delete st.authSessions[key];});
+        return send(res,200,{closed:true,message:"账户已注销；订单、支付和已购服务记录按适用规则保留。"});
+      }
+      if(p==="/api/v1/developer/catalog"&&req.method==="GET"){
+        const user=await auth(req,{});return send(res,200,{baseUrl:"https://dns.lynli.me/api/gateway/v1",currency:"USD",scopes:await developerApi.availableScopes(user.id),endpoints:["GET /me","GET /domains","GET /servers","GET /storage"]});
+      }
+      if(p==="/api/v1/developer/keys"&&req.method==="GET"){
+        const user=await auth(req,{});return send(res,200,{items:await developerApi.listKeys(user.id)});
+      }
+      if(p==="/api/v1/developer/keys"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b);try{return send(res,201,{key:await developerApi.createKey(user.id,{name:b.name,scopes:b.scopes})});}catch(e){return send(res,e.status||400,{code:e.message,message:e.message==="DEVELOPER_NO_ACTIVE_PRODUCT"?"当前账户尚无可调用的已开通产品。":e.message==="DEVELOPER_SCOPE_NOT_OWNED"?"所选接口权限与当前已开通产品不匹配。":"无法创建 API 密钥。"});}
+      }
+      if(/^\\/api\\/v1\\/developer\\/keys\\/[a-f0-9]{24}$/.test(p)&&req.method==="DELETE"){
+        const user=await auth(req,{});try{return send(res,200,await developerApi.revokeKey(user.id,p.split("/").pop()));}catch(e){return send(res,e.status||404,{code:e.message});}
+      }
+      if(/^\\/api\\/gateway\\/v1\\/(me|domains|servers|storage)$/.test(p)&&req.method==="GET"){
+        const bearer=String(req.headers.authorization||"").match(/^Bearer\\s+(.+)$/i),key=bearer&&await developerApi.authenticate(bearer[1]);
+        if(!key)return send(res,401,{code:"API_KEY_INVALID",message:"API 密钥无效或已撤销。"});
+        const endpoint=p.split("/").pop();
+        if(endpoint==="me")return send(res,200,{userId:key.userId,scopes:key.scopes});
+        const scope=endpoint==="domains"?"domains:read":endpoint==="servers"?"servers:read":"storage:read";
+        if(!key.scopes.includes(scope))return send(res,403,{code:"API_SCOPE_NOT_GRANTED",message:"当前账户未购买或未开通此类服务权限。"});
+        if(endpoint==="domains"){
+          const items=await read(st=>[...Object.entries(st.claims||{}),...Object.entries(st.managedDomains||{})].filter(([,x])=>String(x.userId)===key.userId).map(([domain,x])=>({domain,status:String(x.status||"active"),expiresAt:x.expiresAt||null})));
+          return send(res,200,{items,currency:"USD"});
+        }
+        const items=endpoint==="servers"?await serverService.list(key.userId):await storageService.list(key.userId);
+        return send(res,200,{items:Array.isArray(items)?items:[],currency:"USD"});
+      }
+      if(p==="/api/v1/admin/redeem-codes"&&req.method==="POST"){
+        const b=await bodyJson(req),admin=await auth(req,b);if(!admin.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
+        const productId=String(b.productId||""),count=Math.max(1,Math.min(100,Math.floor(Number(b.count)||1))),maxUses=Math.max(1,Math.min(100,Math.floor(Number(b.maxUses)||1))),expiresAt=b.expiresAt?new Date(b.expiresAt).toISOString():null;
+        const product=await read(st=>(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).find(x=>x.id===productId)||null);
+        if(!product||product.enabled===false||!["claim_qualification","mail_slot"].includes(product.rewardType))return send(res,400,{code:"PROMO_PRODUCT_UNAVAILABLE",message:"仅支持兑换当前已启用且可即时发放的站内权益商品。"});
+        if(expiresAt&&(!Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.now()))return send(res,400,{code:"PROMO_EXPIRY_INVALID"});
+        const codes=Array.from({length:count},()=>crypto.randomBytes(8).toString("hex").toUpperCase());
+        await mutate(st=>{st.promoCodes||={};for(const code of codes){const digest=crypto.createHash("sha256").update(code).digest("hex");st.promoCodes[digest]={id:crypto.randomUUID(),productId,productName:product.name,rewardType:product.rewardType,rewardValue:product.rewardValue,createdBy:String(admin.id),createdAt:new Date().toISOString(),expiresAt,maxUses,usedCount:0,uses:{}};}});
+        return send(res,201,{codes,product:{id:product.id,name:product.name},maxUses,expiresAt});
+      }
+      if(p==="/api/v1/redeem-codes/redeem"&&req.method==="POST"){
+        const b=await bodyJson(req),user=await auth(req,b),code=String(b.code||"").replace(/[\\s-]/g,"").toUpperCase();
+        if(!/^[A-F0-9]{16}$/.test(code))return send(res,400,{code:"PROMO_CODE_INVALID",message:"请输入有效的兑换码。"});
+        const digest=crypto.createHash("sha256").update(code).digest("hex");
+        const result=await mutate(st=>{
+          const promo=st.promoCodes?.[digest];if(!promo)return {error:"PROMO_CODE_INVALID"};
+          if(promo.expiresAt&&Date.parse(promo.expiresAt)<=Date.now())return {error:"PROMO_CODE_EXPIRED"};
+          if(Number(promo.usedCount||0)>=Number(promo.maxUses||1))return {error:"PROMO_CODE_EXHAUSTED"};
+          if(promo.uses?.[String(user.id)])return {error:"PROMO_CODE_ALREADY_USED"};
+          const product=(st.pointsProducts||DEFAULT_POINTS_PRODUCTS).find(x=>x.id===promo.productId);if(!product||product.enabled===false)return {error:"PROMO_PRODUCT_UNAVAILABLE"};
+          st.users[String(user.id)]||={userId:String(user.id),accountStatus:"active"};
+          let rewardSummary="",reward={};
+          if(product.rewardType==="claim_qualification"){
+            const days=Number(product.rewardValue);if(![90,180].includes(days))return {error:"PROMO_PRODUCT_UNAVAILABLE"};
+            const entitlement={id:crypto.randomUUID(),userId:String(user.id),days,createdAt:new Date().toISOString(),source:"promo_code",promoCodeId:promo.id};
+            (st.users[String(user.id)].entitlements||=[]).push(entitlement);awardQualification(st,String(user.id),1,"promo_code_"+days,"promo:"+promo.id+":"+user.id);
+            reward={entitlementId:entitlement.id,days};rewardSummary=days+" 天域名领取资格已发放";
+          }else if(product.rewardType==="mail_slot"){
+            const slots=Math.max(1,Math.floor(Number(product.rewardValue)||1));st.users[String(user.id)].extraMailSlots=Number(st.users[String(user.id)].extraMailSlots||0)+slots;
+            reward={extraMailSlots:slots};rewardSummary="额外邮箱位额度已发放";
+          }else return {error:"PROMO_PRODUCT_UNAVAILABLE"};
+          promo.uses||={};promo.uses[String(user.id)]=new Date().toISOString();promo.usedCount=Number(promo.usedCount||0)+1;
+          const redemption={id:crypto.randomUUID(),userId:String(user.id),productId:product.id,productName:product.name,pointsSpent:0,rewardType:product.rewardType,reward,rewardSummary,status:"succeeded",source:"promo_code",promoCodeId:promo.id,createdAt:new Date().toISOString()};
+          st.pointsRedemptions||=[];st.pointsRedemptions.push(redemption);
+          return {redemption};
+        });
+        if(result.error){const status=result.error==="PROMO_CODE_INVALID"?404:result.error==="PROMO_PRODUCT_UNAVAILABLE"?409:400;return send(res,status,{code:result.error,message:result.error==="PROMO_CODE_EXPIRED"?"兑换码已过期。":result.error==="PROMO_CODE_EXHAUSTED"?"兑换码已达到使用次数上限。":result.error==="PROMO_CODE_ALREADY_USED"?"该兑换码已由当前账户使用。":"兑换码无效或暂不可用。"});}
+        return send(res,200,{redeemed:true,item:result.redemption});
       }
       if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/thumbnail-ticket$/.test(p)&&req.method==="GET"){const user=await auth(req,{}),id=p.split("/")[4],key=String(u.searchParams.get("key")||""),result=await storageAdvanced.thumbnailTicket(user.id,id,key,{expiresIn:u.searchParams.get("expiresIn")||300});return send(res,200,result);}
       if(/^\/api\/v1\/storage\/[A-Za-z0-9_-]+\/access-prefix$/.test(p)&&req.method==="PATCH"){const b=await bodyJson(req),user=await auth(req,b),id=p.split("/")[4];return send(res,200,{item:await storageAdvanced.setPrefixAccess(user.id,id,b.access)});}
