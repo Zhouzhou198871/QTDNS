@@ -533,7 +533,7 @@ test("check-in navigation opens the bot instead of awarding points on the site",
 test("check-in navigation has a copy fallback that still points only to the bot",async()=>{
  const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/)?.[0];assert.ok(source);
  let message="",copied="";
- const fn=new Function("safeW","notifySdkError","toast","navigator","window",`return (${source})`)(null,()=>{},x=>{message=x;},{clipboard:{writeText:async value=>{copied=value;}}},{open:()=>{}});
+ const fn=new Function("safeW","notifySdkError","toast","navigator","window",`return (${source})`)(null,()=>{},x=>{message=x;},{clipboard:{writeText:async value=>{copied=value;}}},{});
  await fn({preventDefault(){}});
  assert.equal(copied,"https://sfw.bar/QTDNSbot");assert.equal(message,"机器人入口已复制，请前往机器人签到");
 });
