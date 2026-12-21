@@ -1448,9 +1448,9 @@ test("version API reports the deployed commit from the server deployment record"
 
 test("permanent subdomain claims consume a separate admin-granted credit and have no expiry",async t=>{
   const {request}=await setup(t,{freeSubdomainSuffixes:["lynli.me"],env:{QTDNS_ADMIN_IDS:"14051706"}});
-  const grant=await request("/api/v1/admin/users/permanent-claims/grant",json("POST",{userId:"user-1",amount:2,reason:"测试发放永久次数"},{"Idempotency-Key":"permanent-grant-test-0001"}));
+  const grant=await request("/api/v1/admin/users/permanent-claims/grant",json("POST",{userId:"user-1",amount:2,reason:"测试发放永久次数"},{"Idempotency-Key":"permanent-grant-test-0001","x-test-user":"14051706"}));
   assert.equal(grant.status,200);assert.equal((await grant.json()).permanentClaimCredits,2);
-  const replayGrant=await request("/api/v1/admin/users/permanent-claims/grant",json("POST",{userId:"user-1",amount:2,reason:"测试发放永久次数"},{"Idempotency-Key":"permanent-grant-test-0001"}));
+  const replayGrant=await request("/api/v1/admin/users/permanent-claims/grant",json("POST",{userId:"user-1",amount:2,reason:"测试发放永久次数"},{"Idempotency-Key":"permanent-grant-test-0001","x-test-user":"14051706"}));
   assert.equal(replayGrant.status,200);assert.equal((await replayGrant.json()).permanentClaimCredits,2);
   const before=await request("/api/v1/account/overview");assert.equal((await before.json()).permanentClaimCredits,2);
   const token=(await (await request("/api/v1/subdomains/token")).json()).claimToken;
