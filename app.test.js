@@ -456,7 +456,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=110'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=111'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -725,8 +725,8 @@ test("permanent subdomain claims use a separate credit ledger and never expire",
 test("object storage and host monitoring assets are loaded in dependency order",()=>{
  const html=fs.readFileSync("index.html","utf8");
  for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","assets/storage-cast.js?v=1","assets/storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
- assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=110"));
- assert.ok(html.indexOf("app.js?v=110")<html.indexOf("assets/storage-cast.js?v=1"));
+ assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=111"));
+ assert.ok(html.indexOf("app.js?v=111")<html.indexOf("assets/storage-cast.js?v=1"));
  assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
 });
 
@@ -779,4 +779,14 @@ test("homepage promotion carousel keeps one banner without arrows or pagination"
  assert.ok(promo.includes("home-promo-"));assert.ok(promo.includes("createElement(\"img\")"));
  assert.ok(promo.includes('root.addEventListener("touchstart"'));
  for(const control of ["home-promo-arrow","home-promo-dot","home-promo-controls"])assert.ok(!promo.includes(control),control);
+});
+
+
+test("global server map is public, interactive and does not claim live node inventory",()=>{
+  for(const region of ["北美","南美","欧洲","中东","东亚","东南亚"])assert.ok(app.includes(region));
+  for(const marker of ["serverGlobalMap","serverMapRegionList","serverMapSelection","data-map-region","aria-pressed"])assert.ok(app.includes(marker));
+  assert.ok(app.includes("不代表该区域已有实际部署节点或实时在线状态"));
+  assert.ok(app.includes("地图向所有访客开放，无需登录或购买"));
+  for(const selector of [".server-map-layout",".server-map-pin",".server-map-region",".server-map-selection"])assert.ok(css.includes(selector));
+  assert.ok(html.includes("styles.css?v=89"));assert.ok(html.includes("app.js?v=111"));
 });
