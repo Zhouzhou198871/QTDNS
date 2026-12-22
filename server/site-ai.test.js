@@ -82,3 +82,15 @@ test("site AI prevents concurrent deployments of the same draft even with differ
  ]);
  assert.equal(a.site.id,b.site.id);assert.equal(deploys,1);
 });
+
+
+test("site AI saves validated manual source edits as durable user-scoped revisions",async t=>{
+ const stateFile=await temp(t),aiService={enabled:true,chat:async()=>({content:page,usage:{totalTokens:10}})},service=createSiteAiService({aiService,stateFile});
+ const created=await service.generate("user-1",{prompt:"初版",idempotencyKey:"source-generate-001"});
+ const edited=page.replace("安全预览","手动源码编辑");
+ const saved=await service.saveDraft("user-1",{draftId:created.draft.id,html:edited});
+ assert.match(saved.html,/手动源码编辑/);assert.equal(saved.revisions.length,2);assert.equal(saved.revisions.at(-1).prompt,"手动源码编辑");
+ assert.match((await service.getDraft("user-1",created.draft.id)).html,/手动源码编辑/);
+ await assert.rejects(()=>service.saveDraft("user-2",{draftId:created.draft.id,html:page}),{message:"SITE_DRAFT_NOT_FOUND"});
+ await assert.rejects(()=>service.saveDraft("user-1",{draftId:created.draft.id,html:page.replace("<h1>","<h1 onclick=\"alert(1)\">")}),{message:"SITE_AI_OUTPUT_UNSAFE"});
+});

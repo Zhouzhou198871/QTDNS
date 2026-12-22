@@ -1162,6 +1162,22 @@ function createApiServer(options = {}) {
         try{return send(res,200,await siteAiService.generate(user.id,{prompt:b.prompt,draftId:b.draftId||null,idempotencyKey}));}
         catch(e){const code=String(e.message||"SITE_AI_FAILED"),map={AI_NOT_CONFIGURED:[503,"能力未就绪：AI Provider 池尚未配置。"],AI_QUOTA_EXCEEDED:[429,"当前 USD AI 额度不足。"],AI_RATE_LIMITED:[429,"每个账号每小时最多调用 5 次，请稍后再试。"],AI_TIMEOUT:[503,"能力未就绪：当前服务暂不可用。"],AI_SERVICE_UNAVAILABLE:[503,"能力未就绪：当前 AI Provider 池暂不可用。"],AI_IDEMPOTENCY_KEY_REQUIRED:[400,"缺少有效的请求幂等键。"],AI_IDEMPOTENCY_CONFLICT:[409,"相同请求幂等键不能用于不同内容。"],AI_REQUEST_PENDING:[409,"请求正在处理中，请勿重复提交。"],SITE_AI_RATE_LIMITED:[429,"每个账号每小时最多生成 5 次，请稍后再试。"],SITE_DRAFT_BUSY:[409,"该草稿正在修改，请稍后再试。"],SITE_AI_REQUEST_PENDING:[409,"该请求正在处理中，请勿重复提交。"],SITE_IDEMPOTENCY_KEY_REQUIRED:[400,"缺少有效的请求幂等键。"],SITE_DRAFT_NOT_FOUND:[404,"未找到该 AI 草稿。"],SITE_AI_PROMPT_INVALID:[400,"请输入不超过 3000 字的生成需求。"],SITE_AI_OUTPUT_TOO_LARGE:[422,"生成内容超过安全限制，请缩短需求后重试。"],SITE_AI_OUTPUT_INVALID:[422,"生成结果不是完整 HTML，请调整需求后重试。"],SITE_AI_OUTPUT_UNSAFE:[422,"生成结果包含不允许的内容，未保存草稿。"]};const v=map[code]||[503,"AI 生成未完成，请稍后重试。"];return send(res,v[0],{code,message:v[1]});}
       }
+      const siteDraftMatch=p.match(/^\/api\/v1\/sites\/ai\/drafts\/([a-f0-9]{18})$/);
+      if(req.method==="PATCH"&&siteDraftMatch){
+        const b=await bodyJson(req,300000),user=await auth(req,b);
+        try{return send(res,200,{draft:await siteAiService.saveDraft(user.id,{draftId:siteDraftMatch[1],html:b.html})});}
+        catch(e){
+          const code=String(e.message||"SITE_DRAFT_SAVE_FAILED"),map={
+            SITE_DRAFT_NOT_FOUND:[404,"未找到可编辑的 AI 草稿。"],
+            SITE_DRAFT_BUSY:[409,"草稿正在修改，请稍后再试。"],
+            SITE_AI_OUTPUT_TOO_LARGE:[422,"源码超过 200KB 安全限制。"],
+            SITE_AI_OUTPUT_INVALID:[422,"源码必须是完整 HTML 文档。"],
+            SITE_AI_OUTPUT_UNSAFE:[422,"源码包含不允许的内容，未保存。"]
+          };
+          const v=map[code]||[503,"源码保存失败，请稍后重试。"];
+          return send(res,v[0],{code,message:v[1]});
+        }
+      }
       if(req.method==="POST"&&p==="/api/v1/sites/ai/deploy"){
         const b=await bodyJson(req,300000),user=await auth(req,b),idempotencyKey=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
         if(b.config?.domain&&!await ownsDomain(user.id,String(b.config.domain).toLowerCase()))return send(res,403,{code:"SITE_DOMAIN_NOT_OWNED",message:"请选择本人名下已验证的域名。"});
