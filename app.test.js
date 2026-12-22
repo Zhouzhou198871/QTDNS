@@ -780,3 +780,13 @@ test("homepage promotion carousel keeps one banner without arrows or pagination"
  assert.ok(promo.includes('root.addEventListener("touchstart"'));
  for(const control of ["home-promo-arrow","home-promo-dot","home-promo-controls"])assert.ok(!promo.includes(control),control);
 });
+
+
+test("global server map is public, interactive and does not claim live node inventory",()=>{
+  for(const region of ["北美","南美","欧洲","中东","东亚","东南亚"])assert.ok(app.includes(region));
+  for(const marker of ["serverGlobalMap","serverMapRegionList","serverMapSelection","data-map-region","aria-pressed"])assert.ok(app.includes(marker));
+  assert.ok(app.includes("不代表该区域已有实际部署节点或实时在线状态"));
+  assert.ok(app.includes("地图向所有访客开放，无需登录或购买"));
+  for(const selector of [".server-map-layout",".server-map-pin",".server-map-region",".server-map-selection"])assert.ok(css.includes(selector));
+  assert.ok(html.includes("styles.css?v=89"));assert.ok(html.includes("app.js?v=111"));
+});
