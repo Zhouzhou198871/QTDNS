@@ -799,3 +799,13 @@ test("global card system standardizes major card surfaces across all product pag
  assert.ok(html.includes("styles.css?v=90"));assert.ok(html.includes("app.js?v=112"));
  assert.ok(app.includes("2026.12.22-global-card-system-1"));
 });
+
+
+test("domain gift share builds a real-data poster, rich invitation copy, and SafeW/system-share fallbacks",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
+ for(const marker of ["gift-share-poster","好友专属域名礼","currentLink.domain","currentLink.expiresAt","晴天域礼-域名赠礼.png","一键分享给 SafeW 好友","switchInlineQuery","navigator.share","复制领取链接","限领取 1 次"])assert.ok(branch.includes(marker),"missing "+marker);
+ assert.ok(css.includes(".gift-share-poster-wrap"));
+ assert.ok(css.includes(".gift-share-actions"));
+ assert.ok(html.includes("styles.css?v=91"));
+ assert.ok(html.includes("app.js?v=113"));
+});
