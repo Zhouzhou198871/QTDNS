@@ -373,7 +373,7 @@ test("orders page has no dynamically injected legacy order search panel",()=>{
 
 test("points marketplace uses a dynamic server catalogue, categories, real redemption and account records",()=>{
  for(const endpoint of ["/api/v1/points/catalog","/api/v1/points/redeem","/api/v1/points/ledger","/api/v1/points/redemptions","/api/v1/points/checkins"])assert.ok(app.includes(endpoint));
- for(const label of ["域名时长","进入官方交流群签到","非指定群","官方客服","平台客服入口","积分不足"] )assert.ok(app.includes(label));
+ for(const label of ["域名时长","进入机器人签到","非指定群","官方客服","平台客服入口","积分不足"] )assert.ok(app.includes(label));
  for(const cssClass of ["points-product-grid","points-category-bar","points-record-list","points-rules","points-result-dialog"])assert.ok(css.includes("."+cssClass));
  assert.ok(app.includes("data-category"));assert.ok(app.includes("recordPage*10"));assert.ok(app.includes("renderProducts"));assert.ok(app.includes("renderRecords"));
 });
@@ -399,29 +399,26 @@ test("group check-in card keeps only the daily points hint and removes repeated 
  assert.equal(app.includes('copyCheckinCommand'),false);
  assert.equal(app.includes('writeText("/checkin")'),false);
  assert.ok(app.includes('openSafeWLink(url)'));
- assert.ok(app.includes('sfw\\.bar'));
+ assert.ok(app.includes("https://sfw.bar/QTDNSbot"));
  assert.equal(app.includes('t\\.me'),false);
  assert.equal(app.includes('openLink('),false);
 });
 
-test("SafeW check-in click opens the configured invite with the in-app SDK method",async()=>{
- const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let opened="",requested="",external=0,prevented=false;
- const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)({openSafeWLink:url=>{opened=url;},openLink:()=>external++},async path=>{requested=path;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},()=>{},{});
- await fn({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(requested,"/api/v1/public/config");assert.equal(opened,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(external,0);
+test("check-in click opens QTDNS bot through the SafeW in-app navigation method",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let opened="",prevented=false;
+ const location={href:""};
+ const fn=new Function("safeW","notifySdkError","toast","window","return ("+source[0]+")")({openSafeWLink:url=>{opened=url;}},()=>{},()=>{},{location});
+ await fn({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(opened,"https://sfw.bar/QTDNSbot");
 });
-
-test("SafeW check-in falls back to copying the configured group invite without bot guidance",async()=>{
- const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",copied="",requests=0;
- const nav={clipboard:{writeText:async value=>{copied=value;}}};
- const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)(null,async()=>{requests++;return {officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"};},()=>{},x=>{message=x;},nav);
- await fn({preventDefault(){}});assert.equal(requests,1);assert.equal(copied,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(message,"群链接已复制");assert.equal(message.includes("平台客服入口"),false);
+test("check-in click navigates to QTDNS bot if SafeW SDK is unavailable",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);const location={href:""};
+ const fn=new Function("safeW","notifySdkError","toast","window","return ("+source[0]+")")(null,()=>{},()=>{},{location});
+ await fn({preventDefault(){}});assert.equal(location.href,"https://sfw.bar/QTDNSbot");
 });
-
-test("SafeW SDK navigation failure copies the invite as a minimal fallback",async()=>{
- const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);let message="",copied="";
- const nav={clipboard:{writeText:async value=>{copied=value;}}};
- const fn=new Function("safeW","apiRequest","notifySdkError","toast","navigator",`return (${source[0]})`)({openSafeWLink(){throw new Error("native navigation unavailable");}},async()=>({officialGroupUrl:"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ"}),()=>{},x=>{message=x;},nav);
- await fn({preventDefault(){}});assert.equal(copied,"https://sfw.bar/+5IHjvYaVHvlLUo58T5_gwQ");assert.equal(message,"群链接已复制");
+test("check-in SDK failure falls back to direct bot navigation, never clipboard copying",async()=>{
+ const source=app.match(/async function openOfficialGroup\(event\)\{[^\n]+\}/);assert.ok(source);const location={href:""};let errors=0;
+ const fn=new Function("safeW","notifySdkError","toast","window","return ("+source[0]+")")({openSafeWLink(){throw new Error("native navigation unavailable");}},()=>{errors++;},()=>{},{location});
+ await fn({preventDefault(){}});assert.equal(location.href,"https://sfw.bar/QTDNSbot");assert.equal(errors,1);assert.equal(source[0].includes("clipboard"),false);assert.equal(source[0].includes("writeText"),false);
 });
 
 test("SSL console exposes working staging, production-gated issuance, diagnosis and searchable records",()=>{
@@ -775,11 +772,12 @@ test("recharge UI separates Alipay CNY from USDT and PayPal USD without faking l
   assert.match(client,/rechargeServerOffsetMs/);
   assert.match(checkout,/02:00/);
 });
-test("official DNS group link is directly supported by public configuration and mini-app navigation",()=>{
+test("check-in entry points to the QTDNS bot while public community configuration remains available",()=>{
  const serverSource=fs.readFileSync("server/index.js","utf8");
  assert.ok(serverSource.includes("https://sfw.bar/DNSJLQ"));
  assert.ok(serverSource.includes("|DNSJLQ"));
- assert.ok(app.includes("DNSJLQ"));
+ assert.ok(app.includes("https://sfw.bar/QTDNSbot"));
+ assert.ok(app.includes("openSafeWLink(url)"));
 });
 
 
@@ -831,3 +829,5 @@ test("AI site builder exposes professional site presets, verified-domain publish
  assert.ok(dashboard.includes('继续修改'));
  assert.ok(dashboard.includes('setFrame(frame,"",html)'));
 });
+
+[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
