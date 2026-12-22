@@ -790,3 +790,12 @@ test("global server map is public, interactive and does not claim live node inve
   for(const selector of [".server-map-layout",".server-map-pin",".server-map-region",".server-map-selection"])assert.ok(css.includes(selector));
   assert.ok(html.includes("styles.css?v=89"));assert.ok(html.includes("app.js?v=111"));
 });
+
+
+test("global card system standardizes major card surfaces across all product pages",()=>{
+ for(const selector of [".commerce-card",".record-card",".resource-card",".orders-card",".purchase-panel",".subpage-section",".gift-domain-section",".gift-records",".transfer-card",".transfer-records",".storage-metric",".home-status",".profile-card",".balance-card"])assert.ok(css.includes(selector),selector);
+ for(const token of ["--card-bg:#fff","--card-border:#e3eaf4","--card-radius:16px","--card-shadow:","--card-shadow-hover:"])assert.ok(css.includes(token),token);
+ assert.ok(css.includes("prefers-reduced-motion:reduce"));
+ assert.ok(html.includes("styles.css?v=90"));assert.ok(html.includes("app.js?v=112"));
+ assert.ok(app.includes("2026.12.22-global-card-system-1"));
+});
