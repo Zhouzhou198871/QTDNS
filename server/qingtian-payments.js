@@ -187,5 +187,3 @@ class QingtianPayClient {
 }
 
 module.exports = { QingtianPayClient, METHOD_MAP, paymentError };
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
