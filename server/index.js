@@ -798,8 +798,7 @@ function createApiServer(options = {}) {
           return send(res,502,{code:"STORAGE_CORS_CONFIGURATION_FAILED",message:"对象存储跨域配置暂不可用，请检查服务端配置后重试。"});
         }
       }
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]      if (req.method==="GET" && p==="/api/v1/admin/subdomains/pools") {
+      if (req.method==="GET" && p==="/api/v1/admin/subdomains/pools") {
         const user=await auth(req,{}); if(!user.isAdmin)return send(res,403,{code:"ADMIN_REQUIRED"});
         return send(res,200,{pools:await read(st=>st.subdomainPools||[])});
       }
