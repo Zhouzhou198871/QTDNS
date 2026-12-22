@@ -1,5 +1,5 @@
 /* QT DNS asset build: 2026.12.22-mail-product-removal-release9 */
-window.__QTDNS_ASSET_BUILD__ = "2026.12.22-public-global-server-map-1";
+window.__QTDNS_ASSET_BUILD__ = "2026.12.22-global-card-system-1";
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const pages = ["home", "domains", "orders", "records", "me", "service", "ssl", "sites", "storage", "servers", "monitoring", "ai", "developer", "redeem"];
