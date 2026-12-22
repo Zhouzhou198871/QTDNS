@@ -173,6 +173,8 @@
 <section class="page" id="page-records" aria-hidden="true">
 <div class="page-title"><span>解析管理</span><h1>DNS 解析管理</h1><p>查看、筛选、新增、修改和删除 DNS 记录。</p></div>
 <div class="select-card"><label for="recordDomain">域名</label><input id="recordDomain" type="text" inputmode="url" autocomplete="url" placeholder="例如 example.com"><div class="hint" id="recordDomainHint" role="status" aria-live="polite">输入域名后，可查询并管理解析记录。</div></div>
+<section class="select-card whois-query-panel" aria-labelledby="whoisHeading"><h2 id="whoisHeading">WHOIS 域名信息</h2><p>查询域名注册商、注册与到期时间、域名状态及权威 DNS。仅展示注册局公开资料。</p><div class="record-actions"><button type="button" id="lookupWhois">查询 WHOIS</button></div><p id="whoisStatus" class="record-status" role="status" aria-live="polite">输入上方域名后即可查询。</p><div id="whoisResult" class="record-list"></div></section>
+
 <div class="record-overview" aria-live="polite"><div><small>当前管理域名</small><b id="recordDomainLabel">尚未选择</b></div><div class="record-overview-count"><strong id="recordCount">0</strong><small>条记录</small></div></div>
 <div class="record-actions"><button type="button" id="refreshRecords">刷新线上记录</button><button type="button" id="addRecord">新增解析记录</button></div>
 <div class="record-toolbar"><label class="sr-only" for="recordSearch">搜索主机记录或记录值</label><input id="recordSearch" type="search" placeholder="搜索主机记录或记录值"><label class="sr-only" for="recordTypeFilter">按记录类型筛选</label><select id="recordTypeFilter"><option value="all">全部类型</option><option>A</option><option>AAAA</option><option>CNAME</option><option>TXT</option><option>MX</option><option>SRV</option></select></div>

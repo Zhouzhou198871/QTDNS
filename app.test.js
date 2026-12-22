@@ -809,3 +809,5 @@ test("domain gift share builds a real-data poster, rich invitation copy, and Saf
  assert.ok(html.includes("styles.css?v=91"));
  assert.ok(html.includes("app.js?v=113"));
 });
+
+test("DNS management includes WHOIS lookup UI and a protected RDAP endpoint",()=>{assert.ok(html.includes("whoisHeading"));assert.ok(html.includes("lookupWhois"));assert.ok(app.includes("/whois"));assert.ok(server.includes("https://rdap.org/domain/"));assert.ok(server.includes("WHOIS_PROVIDER_UNAVAILABLE"));});
