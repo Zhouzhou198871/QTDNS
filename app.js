@@ -798,8 +798,7 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.22-global-card-system-1";
       } else {
         button.removeAttribute("aria-current");
       }
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]    });
+    });
     updateBackButton();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1599,8 +1598,7 @@ const renderRecords=()=>{recordList.replaceChildren();const q=recordSearch.value
   $("#openSubdomainDialog").addEventListener("click", () => openService("subdomains"));
   $("#openDedicatedSubdomainPage")?.addEventListener("click", () => openService("subdomains"));
   $("#closeSubdomainDialog").addEventListener("click", () => $("#subdomainDialog").close());
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]  $("#cancelSubdomain").addEventListener("click", () => $("#subdomainDialog").close());
+  $("#cancelSubdomain").addEventListener("click", () => $("#subdomainDialog").close());
   $("#subdomainPrefix").addEventListener("input", () => {
     const prefix=$("#subdomainPrefix").value.trim().toLowerCase(),suffix=$("#subdomainSuffix").value;
     const valid=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix);
