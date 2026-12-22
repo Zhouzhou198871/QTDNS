@@ -8,6 +8,7 @@ const dnsPromises = require("node:dns/promises");
 const { domainToASCII, domainToUnicode } = require("node:url");
 const { SpaceshipProvider, MockSpaceshipProvider, createProvider } = require("./spaceship");
 const { createPaymentProvider } = require("./payment");
+const { QingtianPayClient } = require("./qingtian-payments");
 const { createEmailProvider } = require("./email-provider");
 const { createStaticSiteManager } = require("./static-sites");
 const { createMonitorManager } = require("./monitoring");
@@ -106,12 +107,13 @@ function validRecord(r) {
   return true;
 }
 function defaultState() {
-  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [], developerKeys: {}, promoCodes: {} };
+  return { pointsProducts: DEFAULT_POINTS_PRODUCTS.map(x=>({...x})), pointsRedemptions: [], rechargeOrders: {}, orders: {}, orderKeys: {}, quotes: {}, domainLocks: {}, domainGifts: {}, domainGiftKeys: {}, domainGiftLinks: {}, domainGiftLinkKeys: {}, domainTransferRecords: {}, domainPurchaseDrafts: {}, domainPurchaseDraftKeys: {}, domainPurchaseIntents: {}, domainPurchaseIntentKeys: {}, claims: {}, claimKeys: {}, claimTokens: {}, dns: {}, managedDomains: {}, notifications: [], events: [], users: {}, authSessions: {}, authOtpCodes: {}, authOtpRequests: {}, pointsLedger: [], walletLedger: [], qualificationLedger: [], checkins: {}, inviteBindings: {}, inviteRewards: {}, reclaimedClaims: [], managed: { instances: {}, tickets: {}, monitors: {}, certificates: {}, backups: {}, domainActions: {}, invites: {} }, managedKeys: {}, userEmails: {}, emailBindingChallenges: {}, emailDeliveryLogs: [], developerKeys: {}, promoCodes: {} };
 }
 function createApiServer(options = {}) {
   const env = options.env || process.env;
   const provider = options.provider || createProvider(env, options.fetchImpl || fetch);
   const paymentProvider = options.paymentProvider || createPaymentProvider(env, provider.mode || "REAL");
+  const rechargeProvider = options.rechargeProvider || new QingtianPayClient({env,fetchImpl:options.fetchImpl||fetch});
   const emailProvider = options.emailProvider || createEmailProvider(env, options.fetchImpl || fetch);
   const transactionalMailProvider = emailProvider.mode;
   const transactionalMailTransport = options.transactionalMailTransport || {
@@ -548,6 +550,34 @@ function createApiServer(options = {}) {
     });
   }
 
+  async function reconcileRecharge(id) {
+    let order=await read(st=>st.rechargeOrders?.[String(id)]||null);
+    if(!order||order.status!=="pending"||!order.gatewayOrderNo)return order;
+    try {
+      const gatewayOrder=await rechargeProvider.getOrder(order.gatewayOrderNo);
+      const status=String(gatewayOrder.status||"").toLowerCase();
+      if(status==="paid") {
+        const verified=rechargeProvider.verifyPaid(gatewayOrder,{gatewayOrderNo:order.gatewayOrderNo,externalOrderNo:order.externalOrderNo,amountMinor:order.amountMinor});
+        if(!verified.valid) {
+          await mutate(st=>{const current=st.rechargeOrders[String(id)];if(current&&current.status==="pending"){current.status="review_required";current.paymentStatus="verification_mismatch";current.reviewReason=verified.reason;current.updatedAt=new Date().toISOString();}});
+        } else {
+          await mutate(st=>{const current=st.rechargeOrders[String(id)];if(!current||current.status!=="pending")return;st.walletLedger||=[];const ledgerKey="recharge:"+String(id);const exists=st.walletLedger.some(x=>x.key===ledgerKey);if(!exists)st.walletLedger.push({id:crypto.randomUUID(),key:ledgerKey,userId:current.userId,amount:current.amountUsd,currency:"USD",reason:"wallet_recharge",orderId:String(id),createdAt:verified.paidAt});current.status="settled";current.paymentStatus="paid";current.gatewayTradeNo=verified.tradeNo;current.paidAt=verified.paidAt;current.updatedAt=new Date().toISOString();});
+        }
+      } else if(status==="late_paid") {
+        await mutate(st=>{const current=st.rechargeOrders[String(id)];if(current&&current.status==="pending"){current.status="review_required";current.paymentStatus="late_paid";current.updatedAt=new Date().toISOString();}});
+      } else if(["closed","failed","refunded"].includes(status)) {
+        await mutate(st=>{const current=st.rechargeOrders[String(id)];if(current&&current.status==="pending"){current.status="failed";current.paymentStatus=status;current.updatedAt=new Date().toISOString();}});
+      }
+    } catch {}
+    return read(st=>st.rechargeOrders?.[String(id)]||order);
+  }
+  async function sweepPendingRecharges() {
+    if(rechargeProvider.configured===false)return 0;
+    const ids=await read(st=>Object.values(st.rechargeOrders||{}).filter(x=>x.status==="pending"&&x.gatewayOrderNo).slice(0,50).map(x=>x.id));
+    let checked=0;
+    for(const id of ids){await reconcileRecharge(id);checked++;}
+    return checked;
+  }
   async function route(req,res) {
     const origin=req.headers.origin;
     if (origin) {
@@ -796,6 +826,56 @@ function createApiServer(options = {}) {
         const domain=prefix+suffix;
         const exists=await read(st=>Boolean(st.claims[domain]||st.managedDomains[domain]));
         return send(res,200,{valid:true,available:!exists,domain,reason:exists?"该域名已被领取":"可以领取"});
+      }
+      if (req.method==="GET" && p==="/api/v1/recharges/methods") {
+        await auth(req,{});
+        const methods=typeof rechargeProvider.getMethods==="function"?await rechargeProvider.getMethods():(typeof rechargeProvider.methods==="function"?rechargeProvider.methods():{});
+        return send(res,200,{currency:"USD",methods});
+      }
+      if (req.method==="POST" && p==="/api/v1/recharges") {
+        const b=await bodyJson(req),user=await auth(req,b);
+        const key=String(req.headers["idempotency-key"]||b.idempotencyKey||"");
+        if(!/^[A-Za-z0-9_-]{16,128}$/.test(key))return send(res,400,{code:"IDEMPOTENCY_KEY_REQUIRED"});
+        const amountUsd=Number(b.amountUsd),method=String(b.method||"").toLowerCase();
+        if(!Number.isFinite(amountUsd)||amountUsd<1||amountUsd>50000)return send(res,400,{code:"RECHARGE_AMOUNT_INVALID"});
+        const methods=typeof rechargeProvider.getMethods==="function"?await rechargeProvider.getMethods():(typeof rechargeProvider.methods==="function"?rechargeProvider.methods():{});
+        if(!methods[method]?.enabled)return send(res,503,{code:method==="paypal"?"PAYMENT_METHOD_UNAVAILABLE":(rechargeProvider.configured?"PAYMENT_METHOD_UNAVAILABLE":"PAYMENT_GATEWAY_NOT_CONFIGURED")});
+        const reservation=await mutate(st=>{
+          st.rechargeOrders||={};
+          const prior=Object.values(st.rechargeOrders).find(x=>x.userId===user.id&&x.idempotencyKey===key);
+          if(prior)return prior.method===method&&Number(prior.amountUsd)===Number(amountUsd)?{order:prior,replayed:true}:{conflict:true};
+          const uncertain=Object.values(st.rechargeOrders).find(x=>x.userId===user.id&&x.status==="review_required");
+          if(uncertain)return {uncertain:true};
+          const id=crypto.randomUUID(),now=new Date().toISOString();
+          const order={id,userId:String(user.id),idempotencyKey:key,method,amountUsd:Number(amountUsd.toFixed(2)),externalOrderNo:"QTDNS-"+id.replace(/-/g,"").toUpperCase(),status:"creating",paymentStatus:"creating",createdAt:now,updatedAt:now};
+          st.rechargeOrders[id]=order;return {order,replayed:false};
+        });
+        if(reservation.conflict)return send(res,409,{code:"IDEMPOTENCY_CONFLICT"});
+        if(reservation.uncertain)return send(res,409,{code:"PAYMENT_CREATE_UNCERTAIN",message:"上一笔支付订单结果待核实，请勿重复付款。"});
+        if(reservation.replayed){const old=reservation.order;if(old.status==="creating")return send(res,409,{code:"RECHARGE_CREATION_IN_PROGRESS"});return send(res,200,{order:old,replayed:true});}
+        const order=reservation.order,externalOrderNo=order.externalOrderNo;
+        try {
+          const payment=await rechargeProvider.createRecharge({externalOrderNo,amountUsd:order.amountUsd,method,userId:user.id,rechargeId:order.id,returnUrl:"https://dns.lynli.me/"});
+          const saved=await mutate(st=>{const current=st.rechargeOrders[order.id];if(!current||current.status!=="creating")return current;Object.assign(current,{status:"pending",paymentStatus:"pending",externalOrderNo,gateway:payment.gateway,gatewayOrderNo:payment.gatewayOrderNo,amountMinor:payment.amountMinor,currency:payment.currency,rate:payment.rate,qr:payment.qr,payUrl:payment.payUrl,checkoutUrl:payment.checkoutUrl,paymentAddress:payment.paymentAddress,paymentAmountUsdt:payment.paymentAmountUsdt,gatewayCreatedAt:payment.createdAt||new Date().toISOString(),expiresAtUnix:payment.expiresAtUnix||Math.floor(Date.now()/1000)+120,updatedAt:new Date().toISOString()});return current;});
+          return send(res,201,{order:saved,serverNowUnix:Math.floor(Date.now()/1000)});
+        } catch(error) {
+          const uncertain=error.uncertain===true;
+          await mutate(st=>{const current=st.rechargeOrders[order.id];if(current){current.status=uncertain?"review_required":"failed";current.paymentStatus=uncertain?"creation_uncertain":"failed";current.failureCode=String(error.code||error.message||"PAYMENT_CREATE_FAILED").slice(0,80);current.updatedAt=new Date().toISOString();}});
+          const code=String(error.code||error.message||"PAYMENT_CREATE_FAILED");
+          return send(res,Number(error.status)||503,{code:uncertain?"PAYMENT_CREATE_UNCERTAIN":code==="QINGTIANPAY_NOT_CONFIGURED"?"PAYMENT_GATEWAY_NOT_CONFIGURED":code==="PAYPAL_CHECKOUT_NOT_DOCUMENTED"?"PAYMENT_METHOD_UNAVAILABLE":"PAYMENT_CREATE_FAILED"});
+        }
+      }
+      if (req.method==="GET" && p==="/api/v1/recharges") {
+        const user=await auth(req,{});
+        const items=await read(st=>Object.values(st.rechargeOrders||{}).filter(x=>x.userId===String(user.id)).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,50));
+        return send(res,200,{items});
+      }
+      if (req.method==="GET" && /^\/api\/v1\/recharges\/[^/]+$/.test(p)) {
+        const user=await auth(req,{}),id=decodeURIComponent(p.split("/")[4]);
+        let order=await read(st=>st.rechargeOrders?.[id]||null);
+        if(!order||order.userId!==String(user.id))return send(res,404,{code:"RECHARGE_NOT_FOUND"});
+        if(order.status==="pending")order=await reconcileRecharge(id);
+        return send(res,200,{order,serverNowUnix:Math.floor(Date.now()/1000)});
       }
       if (req.method==="GET" && p==="/api/v1/account/balance") {
         const user=await auth(req,{}),probe=provider.selfTest||{};
@@ -1488,11 +1568,12 @@ function createApiServer(options = {}) {
   }
   const server=http.createServer((req,res)=>{route(req,res).catch(()=>send(res,500,{code:"INTERNAL_ERROR"}));});
   const monitorWorker=setInterval(()=>{monitorManager.runDue().catch(()=>{});monitoringControls.runDue().catch(()=>{});},60000);monitorWorker.unref?.();
+  const rechargeWorker=options.disableWorker||rechargeProvider.configured===false?null:setInterval(()=>sweepPendingRecharges().catch(()=>{}),15000);rechargeWorker?.unref?.();
   const storageExpiryWorker=setInterval(()=>storageService.sweepExpirations().catch(()=>{}),60000);storageExpiryWorker.unref?.();
   const serverExpiryWorker=setInterval(()=>serverService.sweepExpirations().catch(()=>{}),60000);serverExpiryWorker.unref?.();
   const sslRenewWorker=setInterval(()=>{if(String(env.ENABLE_REAL_SSL_ISSUANCE||"false")==="true"&&sslProvider.ready)sslProvider.renewCertificates().catch(()=>{});},24*60*60*1000);sslRenewWorker.unref?.();
-  server.on("close",()=>{clearInterval(serverExpiryWorker);clearInterval(storageExpiryWorker);clearInterval(sslRenewWorker);clearInterval(monitorWorker);if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(domainExpiryEmailWorker)clearInterval(domainExpiryEmailWorker);});
-  server.locals={provider,storageAdvanced,hostMetrics,monitoringControls,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepDomainExpiryEmails,sendPurchaseEmail,transactionalMail,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService};
+  server.on("close",()=>{if(rechargeWorker)clearInterval(rechargeWorker);clearInterval(serverExpiryWorker);clearInterval(storageExpiryWorker);clearInterval(sslRenewWorker);clearInterval(monitorWorker);if(worker)clearInterval(worker);if(transferWorker)clearInterval(transferWorker);if(recoveryWorker)clearInterval(recoveryWorker);if(membershipWorker)clearInterval(membershipWorker);if(inviteWorker)clearInterval(inviteWorker);if(domainExpiryEmailWorker)clearInterval(domainExpiryEmailWorker);});
+  server.locals={provider,rechargeProvider,sweepPendingRecharges,storageAdvanced,hostMetrics,monitoringControls,notifyWorker,recoverPendingOrders,processDomainTransfers,realTransferEnabled,sweepClaimMembership,sweepDomainExpiryEmails,sendPurchaseEmail,transactionalMail,handleBotUpdate,creditInviteCashback,sweepInviteSettlements,revokeInviteRewards,mutate,creditPoints:async(userId,amount,reason,key)=>mutate(st=>awardPoints(st,userId,amount,reason,key)),dataFile,pointsCatalogFile,siteManager,siteAiService,monitorManager,aiService,sslProvider,sslStagingProvider,storageService,serverService};
   return server;
 }
 if(require.main===module){

@@ -444,11 +444,68 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.22-global-card-system-1";
   const rechargeDialog=$("#rechargeDialog");
   const rechargeAmount=$("#rechargeAmount");
   const rechargeBalancePreview=$("#rechargeBalancePreview");
+  const rechargeSubmit=$("#submitRecharge");
+  const rechargePaymentPanel=$("#rechargePaymentPanel");
+  const rechargePaymentStatus=$("#rechargePaymentStatus");
+  const rechargeQrImage=$("#rechargeQrImage");
+  const rechargePaymentAddress=$("#rechargePaymentAddress");
+  const rechargePayLink=$("#rechargePayLink");
+  const rechargeGatewayOrderNo=$("#rechargeGatewayOrderNo");
+  const rechargeCreatedAt=$("#rechargeCreatedAt");
+  const rechargeCountdown=$("#rechargeCountdown");
+  let rechargeCountdownHandle=null;
+  let rechargeExpiresAt=0;
+  let rechargeServerOffsetMs=0;
+  function stopRechargeCountdown(){if(rechargeCountdownHandle){clearInterval(rechargeCountdownHandle);rechargeCountdownHandle=null;}}
+  function startRechargeCountdown(order,serverNowUnix){
+    stopRechargeCountdown();
+    const created=Date.parse(order.gatewayCreatedAt||order.createdAt||"");
+    const expiry=Number(order.expiresAtUnix)||((Number.isFinite(created)?Math.floor(created/1000):Math.floor(Date.now()/1000))+120);
+    rechargeExpiresAt=expiry;
+    if(Number.isFinite(Number(serverNowUnix))&&Number(serverNowUnix)>0)rechargeServerOffsetMs=Number(serverNowUnix)*1000-Date.now();
+    if(rechargeCreatedAt)rechargeCreatedAt.textContent=Number.isFinite(created)?new Date(created).toLocaleString("zh-CN",{hour12:false}):"服务器时间已记录";
+    const tick=()=>{const left=Math.max(0,rechargeExpiresAt-Math.floor((Date.now()+rechargeServerOffsetMs)/1000));if(rechargeCountdown)rechargeCountdown.textContent=String(Math.floor(left/60)).padStart(2,"0")+":"+String(left%60).padStart(2,"0");if(left<=0){stopRechargeCountdown();if(rechargePaymentStatus&&activeRechargeOrderId)rechargePaymentStatus.textContent="支付时限已结束，正在核实是否已到账；请勿再次付款。";}};
+    tick();rechargeCountdownHandle=setInterval(tick,1000);
+  }
+  const rechargeChannelMessage=$("#rechargeChannelMessage");
+  let rechargeMethods={};
+  let selectedRechargeMethod="";
+  let activeRechargeOrderId="";
+  let rechargePollHandle=null;
+  function updateRechargeSubmit(){
+    const enabled=Boolean(selectedRechargeMethod&&rechargeMethods[selectedRechargeMethod]?.enabled&&!activeRechargeOrderId);
+    if(rechargeSubmit){rechargeSubmit.disabled=!enabled;rechargeSubmit.textContent=enabled?"创建支付订单":"请选择可用支付方式";}
+  }
+  async function loadRechargeMethods(){
+    document.querySelectorAll("[data-recharge-state]").forEach(el=>{el.textContent="检测中";});
+    try{
+      const data=await apiRequest("/api/v1/recharges/methods");
+      rechargeMethods=data.methods||{};
+      for(const method of ["alipay","usdt","paypal"]){
+        const ready=rechargeMethods[method]?.enabled===true;
+        const button=document.querySelector(`[data-recharge-method="${method}"]`);
+        const state=document.querySelector(`[data-recharge-state="${method}"]`);
+        if(button){button.disabled=!ready;button.textContent=ready?(method==="alipay"?"选择支付宝":method==="usdt"?"选择 USDT":"选择 PayPal"):"暂未开放";}
+        if(state)state.textContent=ready?"可用":"暂未开放";
+      }
+      if(!rechargeMethods.alipay?.enabled&&!rechargeMethods.usdt?.enabled&&!rechargeMethods.paypal?.enabled){
+        if(rechargeChannelMessage)rechargeChannelMessage.textContent="收款通道尚未完成商户配置，当前不会创建支付订单。";
+        selectedRechargeMethod="";
+      }else if(rechargeChannelMessage)rechargeChannelMessage.textContent="已核验可用收款通道。只有服务端查单确认到账后才会增加余额。";
+    }catch{
+      rechargeMethods={};selectedRechargeMethod="";
+      if(rechargeChannelMessage)rechargeChannelMessage.textContent="暂时无法核验收款通道，请稍后重试。";
+      document.querySelectorAll("[data-recharge-method]").forEach(button=>{button.disabled=true;});
+    }
+    document.querySelectorAll("[data-recharge-card]").forEach(card=>card.classList.toggle("is-selected",card.dataset.rechargeCard===selectedRechargeMethod));
+    updateRechargeSubmit();
+  }
   $("#openRechargeEntry")?.addEventListener("click",()=>{
     if(!hasAccountSession()){toast("请先登录后查看账户充值");return;}
     if(rechargeBalancePreview)rechargeBalancePreview.textContent=$("#balance")?.textContent||"暂不可读取";
     if(rechargeDialog?.showModal)rechargeDialog.showModal();
     else if(rechargeDialog)rechargeDialog.setAttribute("open","");
+    loadRechargeMethods();
   });
   $("#closeRechargeDialog")?.addEventListener("click",()=>rechargeDialog?.close());
   document.querySelectorAll("[data-recharge-amount]").forEach(button=>button.addEventListener("click",()=>{
@@ -458,6 +515,61 @@ window.__QTDNS_ASSET_BUILD__ = "2026.12.22-global-card-system-1";
   }));
   rechargeAmount?.addEventListener("input",()=>{
     document.querySelectorAll("[data-recharge-amount]").forEach(item=>item.classList.toggle("active",Number(item.dataset.rechargeAmount)===Number(rechargeAmount.value)&&Boolean(rechargeAmount.value)));
+  });
+  document.querySelectorAll("[data-recharge-method]").forEach(button=>button.addEventListener("click",()=>{
+    if(button.disabled||!rechargeMethods[button.dataset.rechargeMethod]?.enabled)return;
+    selectedRechargeMethod=button.dataset.rechargeMethod;
+    document.querySelectorAll("[data-recharge-card]").forEach(card=>card.classList.toggle("is-selected",card.dataset.rechargeCard===selectedRechargeMethod));
+    updateRechargeSubmit();
+  }));
+  async function refreshRechargeOrder(id){
+    const data=await apiRequest("/api/v1/recharges/"+encodeURIComponent(id));
+    const order=data.order||{};
+    if(order.status==="settled"){
+      if(rechargePaymentStatus)rechargePaymentStatus.textContent="充值成功，余额已更新。";
+      activeRechargeOrderId="";stopRechargeCountdown();if(rechargePollHandle){clearInterval(rechargePollHandle);rechargePollHandle=null;}
+      updateRechargeSubmit();await loadAccountBalance();return true;
+    }
+    if(order.status==="review_required"){
+      if(rechargePaymentStatus)rechargePaymentStatus.textContent="付款记录需要人工核验，暂未计入余额。";
+      activeRechargeOrderId="";stopRechargeCountdown();if(rechargePollHandle){clearInterval(rechargePollHandle);rechargePollHandle=null;}
+      updateRechargeSubmit();return true;
+    }
+    if(order.status==="failed"){
+      if(rechargePaymentStatus)rechargePaymentStatus.textContent="订单未完成或已关闭，请重新创建订单。";
+      activeRechargeOrderId="";stopRechargeCountdown();if(rechargePollHandle){clearInterval(rechargePollHandle);rechargePollHandle=null;}
+      updateRechargeSubmit();return true;
+    }
+    if(rechargePaymentStatus)rechargePaymentStatus.textContent="等待支付确认…请勿重复转账。";
+    return false;
+  }
+  rechargeSubmit?.addEventListener("click",async()=>{
+    if(!selectedRechargeMethod||!rechargeMethods[selectedRechargeMethod]?.enabled||activeRechargeOrderId)return;
+    const amountUsd=Number(rechargeAmount?.value);
+    if(!Number.isFinite(amountUsd)||amountUsd<1||amountUsd>50000){toast("充值金额需在 1 至 50000 USD 之间");return;}
+    rechargeSubmit.disabled=true;rechargeSubmit.textContent="正在创建订单…";
+    if(rechargePaymentPanel)rechargePaymentPanel.hidden=false;
+    if(rechargePaymentStatus)rechargePaymentStatus.textContent="正在创建支付订单…";
+    if(rechargeQrImage){rechargeQrImage.hidden=true;rechargeQrImage.removeAttribute("src");}
+    if(rechargePaymentAddress){rechargePaymentAddress.hidden=true;rechargePaymentAddress.textContent="";}
+    if(rechargePayLink){rechargePayLink.hidden=true;rechargePayLink.removeAttribute("href");}
+    try{
+      const data=await apiRequest("/api/v1/recharges",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:{amountUsd,method:selectedRechargeMethod}});
+      const order=data.order||{};activeRechargeOrderId=String(order.id||"");
+      if(!activeRechargeOrderId)throw new Error("支付订单未返回编号");
+      if(rechargeGatewayOrderNo)rechargeGatewayOrderNo.textContent=String(order.gatewayOrderNo||"订单号暂未返回");
+      startRechargeCountdown(order,data.serverNowUnix);
+      if(order.qr&&rechargeQrImage){rechargeQrImage.src=order.qr;rechargeQrImage.hidden=false;}
+      if(order.paymentAddress&&rechargePaymentAddress){rechargePaymentAddress.hidden=false;rechargePaymentAddress.textContent="网络：TRC20\n收款地址："+order.paymentAddress+"\n付款金额："+String(order.paymentAmountUsdt||order.amountUsd)+" USDT";}
+      const payUrl=order.payUrl||order.checkoutUrl;
+      if(payUrl&&rechargePayLink){rechargePayLink.href=payUrl;rechargePayLink.hidden=false;}
+      if(rechargePaymentStatus)rechargePaymentStatus.textContent="支付订单已创建，等待付款确认。";
+      await refreshRechargeOrder(activeRechargeOrderId);
+      if(activeRechargeOrderId&&!rechargePollHandle)rechargePollHandle=setInterval(()=>{if(activeRechargeOrderId)refreshRechargeOrder(activeRechargeOrderId).catch(()=>{});},4000);
+    }catch(error){
+      if(rechargePaymentStatus)rechargePaymentStatus.textContent=error.code==="PAYMENT_CREATE_UNCERTAIN"?"上一笔支付订单创建结果待核实，请勿重复付款，请联系官方客服核对。":(error.message||"支付订单创建失败，请稍后重试。");
+      activeRechargeOrderId="";stopRechargeCountdown();updateRechargeSubmit();
+    }
   });
   function activateBrowserUser(user) {
     if (!user || typeof user !== "object") return false;
