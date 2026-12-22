@@ -809,3 +809,15 @@ test("domain gift share builds a real-data poster, rich invitation copy, and Saf
  assert.ok(html.includes("styles.css?v=91"));
  assert.ok(html.includes("app.js?v=113"));
 });
+
+test("AI site builder exposes professional site presets, verified-domain publishing and source export",()=>{
+ const dashboard=fs.readFileSync("static-sites-dashboard.js","utf8");
+ for(const label of ["企业官网","SaaS 产品页","电商首页","个人作品集","品牌落地页","产品文档站"])assert.ok(dashboard.includes(label));
+ assert.ok(dashboard.includes('field("绑定域名（选填）",domain)'));
+ assert.ok(dashboard.includes('config:chosenDomain?{domain:chosenDomain}:{}'));
+ assert.ok(dashboard.includes('下载网页源码'));
+ assert.ok(dashboard.includes('/api/v1/sites/ai/generate'));
+ assert.ok(dashboard.includes('/api/v1/sites/ai/deploy'));
+ assert.ok(dashboard.includes('继续修改'));
+ assert.ok(dashboard.includes('setFrame(frame,"",html)'));
+});
