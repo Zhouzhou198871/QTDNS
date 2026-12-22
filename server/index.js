@@ -1199,7 +1199,7 @@ function createApiServer(options = {}) {
       }
       if (req.method==="GET" && /^\/api\/v1\/domains\/[^/]+\/whois$/.test(p)) {
         await auth(req,{});
-        const domain=decodeURIComponent(p.split("/")[4]).toLowerCase().replace(/\\.$/,"");
+        const domain=decodeURIComponent(p.split("/")[4]).toLowerCase();
         if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN",message:"请输入有效域名。"});
         let response;
         try{response=await fetch("https://rdap.org/domain/"+encodeURIComponent(domain),{headers:{Accept:"application/rdap+json, application/json"},signal:AbortSignal.timeout(10000)});}
