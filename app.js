@@ -1917,6 +1917,22 @@ const renderRecords=()=>{recordList.replaceChildren();const q=recordSearch.value
   recordSearch.addEventListener("input", renderRecordDrafts);
   recordTypeFilter.addEventListener("change", renderRecordDrafts);
 
+  const whoisButton=$("#lookupWhois");
+  whoisButton?.addEventListener("click",async()=>{
+    const domain=normalizeDomain(recordDomainInput.value);
+    const status=$("#whoisStatus"),result=$("#whoisResult");
+    if(!domain){status.textContent="请先输入有效域名，例如 example.com。";recordDomainInput.focus();return;}
+    whoisButton.disabled=true;whoisButton.textContent="查询中…";status.textContent="正在查询注册局公开资料…";result.replaceChildren();
+    try{
+      const data=await apiRequest("/api/v1/domains/"+encodeURIComponent(domain)+"/whois");
+      const fields=[["域名",data.domain],["注册商",data.registrar],["注册日期",data.createdAt],["到期日期",data.expiresAt],["最近更新",data.updatedAt],["域名状态",(data.status||[]).join("、")],["权威 DNS",(data.nameservers||[]).join("、")],["注册组织",data.registrantOrganization]];
+      for(const [label,value] of fields){if(!value)continue;const row=serviceNode("div",{class:"record-card-meta"});const name=serviceNode("small",{},label);const content=serviceNode("b",{},String(value));row.append(name,content);result.append(row);}
+      status.textContent=data.source?"查询完成 · 数据来源："+data.source:"查询完成";
+      if(!result.childElementCount)status.textContent="注册局未公开可展示的 WHOIS 信息。";
+    }catch(error){status.textContent=error.message||"WHOIS 查询暂不可用，请稍后重试。";}
+    finally{whoisButton.disabled=false;whoisButton.textContent="查询 WHOIS";}
+  });
+
   $("#refreshRecords").addEventListener("click", async () => {
     const domain = normalizeDomain(recordDomainInput.value);
     if (!domain) {
