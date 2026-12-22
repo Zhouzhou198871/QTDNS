@@ -222,5 +222,3 @@ test("recharge history only returns the signed-in user's own records", async t =
   const other = await request("/api/v1/recharges", { headers: { "x-test-user": "user-2" } });
   assert.equal((await other.json()).items.length, 0);
 });
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
