@@ -269,16 +269,24 @@
 <dialog class="recharge-dialog" id="rechargeDialog" aria-labelledby="rechargeDialogTitle">
   <div class="recharge-dialog-panel">
     <div class="recharge-dialog-heading"><div><span class="me-section-eyebrow">账户资金</span><h2 id="rechargeDialogTitle">账户充值</h2></div><button type="button" class="dialog-close" id="closeRechargeDialog" aria-label="关闭">×</button></div>
-    <p class="recharge-dialog-intro">网站余额、域名、服务器与对象存储统一使用 USD 结算；不同支付方式按各自币种展示付款金额。</p>
+    <p class="recharge-dialog-intro">网站余额统一使用 USD 结算。选择付款方式和金额后，系统会按支付订单确认的汇率计算到账金额。</p>
     <div class="recharge-balance-preview"><span>当前账户余额（USD）</span><b id="rechargeBalancePreview">读取中</b></div>
-    <input id="rechargeAmount" type="number" min="1" max="50000" step="1" hidden aria-hidden="true">
+    <label class="recharge-amount-label" for="rechargeAmount">充值金额（USD）</label>
+    <input id="rechargeAmount" class="recharge-amount-input" type="number" min="1" max="50000" step="0.01" value="10" inputmode="decimal">
+    <div class="recharge-currency-amounts recharge-usd-presets"><button type="button" data-recharge-amount="10">$10</button><button type="button" data-recharge-amount="30">$30</button><button type="button" data-recharge-amount="50">$50</button><button type="button" data-recharge-amount="100">$100</button></div>
     <div class="recharge-currency-cards">
-      <section class="recharge-currency-card"><div class="recharge-currency-head"><span class="recharge-method-icon alipay">支</span><div><b>支付宝充值</b><small>CNY · 人民币付款</small></div><em>暂未开放</em></div><div class="recharge-currency-amounts"><button type="button" data-recharge-amount="30" disabled>¥30</button><button type="button" data-recharge-amount="68" disabled>¥68</button><button type="button" data-recharge-amount="128" disabled>¥128</button><button type="button" data-recharge-amount="100" disabled>¥100</button></div><p>到账后按支付订单确认的汇率计入 USD 余额。</p></section>
-      <section class="recharge-currency-card"><div class="recharge-currency-head"><span class="recharge-method-icon usdt">₮</span><div><b>USDT 充值</b><small>USD · 稳定币计价</small></div><em>暂未开放</em></div><div class="recharge-currency-amounts"><button type="button" disabled>$10</button><button type="button" disabled>$30</button><button type="button" disabled>$50</button><button type="button" disabled>$100</button></div><p>仅在明确展示网络、收款地址和确认数后开放。</p></section>
-      <section class="recharge-currency-card"><div class="recharge-currency-head"><span class="recharge-method-icon paypal">P</span><div><b>PayPal 充值</b><small>USD · 美元付款</small></div><em>暂未开放</em></div><div class="recharge-currency-amounts"><button type="button" disabled>$10</button><button type="button" disabled>$30</button><button type="button" disabled>$50</button><button type="button" disabled>$100</button></div><p>支付成功须经服务端核验回调后才会入账。</p></section>
+      <section class="recharge-currency-card" data-recharge-card="alipay"><div class="recharge-currency-head"><span class="recharge-method-icon alipay">支</span><div><b>支付宝充值</b><small>CNY · 人民币付款</small></div><em data-recharge-state="alipay">检测中</em></div><p>显示人民币付款金额和官方支付二维码，按订单锁定汇率计入 USD 余额。</p><button type="button" class="recharge-method-select" data-recharge-method="alipay" disabled>选择支付宝</button></section>
+      <section class="recharge-currency-card" data-recharge-card="usdt"><div class="recharge-currency-head"><span class="recharge-method-icon usdt">₮</span><div><b>USDT 充值</b><small>USD · 稳定币计价 · TRC20</small></div><em data-recharge-state="usdt">检测中</em></div><p>创建订单后展示 TRC20 收款地址、精确金额和支付状态。</p><button type="button" class="recharge-method-select" data-recharge-method="usdt" disabled>选择 USDT</button></section>
+      <section class="recharge-currency-card" data-recharge-card="paypal"><div class="recharge-currency-head"><span class="recharge-method-icon paypal">P</span><div><b>PayPal 充值</b><small>USD · 美元付款</small></div><em data-recharge-state="paypal">待核验</em></div><p>PayPal 付款能力尚未通过核验，暂不开放，不会生成虚假付款链接。</p><button type="button" class="recharge-method-select" data-recharge-method="paypal" disabled>暂未开放</button></section>
     </div>
-    <div class="recharge-safety-note"><b>资金安全提示</b><p>当前版本未检测到可验证的三种收款通道配置，暂不创建支付订单。请勿向个人账户转账，也不要向客服发送支付密码、验证码或私钥。</p></div>
-    <button type="button" class="recharge-submit" id="submitRecharge" disabled>支付通道验证完成后开放</button>
+    <div id="rechargePaymentPanel" class="recharge-payment-panel" hidden>
+      <p id="rechargePaymentStatus" role="status" aria-live="polite">正在创建支付订单…</p>
+      <img id="rechargeQrImage" alt="支付二维码" hidden>
+      <div id="rechargePaymentAddress" class="recharge-payment-address" hidden></div>
+      <a id="rechargePayLink" target="_blank" rel="noopener noreferrer" hidden>打开支付页面</a>
+    </div>
+    <div class="recharge-safety-note"><b>资金安全提示</b><p id="rechargeChannelMessage">正在核验可用支付通道。当前未完成商户配置时暂不创建支付订单。只有服务端确认到账后才会增加余额；超时到账或金额不匹配会进入人工核验。</p></div>
+    <button type="button" class="recharge-submit" id="submitRecharge" disabled>请选择可用支付方式</button>
     <p class="recharge-dialog-footnote">充值记录与到账状态以服务端账本为准；不会使用前端回调或截图确认到账。</p>
   </div>
 </dialog>
