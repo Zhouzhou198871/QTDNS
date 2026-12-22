@@ -454,9 +454,9 @@ const siteDashboard=fs.readFileSync("static-sites-dashboard.js","utf8");
 const siteDashboardCss=fs.readFileSync("cloud-console.css","utf8");
 test("Vercel-style static-sites dashboard is isolated to its own renderer and resource versions",()=>{
  assert.ok(html.includes('cloud-console.css?v=12'));
- assert.ok(html.includes('static-sites-dashboard.js?v=6'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=113'));
+ assert.ok(html.includes('static-sites-dashboard.js?v=7'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=7')>html.indexOf('cloud-console.js?v=12'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=7')<html.indexOf('app.js?v=113'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -490,8 +490,8 @@ test("AI site generation has server capability gating, durable idempotency and s
  assert.ok(siteDashboard.includes("visitStats"));
  assert.ok(siteDashboard.includes("新窗口独立打开"));
  assert.ok(siteDashboard.includes("全屏视口"));
- assert.ok(siteDashboard.includes("个人主页 / 作品集"));
- assert.ok(siteDashboard.includes("推广落地页 / 产品宣传页"));
+ assert.ok(siteDashboard.includes("个人作品集"));
+ assert.ok(siteDashboard.includes("品牌落地页"));
  assert.ok(siteDashboard.includes("项目链接（可选）"));
  assert.ok(siteDashboard.includes("QT DNS 官方页脚"));
  assert.equal(siteDashboard.includes("DO_SPACES_SECRET"),false);
