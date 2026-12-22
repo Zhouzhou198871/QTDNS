@@ -829,5 +829,3 @@ test("AI site builder exposes professional site presets, verified-domain publish
  assert.ok(dashboard.includes('继续修改'));
  assert.ok(dashboard.includes('setFrame(frame,"",html)'));
 });
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
