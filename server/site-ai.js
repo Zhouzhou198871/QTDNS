@@ -133,6 +133,7 @@ function createSiteAiService({aiService,siteManager,stateFile="/var/lib/qtdns/qt
  }
  async function generate(userId,input={}){const id=input.draftId?String(userId)+":"+String(input.draftId):"";if(id&&draftEdits.has(id)){const pending=draftEdits.get(id);if(pending.key===input.idempotencyKey)return pending.promise;throw Error("SITE_DRAFT_BUSY");}const task=generateInternal(userId,input);if(id)draftEdits.set(id,{key:input.idempotencyKey,promise:task});try{return await task;}finally{if(id)draftEdits.delete(id);}}
  async function deploy(userId,input={}){const id=String(userId)+":"+String(input.draftId||"");if(draftDeploys.has(id))return draftDeploys.get(id);const task=deployInternal(userId,input);draftDeploys.set(id,task);try{return await task;}finally{draftDeploys.delete(id);}}
- return {enabled:aiService?.enabled===true,capabilities,generate,deploy,getDraft};
+ async function saveDraft(userId,{draftId,html}={}){const id=String(userId)+":"+String(draftId||"");if(draftEdits.has(id))throw Error("SITE_DRAFT_BUSY");const current=await getDraft(userId,draftId);if(!current||current.status!=="ready")throw Error("SITE_DRAFT_NOT_FOUND");const normalized=normalizeHtml(html);const now=new Date(clock()).toISOString();return mutate(st=>{const draft=st.drafts[String(draftId)];if(!draft||draft.userId!==String(userId)||draft.status!=="ready")throw Error("SITE_DRAFT_NOT_FOUND");draft.html=normalized;draft.updatedAt=now;draft.prompt="手动源码编辑";draft.revisions=[...(draft.revisions||[]),{prompt:"手动源码编辑",html:normalized,createdAt:now}].slice(-10);return {...draft};});}
+ return {enabled:aiService?.enabled===true,capabilities,generate,deploy,getDraft,saveDraft};
 }
 module.exports={createSiteAiService,KEY_RE,SYSTEM_PROMPT};
