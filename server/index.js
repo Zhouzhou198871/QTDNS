@@ -1197,6 +1197,25 @@ function createApiServer(options = {}) {
         const items=rows.map(x=>({id:String(x.id||""),domain:String(x.domain||""),resource:String(x.resource||x.hostname||""),name:String(x.name||""),status:String(x.status||"pending"),summary:({active:"服务运行正常。",succeeded:"服务已完成。",deployed:"站点已发布。",failed:"服务未完成，请检查设置后重试。",expired:"服务已到期。",processing:"服务正在处理中。",pending:"等待处理。",pending_verification:"等待验证。",pending_dns:"等待配置确认。"}[String(x.status||"").toLowerCase()]||"记录状态以本平台最新结果为准。"),createdAt:x.createdAt||null,updatedAt:x.updatedAt||null,expiresAt:x.expiresAt||x.renewAt||null,lastCheckedAt:x.lastCheckedAt||null,certificateType:String(x.certificateType||x.type||""),autoRenew:x.autoRenew===true,validationMethod:String(x.validationMethod||""),issuedAt:x.issuedAt||null,fingerprint:String(x.fingerprint||""),dnsTxtStatus:String(x.dnsTxtStatus||""),httpsStatus:String(x.httpsStatus||""),timeline:Array.isArray(x.timeline)?x.timeline.slice(0,20).map(e=>({label:String((e&&e.label)||(e&&e.status)||""),at:e&&e.at||null})):[]}));
         return send(res,200,{service:key,ready,actionAvailable:false,notice,stagingTest:key==="ssl"?stagingTest:undefined,items,total:items.length});
       }
+      if (req.method==="GET" && /^\/api\/v1\/domains\/[^/]+\/whois$/.test(p)) {
+        await auth(req,{});
+        const domain=decodeURIComponent(p.split("/")[4]).toLowerCase().replace(/\\.$/,"");
+        if(!DOMAIN_RE.test(domain))return send(res,400,{code:"INVALID_DOMAIN",message:"请输入有效域名。"});
+        let response;
+        try{response=await fetch("https://rdap.org/domain/"+encodeURIComponent(domain),{headers:{Accept:"application/rdap+json, application/json"},signal:AbortSignal.timeout(10000)});}
+        catch{return send(res,502,{code:"WHOIS_PROVIDER_UNAVAILABLE",message:"域名注册信息服务暂时不可用，请稍后重试。"});}
+        if(response.status===404)return send(res,404,{code:"WHOIS_NOT_FOUND",message:"注册局暂未返回该域名的注册信息。"});
+        if(response.status===429||response.status>=500)return send(res,503,{code:"WHOIS_PROVIDER_BUSY",message:"注册信息服务繁忙，请稍后重试。"});
+        if(!response.ok)return send(res,502,{code:"WHOIS_LOOKUP_FAILED",message:"暂时无法读取该域名的注册信息。"});
+        let rdap;try{rdap=await response.json();}catch{return send(res,502,{code:"WHOIS_INVALID_RESPONSE",message:"注册信息服务返回了无法识别的数据。"});}
+        const eventDate=type=>{const event=(Array.isArray(rdap.events)?rdap.events:[]).find(x=>String(x.eventAction||"").toLowerCase()===type);return event?.eventDate||null;};
+        const entities=Array.isArray(rdap.entities)?rdap.entities:[];
+        const registrarEntity=entities.find(x=>(x.roles||[]).includes("registrar"));
+        const registrantEntity=entities.find(x=>(x.roles||[]).includes("registrant"));
+        const vcardValue=(entity,key)=>{const card=entity?.vcardArray?.[1];if(!Array.isArray(card))return null;const row=card.find(x=>String(x[0]).toLowerCase()===key);if(!row)return null;const value=row[3];return typeof value==="string"?value:Array.isArray(value)?value.filter(Boolean).join(" "):null;};
+        const nameservers=(Array.isArray(rdap.nameservers)?rdap.nameservers:[]).map(x=>String(x.ldhName||"").toLowerCase()).filter(Boolean).slice(0,20);
+        return send(res,200,{domain:String(rdap.ldhName||domain).toLowerCase(),registrar:vcardValue(registrarEntity,"fn")||vcardValue(registrarEntity,"org")||null,registrantOrganization:vcardValue(registrantEntity,"org")||null,createdAt:eventDate("registration"),expiresAt:eventDate("expiration"),updatedAt:eventDate("last changed")||eventDate("last update of rdap database"),status:Array.isArray(rdap.status)?rdap.status.slice(0,20):[],nameservers,source:"RDAP"});
+      }
       if (req.method==="GET" && /^\/api\/v1\/domains\/[^/]+\/dns-records$/.test(p)) {
         const user=await auth(req,{}), domain=decodeURIComponent(p.split("/")[4]);
         if(!await ownsDomain(user.id,domain))return send(res,404,{code:"DOMAIN_NOT_FOUND"});
