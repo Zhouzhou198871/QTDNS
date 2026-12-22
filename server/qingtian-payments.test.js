@@ -58,6 +58,7 @@ test("creates a CNY-denominated Alipay recharge with a locked USD/CNY rate", asy
   assert.equal(payload.payment_method, "alipay_qr");
   assert.equal(payload.amount_minor, 7200);
   assert.equal(payload.subject, "晴天域礼账户充值");
+  assert.equal(payload.expires_in_seconds, 120);
   assert.equal(Object.hasOwn(payload,"metadata"), false);
 });
 

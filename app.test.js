@@ -456,7 +456,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=7'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=7')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=7')<html.indexOf('app.js?v=113'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=7')<html.indexOf('app.js?v=114'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -725,8 +725,8 @@ test("permanent subdomain claims use a separate credit ledger and never expire",
 test("object storage and host monitoring assets are loaded in dependency order",()=>{
  const html=fs.readFileSync("index.html","utf8");
  for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","assets/storage-cast.js?v=1","assets/storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
- assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=113"));
- assert.ok(html.indexOf("app.js?v=113")<html.indexOf("assets/storage-cast.js?v=1"));
+ assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=114"));
+ assert.ok(html.indexOf("app.js?v=114")<html.indexOf("assets/storage-cast.js?v=1"));
  assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
 });
 
@@ -764,6 +764,16 @@ test("developer API and campaign redemption are wired to authenticated backend r
 test("recharge UI separates Alipay CNY from USDT and PayPal USD without faking live payments",()=>{
  for(const text of ["支付宝充值","CNY · 人民币付款","USDT 充值","USD · 稳定币计价","PayPal 充值","USD · 美元付款","统一使用 USD 结算","暂不创建支付订单"])assert.ok(html.includes(text));
  assert.match(html,/<button type="button" class="recharge-submit" id="submitRecharge" disabled>/);
+
+  const checkout=html;
+  const client=app;
+  assert.match(checkout,/id="rechargeGatewayOrderNo"/);
+  assert.match(checkout,/id="rechargeCreatedAt"/);
+  assert.match(checkout,/id="rechargeCountdown"/);
+  assert.match(checkout,/支付安全提醒/);
+  assert.match(client,/startRechargeCountdown/);
+  assert.match(client,/rechargeServerOffsetMs/);
+  assert.match(checkout,/02:00/);
 });
 test("official DNS group link is directly supported by public configuration and mini-app navigation",()=>{
  const serverSource=fs.readFileSync("server/index.js","utf8");
@@ -788,7 +798,7 @@ test("global server map is public, interactive and does not claim live node inve
   assert.ok(app.includes("不代表该区域已有实际部署节点或实时在线状态"));
   assert.ok(app.includes("地图向所有访客开放，无需登录或购买"));
   for(const selector of [".server-map-layout",".server-map-pin",".server-map-region",".server-map-selection"])assert.ok(css.includes(selector));
-  assert.ok(html.includes("styles.css?v=91"));assert.ok(html.includes("app.js?v=113"));
+  assert.ok(html.includes("styles.css?v=92"));assert.ok(html.includes("app.js?v=114"));
 });
 
 
@@ -796,7 +806,7 @@ test("global card system standardizes major card surfaces across all product pag
  for(const selector of [".commerce-card",".record-card",".resource-card",".orders-card",".purchase-panel",".subpage-section",".gift-domain-section",".gift-records",".transfer-card",".transfer-records",".storage-metric",".home-status",".profile-card",".balance-card"])assert.ok(css.includes(selector),selector);
  for(const token of ["--card-bg:#fff","--card-border:#e3eaf4","--card-radius:16px","--card-shadow:","--card-shadow-hover:"])assert.ok(css.includes(token),token);
  assert.ok(css.includes("prefers-reduced-motion:reduce"));
- assert.ok(html.includes("styles.css?v=91"));assert.ok(html.includes("app.js?v=113"));
+ assert.ok(html.includes("styles.css?v=92"));assert.ok(html.includes("app.js?v=114"));
  assert.ok(app.includes("2026.12.22-global-card-system-1"));
 });
 
@@ -806,8 +816,8 @@ test("domain gift share builds a real-data poster, rich invitation copy, and Saf
  for(const marker of ["gift-share-poster","好友专属域名礼","currentLink.domain","currentLink.expiresAt","晴天域礼-域名赠礼.png","一键分享给 SafeW 好友","switchInlineQuery","navigator.share","复制领取链接","限领取 1 次"])assert.ok(branch.includes(marker),"missing "+marker);
  assert.ok(css.includes(".gift-share-poster-wrap"));
  assert.ok(css.includes(".gift-share-actions"));
- assert.ok(html.includes("styles.css?v=91"));
- assert.ok(html.includes("app.js?v=113"));
+ assert.ok(html.includes("styles.css?v=92"));
+ assert.ok(html.includes("app.js?v=114"));
 });
 
 test("AI site builder exposes professional site presets, verified-domain publishing and source export",()=>{

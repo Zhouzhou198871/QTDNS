@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f5f7fb"><meta name="description" content="晴天域礼域名服务小程序">
 <title>晴天域礼 · 域名服务</title>
 <link rel="icon" href="./assets/qingtian-user-avatar.webp?v=4" type="image/webp"><link rel="apple-touch-icon" href="./assets/qingtian-user-avatar.webp">
-<link rel="stylesheet" href="./styles.css?v=91">
+<link rel="stylesheet" href="./styles.css?v=92">
 <link rel="stylesheet" href="./assets/auth-ui-tweaks.css?v=2">
 <link rel="stylesheet" href="./assets/account-profile.css?v=1">
 <link rel="stylesheet" href="./assets/developer-console.css?v=1">
@@ -281,9 +281,11 @@
     </div>
     <div id="rechargePaymentPanel" class="recharge-payment-panel" hidden>
       <p id="rechargePaymentStatus" role="status" aria-live="polite">正在创建支付订单…</p>
-      <img id="rechargeQrImage" alt="支付二维码" hidden>
+      <div class="recharge-order-meta"><div><span>支付订单号</span><b id="rechargeGatewayOrderNo">等待生成</b></div><div><span>创建时间</span><b id="rechargeCreatedAt">等待生成</b></div><div class="recharge-countdown-row"><span>剩余支付时间</span><b id="rechargeCountdown">02:00</b></div></div>
+      <img id="rechargeQrImage" alt="晴天域礼官方支付收款二维码" hidden>
       <div id="rechargePaymentAddress" class="recharge-payment-address" hidden></div>
       <a id="rechargePayLink" target="_blank" rel="noopener noreferrer" hidden>打开支付页面</a>
+      <div class="recharge-checkout-safety"><b>支付安全提醒</b><p>请仅扫描本页面展示的官方收款二维码，并核对订单号及付款金额。客服不会以解冻账户、资金验证或退款审核为由要求您向个人账户转账，也不会索要支付密码、短信验证码或账户密钥。请勿使用他人私发的二维码；到账状态以晴天域礼订单核验结果为准。</p><small>官方客服：qingtian_boss</small></div>
     </div>
     <div class="recharge-safety-note"><b>资金安全提示</b><p id="rechargeChannelMessage">正在核验可用支付通道。当前未完成商户配置时暂不创建支付订单。只有服务端确认到账后才会增加余额；超时到账或金额不匹配会进入人工核验。</p></div>
     <button type="button" class="recharge-submit" id="submitRecharge" disabled>请选择可用支付方式</button>
@@ -297,7 +299,7 @@
 <script src="./cloud-console.js?v=14"></script>
 <script src="./static-sites-dashboard.js?v=7"></script>
 <script src="./assets/monitoring-console.js?v=1"></script>
-<script src="./app.js?v=113"></script>
+<script src="./app.js?v=114"></script>
 <script src="./assets/home-promotions.js?v=4"></script>
 <script src="./assets/account-profile.js?v=1"></script>
 <script src="./assets/developer-console.js?v=1"></script>

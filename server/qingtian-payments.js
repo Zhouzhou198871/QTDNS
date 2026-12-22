@@ -127,7 +127,7 @@ class QingtianPayClient {
       payment_method: gatewayMethod,
       amount_minor: amountMinor,
       subject: "晴天域礼账户充值",
-      expires_in_seconds: 900,
+      expires_in_seconds: 120,
       return_url: returnUrl || undefined,
     };
     const data = await this.request("/api/v1/payments", { method: "POST", body: payload });
@@ -148,7 +148,8 @@ class QingtianPayClient {
       checkoutUrl: safeGatewayUrl(data.checkout_url, ["pay.lynli.me", "pay-api.lynli.me"]),
       paymentAddress: typeof data.payment_address === "string" ? data.payment_address : null,
       paymentAmountUsdt: data.payment_amount_usdt == null ? null : String(data.payment_amount_usdt),
-      expiresAtUnix: Number(data.expires_at_unix) || null
+      createdAt: typeof data.created_at === "string" ? data.created_at : new Date().toISOString(),
+      expiresAtUnix: Number(data.expires_at_unix) || Math.floor(Date.now() / 1000) + 120
     };
   }
 

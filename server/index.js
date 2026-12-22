@@ -856,8 +856,8 @@ function createApiServer(options = {}) {
         const order=reservation.order,externalOrderNo=order.externalOrderNo;
         try {
           const payment=await rechargeProvider.createRecharge({externalOrderNo,amountUsd:order.amountUsd,method,userId:user.id,rechargeId:order.id,returnUrl:"https://dns.lynli.me/"});
-          const saved=await mutate(st=>{const current=st.rechargeOrders[order.id];if(!current||current.status!=="creating")return current;Object.assign(current,{status:"pending",paymentStatus:"pending",externalOrderNo,gateway:payment.gateway,gatewayOrderNo:payment.gatewayOrderNo,amountMinor:payment.amountMinor,currency:payment.currency,rate:payment.rate,qr:payment.qr,payUrl:payment.payUrl,checkoutUrl:payment.checkoutUrl,paymentAddress:payment.paymentAddress,paymentAmountUsdt:payment.paymentAmountUsdt,expiresAtUnix:payment.expiresAtUnix,updatedAt:new Date().toISOString()});return current;});
-          return send(res,201,{order:saved});
+          const saved=await mutate(st=>{const current=st.rechargeOrders[order.id];if(!current||current.status!=="creating")return current;Object.assign(current,{status:"pending",paymentStatus:"pending",externalOrderNo,gateway:payment.gateway,gatewayOrderNo:payment.gatewayOrderNo,amountMinor:payment.amountMinor,currency:payment.currency,rate:payment.rate,qr:payment.qr,payUrl:payment.payUrl,checkoutUrl:payment.checkoutUrl,paymentAddress:payment.paymentAddress,paymentAmountUsdt:payment.paymentAmountUsdt,gatewayCreatedAt:payment.createdAt||new Date().toISOString(),expiresAtUnix:payment.expiresAtUnix||Math.floor(Date.now()/1000)+120,updatedAt:new Date().toISOString()});return current;});
+          return send(res,201,{order:saved,serverNowUnix:Math.floor(Date.now()/1000)});
         } catch(error) {
           const uncertain=error.uncertain===true;
           await mutate(st=>{const current=st.rechargeOrders[order.id];if(current){current.status=uncertain?"review_required":"failed";current.paymentStatus=uncertain?"creation_uncertain":"failed";current.failureCode=String(error.code||error.message||"PAYMENT_CREATE_FAILED").slice(0,80);current.updatedAt=new Date().toISOString();}});
@@ -875,7 +875,7 @@ function createApiServer(options = {}) {
         let order=await read(st=>st.rechargeOrders?.[id]||null);
         if(!order||order.userId!==String(user.id))return send(res,404,{code:"RECHARGE_NOT_FOUND"});
         if(order.status==="pending")order=await reconcileRecharge(id);
-        return send(res,200,{order});
+        return send(res,200,{order,serverNowUnix:Math.floor(Date.now()/1000)});
       }
       if (req.method==="GET" && p==="/api/v1/account/balance") {
         const user=await auth(req,{}),probe=provider.selfTest||{};
