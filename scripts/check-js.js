@@ -20,5 +20,3 @@ for (const file of files) {
 
 if (failed) process.exitCode = 1;
 else process.stdout.write("Syntax checked " + files.length + " tracked JavaScript files.\n");
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
