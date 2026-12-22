@@ -171,5 +171,3 @@ test("gateway readiness keeps Alipay closed without seller ID while allowing ver
   assert.equal(methods.usdt.enabled, true);
   assert.equal(methods.paypal.enabled, false);
 });
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
