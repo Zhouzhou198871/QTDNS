@@ -456,7 +456,7 @@ test("Vercel-style static-sites dashboard is isolated to its own renderer and re
  assert.ok(html.includes('cloud-console.css?v=12'));
  assert.ok(html.includes('static-sites-dashboard.js?v=6'));
  assert.ok(html.indexOf('static-sites-dashboard.js?v=6')>html.indexOf('cloud-console.js?v=12'));
- assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=112'));
+ assert.ok(html.indexOf('static-sites-dashboard.js?v=6')<html.indexOf('app.js?v=113'));
  assert.ok(siteDashboard.includes('window.QTDNSRenderAutomation=(key,root)=>key==="sites"?renderSites(root):previous?.(key,root)'));
  for(const label of ["静态站点","AI 生成","上传部署","主访问链接","版本记录","当前生效","回滚","site-flow-hint"])assert.ok(siteDashboard.includes(label));
  const renderer=siteDashboard.slice(siteDashboard.indexOf("async function renderSites(root){"),siteDashboard.indexOf("function previewWorkspace(root,site,html){"));
@@ -725,8 +725,8 @@ test("permanent subdomain claims use a separate credit ledger and never expire",
 test("object storage and host monitoring assets are loaded in dependency order",()=>{
  const html=fs.readFileSync("index.html","utf8");
  for(const asset of ["assets/storage-monitor-enhancements.css?v=1","assets/monitoring-console.js?v=1","assets/storage-cast.js?v=1","assets/storage-media-console.js?v=2","assets/storage-management-console.js?v=1"]) assert.ok(html.includes(asset),asset);
- assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=112"));
- assert.ok(html.indexOf("app.js?v=112")<html.indexOf("assets/storage-cast.js?v=1"));
+ assert.ok(html.indexOf("assets/monitoring-console.js?v=1")<html.indexOf("app.js?v=113"));
+ assert.ok(html.indexOf("app.js?v=113")<html.indexOf("assets/storage-cast.js?v=1"));
  assert.ok(html.indexOf("assets/storage-media-console.js?v=2")<html.indexOf("assets/storage-management-console.js?v=1"));
 });
 
@@ -788,7 +788,7 @@ test("global server map is public, interactive and does not claim live node inve
   assert.ok(app.includes("不代表该区域已有实际部署节点或实时在线状态"));
   assert.ok(app.includes("地图向所有访客开放，无需登录或购买"));
   for(const selector of [".server-map-layout",".server-map-pin",".server-map-region",".server-map-selection"])assert.ok(css.includes(selector));
-  assert.ok(html.includes("styles.css?v=90"));assert.ok(html.includes("app.js?v=112"));
+  assert.ok(html.includes("styles.css?v=91"));assert.ok(html.includes("app.js?v=113"));
 });
 
 
@@ -796,6 +796,16 @@ test("global card system standardizes major card surfaces across all product pag
  for(const selector of [".commerce-card",".record-card",".resource-card",".orders-card",".purchase-panel",".subpage-section",".gift-domain-section",".gift-records",".transfer-card",".transfer-records",".storage-metric",".home-status",".profile-card",".balance-card"])assert.ok(css.includes(selector),selector);
  for(const token of ["--card-bg:#fff","--card-border:#e3eaf4","--card-radius:16px","--card-shadow:","--card-shadow-hover:"])assert.ok(css.includes(token),token);
  assert.ok(css.includes("prefers-reduced-motion:reduce"));
- assert.ok(html.includes("styles.css?v=90"));assert.ok(html.includes("app.js?v=112"));
+ assert.ok(html.includes("styles.css?v=91"));assert.ok(html.includes("app.js?v=113"));
  assert.ok(app.includes("2026.12.22-global-card-system-1"));
+});
+
+
+test("domain gift share builds a real-data poster, rich invitation copy, and SafeW/system-share fallbacks",()=>{
+ const branch=app.slice(app.indexOf('}else if(key==="gift"){'),app.indexOf('}else if(key==="transfer"){'));
+ for(const marker of ["gift-share-poster","好友专属域名礼","currentLink.domain","currentLink.expiresAt","晴天域礼-域名赠礼.png","一键分享给 SafeW 好友","switchInlineQuery","navigator.share","复制领取链接","限领取 1 次"])assert.ok(branch.includes(marker),"missing "+marker);
+ assert.ok(css.includes(".gift-share-poster-wrap"));
+ assert.ok(css.includes(".gift-share-actions"));
+ assert.ok(html.includes("styles.css?v=91"));
+ assert.ok(html.includes("app.js?v=113"));
 });

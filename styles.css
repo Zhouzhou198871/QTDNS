@@ -1679,3 +1679,14 @@ body:has(.recharge-dialog[open]){overflow:hidden}
 .empty-card{border-style:dashed;background:#fff;box-shadow:none}
 :is(.domain-feature,.gift-hero,.subpage-hero,.purchase-hero,.transfer-hero,.membership-card){box-shadow:var(--card-shadow)}
 @media(prefers-reduced-motion:reduce){:is(.commerce-card,.record-card,.resource-card,.orders-card,.purchase-panel,.subpage-section,.subpage-stat,.subpage-record-card,.gift-domain-section,.gift-records,.gift-form,.gift-domain-card,.gift-record-card,.transfer-card,.transfer-records,.transfer-rules,.storage-metric,.storage-file-row){transition:none}}
+
+
+/* 域名赠礼动态分享卡片 */
+.gift-share-intro{margin:8px 0 12px;color:#60738f;font-size:13px;line-height:1.75}
+.gift-share-poster-wrap{display:flex;justify-content:center;margin:14px 0;overflow:hidden;border:1px solid #dce7f6;border-radius:18px;background:#edf5ff;box-shadow:0 8px 24px rgb(30 82 150 / 10%)}
+.gift-share-poster{display:block;width:min(100%,420px);height:auto;aspect-ratio:3/4;object-fit:contain}
+.gift-share-actions{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}
+.gift-share-actions button{flex:1 1 145px;min-height:42px;padding:10px 14px;border-radius:12px;font-weight:750}
+.gift-share-expiry{margin:8px 0 0;color:#6e819d;font-size:12px;line-height:1.7}
+@media(max-width:420px){.gift-share-poster-wrap{margin:10px -2px;border-radius:14px}.gift-share-actions{display:grid;grid-template-columns:1fr 1fr}.gift-share-actions button:first-child{grid-column:1/-1}.gift-share-poster{width:100%}}
+@media(prefers-reduced-motion:reduce){.gift-share-actions button{transition:none}}
