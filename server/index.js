@@ -1583,5 +1583,3 @@ if(require.main===module){
   createApiServer({allowedOrigins}).listen(port,"127.0.0.1",()=>process.stdout.write("QTDNS API listening\n"));
 }
 module.exports={createApiServer,verifyInitData,normalizeSuffix,validRecord,GROUPS};
-
-[executed on device: VM-O56WKS39 (c71a344b-81e8-4363-86a1-ec29a29f3279)]
